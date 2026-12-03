@@ -1,9 +1,9 @@
 {
   "name": "lilact",
-  "version": "0.31.17",
+  "version": "0.31.18",
   "description": "A Little React/JSX Runtime Implementation for Browser",
   "repository": "github:arashkazemi/lilact",
-  "homepage": "https://arashkazemi.github.io/lilact/",
+  "homepage": "https://lilact.dev",
   "keywords": [
     "jsx",
     "transpiler",

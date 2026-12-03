@@ -2596,8 +2596,6 @@ var ComponentCore = class {
     this.component = comp;
     this.props = props || {};
   }
-  /*
-  */
   // TODO: should componentDidUpdate be called after arranging/appending the outlet or before?
   apply(next_props = this.props, next_state = this.next_state || this.state) {
     var _a6, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n;

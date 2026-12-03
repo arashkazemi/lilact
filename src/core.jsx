@@ -40,9 +40,6 @@ import { PropTypes } from './proptypes.jsx';
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 
-
-
-
 const renderErrorHandler = (c, e) =>
 {
 	const value =
@@ -139,8 +136,6 @@ export class ComponentCore
 		this.props = props || {};
 	}
 
-	/*
-	*/
 	// TODO: should componentDidUpdate be called after arranging/appending the outlet or before?
 	apply(next_props = this.props, next_state = this.next_state || this.state)
 	{
