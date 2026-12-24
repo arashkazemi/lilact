@@ -20,7 +20,7 @@
 		import { cases } from "./cases.js";
 
 		const query = new URLSearchParams(location.search);
-		const lib = query.get("lib") || "../dist/lilact.development.js";
+		const lib = query.get("lib") || "../dist/lilact.js?debug";
 		const frame = document.getElementById("frame");
 		const results = [];
 

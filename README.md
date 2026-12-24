@@ -1,4 +1,7 @@
-<img src="./icon.png" alt="Lilact" width="128"/>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/arashkazemi/lilact/main/icon.png"/>
+  <img src="./icon-dark.png" alt="Lilact" width="128"/>
+</picture>
 
 # Lilact
 
@@ -29,7 +32,7 @@ If you find Lilact useful, please consider sponsoring. Your support funds ongoin
 
 ## Overview
 
-`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `116kb` minified and around `42kb` gzipped and includes its whole API. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
+`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `118kb` minified and around `43kb` gzipped and includes its whole API. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
 
 `Lilact` is very fast, uses minimal resources, and handles memory very efficiently.
 
@@ -70,7 +73,7 @@ and helper components like:
 - `SplitPane`
 - `DragHandle`
 
-`Lilact` supports module **hot-reload** and **async (lazy)** loading of components. It also includes an internal timeout implementation that can be paused and resumed at will. `Lilact`’s `Suspense` includes additional features beyond the standard API.
+`Lilact` supports module **hot-reload** and **async (lazy)** loading of components. It also includes an internal timeout implementation that can be paused and resumed at will, and the updates of [a part of the page](#pausing-a-part-of-the-page) can be paused too. `Lilact`’s `Suspense` includes additional features beyond the standard API.
 
 You can see all available members and methods in the documentation. There is also a list of demos you can view alongside their code at:  
 [Lilact Demo Examples](https://arashkazemi.github.io/lilact/static)
@@ -152,16 +155,24 @@ To use `Lilact` in a webpage, first download the source code and extract it. The
 It is also available via unpkg CDN and can be included in HTML like:
 
 ```html
-<script type="module" src="https://unpkg.com/lilact/dist/lilact.development.min.js"></script>
+<script type="module" src="https://unpkg.com/lilact/dist/lilact.min.js"></script>
 ```
 
-or
+`lilact.js` is the same script, that is not minified.
+
+### Debugging
+
+While you are changing the code, turn on the debug switch by adding `?debug` to the address:
 
 ```html
-<script type="module" src="https://unpkg.com/lilact/dist/lilact.production.min.js"></script>
+<script type="module" src="https://unpkg.com/lilact/dist/lilact.min.js?debug"></script>
 ```
 
-Note: the production version, like the official React API, doesn’t perform PropTypes checks, but you can access PropTypes using `Lilact.PropTypes`. It also doesn't show the errors in a dialog.
+Then the errors that are not caught are shown in a dialog, with their source and component stack, the `PropTypes` are checked, and `useDebugValue` logs its values. The switch can also be changed at any time by `Lilact.debug = true`. If it is off, the errors are only logged by the browser.
+
+`npx lilact-bundler --mode development` turns it on in the bundle, and so do the other bundlers that support the `development` condition of the packages, like the development server of Vite. In `--mode production` it is off.
+
+The files that were used before `1.1`, `lilact.production.min.js` and `lilact.development.min.js`, are the same script with the switch off and on. They still work.
 
 After loading, `Lilact` automatically scans the document for any script elements with `type='text/jsx'` and runs them. If the `src` attribute is present on the script, it will load the resource; if the script contains inner content, it will be executed.
 
@@ -193,7 +204,7 @@ render(<App/>, document.body);
 <head>
   <meta charset="utf-8"/>
   <title>Lilact Demo</title>
-  <script src='./lilact.development.min.js' type="module"></script>
+  <script src='./lilact.min.js?debug' type="module"></script>
 </head>
 <body></body>
 <script type='text/jsx'>
@@ -235,9 +246,28 @@ If the new code can't be transpiled, or crashes, the last good page remains as i
 
 ---
 
+## Pausing a part of the page
+
+The updates of a component and all of its descendants can be paused, while the rest of the page goes on. It is useful in development tools, for example to look at a part that changes fast:
+
+```js
+const resume = Lilact.pauseUpdates(document.querySelector("#preview"));
+resume(); // or Lilact.resumeUpdates(document.querySelector("#preview"));
+```
+
+The target can be an element, the element of a root, or a component, like what a `ref` receives. To choose it in the page by a click:
+
+```js
+const resume = Lilact.pauseUpdates(await Lilact.getComponentUnderPointer());
+```
+
+The paused part stays as it is. The changes of its state, props, contexts and code are kept, and are drawn together when it is resumed. Its timers, events and effects still work, so it continues with its latest state. The timers of the whole page can be paused separately, by `Lilact.pauseTimers()` and `Lilact.resumeTimers()`.
+
+---
+
 ## Errors
 
-The errors are reported at their place in the original JSX code, also when the module is imported by another one. This includes the syntax errors, and what is thrown in event handlers, timers, promises and effects. In the development version, the ones that are not caught are shown in a dialog, with the source and the component stack.
+The errors are reported at their place in the original JSX code, also when the module is imported by another one. This includes the syntax errors, and what is thrown in event handlers, timers, promises and effects. If the [debug switch](#debugging) is on, the ones that are not caught are shown in a dialog, with the source and the component stack.
 
 `Lilact.run` throws a description of the error, and `Lilact.error` is always the last one. The lines and columns are counted from zero:
 
@@ -263,6 +293,7 @@ These members of the `Lilact` object can be changed, preferably before anything 
 | --- | --- | --- |
 | `resolver` | | A function that receives the path of a module, and returns its source. If it returns `undefined`, the module is loaded from the server. |
 | `importObjectPaths` | `lilact`, `redux`, `@emotion/css` | The objects that can be imported by a name. |
+| `debug` | `false` | Whether the errors are shown in a dialog, and the `PropTypes` are checked. See [Debugging](#debugging). |
 | `defaultIsEqual` | `Object.is` | How the previous and the next attributes, and the states of `useReducer`, are compared. |
 | `defaultTransitionTimeout` | `300` | The duration of the transitions in milliseconds. |
 | `transpilerConfig.preprocessorDelimiter` | `ʔ` | The character of the preprocessor statements. |
@@ -285,7 +316,7 @@ Lilact.resolver = path => files[path];
 - `componentDidUpdate`, `componentWillReceiveProps` and `componentWillUpdate` are also called for the first render.
 - A field with a fixed `value` can still be edited by the user until it is rendered again.
 - The dependencies of the hooks can also be an object.
-- `useLocalStorage`, `Suspense` with `minDelay` and `minShowTime`, `SplitPane`, `DragHandle`, `Spinner`, and the timers that can be paused, don't exist in React.
+- `useLocalStorage`, `Suspense` with `minDelay` and `minShowTime`, `SplitPane`, `DragHandle`, `Spinner`, and the timers and the updates that can be paused, don't exist in React.
 
 ---
 
@@ -299,12 +330,12 @@ See [CHANGES.md](https://github.com/arashkazemi/lilact/blob/main/CHANGES.md) for
 
 ```bash
 npm install
-npm run build:debug   # makes dist/lilact.development.js
+npm run build:dist    # makes the files of dist
 npm test              # builds it, and runs the tests in Chromium
-npm run build         # makes all the versions, the examples and the docs
+npm run build         # makes them, the examples and the docs
 ```
 
-To see the examples, run `npm run build:debug.min`, `node scripts/copy-dist-to-examples.mjs` and `npm run examples`. The page of the examples is in `examples/app`, and each example is a file in `examples/demos`. To add one, put it there and in the list of `examples/app/demos.jsx`.
+To see the examples, run `npm run build` and `npm run examples`. The page of the examples is in `examples/app`, and each example is a file in `examples/demos`. To add one, put it there and in the list of `examples/app/demos.jsx`.
 
 The first run of the tests needs `npx playwright install chromium`. The tests run in the page itself, so you can also check any other browser: serve the root of the repository, and open `test/` in it.
 

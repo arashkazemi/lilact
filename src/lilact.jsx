@@ -94,9 +94,13 @@ export {transpileJSX, transpilerConfig} from "./jsx";
 export const Lilact = 
 {	
 
-	VERSION: "1.0.0",
+	VERSION: "1.1.0",
 	
 	// Configuration
+
+	// Shows the errors that are not caught in a dialog, and checks the PropTypes. It can be changed at any time. It is on
+	// from the beginning if the script is loaded like lilact.min.js?debug, or globalThis.LILACT_DEBUG is set before it.
+	debug: Boolean(globalThis.LILACT_DEBUG ?? /[?&]debug(=true|=1)?(&|#|$)/.test(import.meta.url)),
 
 	defaultTransitionTimeout: 300,
 	defaultIsEqual: Object.is,
@@ -127,6 +131,11 @@ export const Lilact =
 	emotion,
 }
 
+// the names of the functions are lost when the library is minified
+for(const [name, value] of Object.entries({ ...misc, ...router, ...accessories, ...transition, ...redux_wrapper })) {
+	if(typeof(value)==='function' && /^[A-Z]/.test(name)) value.displayName = name;
+}
+
 Lilact.default = Lilact;
 export default Lilact;
 
@@ -144,23 +153,19 @@ globalThis.require = Lilact.require;
 document.addEventListener("DOMContentLoaded", () => {
 	Lilact.grabTimers();
 
-  Lilact.runScripts().catch(error => {
-    Lilact.globalErrorHandler?.(error);
-  });
+	if(Lilact.debug) {
+		console.info(`Lilact (Version: ${Lilact.VERSION}) - Debug Mode`);
+		console.info(`Copyright(C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>`);
+	}
+
+	Lilact.runScripts().catch(error => {
+		if(!Lilact.debug) throw error; // the browser logs it
+		Lilact.globalErrorHandler(error);
+	});
 });
 
-if(DEBUG) {
-	window.addEventListener('unhandledrejection', (e) => {
-		Lilact.globalErrorHandler(e);
-	});
-
-	window.addEventListener('error', (e) => {
-		Lilact.globalErrorHandler(e);
+for(const type of ["error", "unhandledrejection"]) {
+	window.addEventListener(type, (e) => {
+		if(Lilact.debug) Lilact.globalErrorHandler(e);
 	});
 }
-
-if(DEBUG) {
-	console.info(`Lilact (Version: ${Lilact.VERSION}) - Debug Mode`);
-	console.info(`Copyright(C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>`);
-}
-

@@ -394,8 +394,8 @@ function sourceExcerpt(code, line) {
 }
 
 /**
- * Shows an error in a dialog, with its file, line, source and component stack. The development version calls it for all
- * the errors and rejections that are not caught. Call it yourself for the errors that you have caught.
+ * Shows an error in a dialog, with its file, line, source and component stack. If `Lilact.debug` is on, it is
+ * called for all the errors and rejections that are not caught. Call it yourself for the errors that you have caught.
  *
  * @param {any} eventOrError - The event of `error` or `unhandledrejection`, or what is thrown.
  * @returns {object} The description of the error. See {@link traceError}.

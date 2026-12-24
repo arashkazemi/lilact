@@ -37,9 +37,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const projectRoot = path.resolve(__dirname, "..");
 
-const mode = process.env.MODE === "production" ? "production" : "development";
-const DEBUG = mode === "development";
-
 const outDir = path.resolve(projectRoot, ".tmp");
 
 const files = await fg(["src/**/*.jsx", "src/**/*.js"], {
@@ -60,7 +57,7 @@ await Promise.all(
 
     const compiled = transpileJSX(source, {
       path: inPath,
-      appendSourcemap: DEBUG,
+      appendSourcemap: true,
     });
 
     await fs.promises.writeFile(outPath, compiled, "utf8");

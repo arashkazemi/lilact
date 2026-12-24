@@ -12,10 +12,8 @@
 		try {
 			await import(query.get("lib"));
 
-			// only the development version does this itself
-			if (query.get("lib").includes("production")) {
-				for (const type of ["error", "unhandledrejection"]) window.addEventListener(type, e => Lilact.globalErrorHandler(e));
-			}
+			window.initialDebug = Lilact.debug;
+			Lilact.debug = true;
 
 			await cases[query.get("name")](createTools(window.Lilact));
 			parent.finish(null);

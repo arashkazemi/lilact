@@ -1837,7 +1837,7 @@ function replaceComponentEntity(componentCore, nextEntity) {
   return true;
 }
 function replaceAllComponentInstances(replacements) {
-  var _a6;
+  var _a7;
   const updated = /* @__PURE__ */ new Set();
   let count = 0;
   for (let [oldEntity, newEntity] of replacements) {
@@ -1850,7 +1850,7 @@ function replaceAllComponentInstances(replacements) {
     hotEntityCacheTokens.set(oldEntity, cacheToken);
     hotEntityCacheTokens.set(newEntity, cacheToken);
     hotEntityAliases.set(oldEntity, newEntity);
-    for (const core of [...(_a6 = componentInstances.get(oldEntity)) != null ? _a6 : []]) {
+    for (const core of [...(_a7 = componentInstances.get(oldEntity)) != null ? _a7 : []]) {
       updated.add(core.container || core);
       if (replaceComponentEntity(core, newEntity)) count++;
     }
@@ -1859,9 +1859,9 @@ function replaceAllComponentInstances(replacements) {
   if (errors.length) throwAll(errors);
   return count;
 }
-function isCompatible(oldEntity, newEntity) {
+function isCompatible(oldEntity, newEntity, is_reloading2) {
   if (oldEntity === newEntity) return true;
-  return typeof oldEntity === "function" && typeof newEntity === "function" && isClass(oldEntity) === isClass(newEntity) && (oldEntity.name === newEntity.name || resolveHotEntity(oldEntity) === newEntity);
+  return typeof oldEntity === "function" && typeof newEntity === "function" && isClass(oldEntity) === isClass(newEntity) && (is_reloading2 && oldEntity.name === newEntity.name || resolveHotEntity(oldEntity) === newEntity);
 }
 var ComponentCache = class {
   constructor(owner) {
@@ -1883,9 +1883,12 @@ var ComponentCache = class {
    * @param {any} key - The key of the element, or its type if it has no key.
    * @param {number|string} [slot] - The place of an element that has no key. If it is not given, the elements of
    * the same type are matched by their order.
+   * @param {Function} construct_func - Makes the new one.
+   * @param {any} nextEntity - The type of the element.
+   * @param {boolean} [is_reloading] - Whether the code is reloaded.
    */
-  pick(key, slot, construct_func, nextEntity) {
-    var _a6;
+  pick(key, slot, construct_func, nextEntity, is_reloading2) {
+    var _a7;
     const newEntity = resolveHotEntity(nextEntity);
     let bucket = this.current_map.get(key);
     let componentCore;
@@ -1895,7 +1898,7 @@ var ComponentCache = class {
       if (slot !== void 0 && (candidate == null ? void 0 : candidate.slot) !== slot) {
         candidate = bucket.find((x) => x.slot === slot && !this.picked.has(x));
       }
-      if (candidate && isCompatible(getComponentEntity(candidate.entity), newEntity)) {
+      if (candidate && isCompatible(getComponentEntity(candidate.entity), newEntity, is_reloading2)) {
         componentCore = candidate;
         this.picked.add(candidate);
         if (newEntity) replaceComponentEntity(componentCore, newEntity);
@@ -1910,7 +1913,7 @@ var ComponentCache = class {
       this.new_map.set(key, bucket);
       bucket[IDX] = 0;
     }
-    (_a6 = componentCore.parent) != null ? _a6 : componentCore.parent = this.owner;
+    (_a7 = componentCore.parent) != null ? _a7 : componentCore.parent = this.owner;
     return componentCore;
   }
   /** Ends the round, and returns the cores that are not picked. */
@@ -1958,8 +1961,8 @@ var isValidComponent = (value) => {
 };
 var isValidElement = isValidComponent;
 var findDOMNode = (component) => {
-  var _a6, _b;
-  if (!((_b = (_a6 = component[CORE]) == null ? void 0 : _a6.element) == null ? void 0 : _b.parentNode)) throw new Error("findDOMNode only works on mounted components.");
+  var _a7, _b;
+  if (!((_b = (_a7 = component[CORE]) == null ? void 0 : _a7.element) == null ? void 0 : _b.parentNode)) throw new Error("findDOMNode only works on mounted components.");
   return component[CORE].element;
 };
 function Fragment2({ children }) {
@@ -2228,8 +2231,8 @@ function toBool(value) {
   return Boolean(value);
 }
 function isKeyed(element2) {
-  var _a6;
-  const key = (_a6 = element2 == null ? void 0 : element2.props) == null ? void 0 : _a6.key;
+  var _a7;
+  const key = (_a7 = element2 == null ? void 0 : element2.props) == null ? void 0 : _a7.key;
   return key !== void 0 && key !== null && !String(key).startsWith("::");
 }
 var id_num = Math.floor(Math.random() * 1e4);
@@ -2297,8 +2300,8 @@ function createModule(path2, {
   return module2;
 }
 function loadModule(path2, options2 = {}) {
-  var _a6, _b, _c, _d;
-  const object = (_a6 = lilact_default.importObjectPaths) == null ? void 0 : _a6[path2];
+  var _a7, _b, _c, _d;
+  const object = (_a7 = lilact_default.importObjectPaths) == null ? void 0 : _a7[path2];
   if (object) {
     return object === lilact_default.emotion ? emotionOf(options2.requirer) : object;
   }
@@ -2370,8 +2373,8 @@ function require2(path2) {
   return loadModule(path2, options2);
 }
 function makeImportsObject(mod, options2 = {}) {
-  var _a6;
-  (_a6 = mod.importsObject) != null ? _a6 : mod.importsObject = {};
+  var _a7;
+  (_a7 = mod.importsObject) != null ? _a7 : mod.importsObject = {};
   for (const key of Object.keys(mod.importsObject)) {
     delete mod.importsObject[key];
   }
@@ -2424,7 +2427,7 @@ function replaceReloadedExports(previousExports2, nextExports2) {
   replaceAllComponentInstances(replacements);
 }
 function run(jsx, path = `InlineJSX-${++lilact_default.eval_num}`, options = {}) {
-  var _a6, _b, _c;
+  var _a7, _b, _c;
   let module = required_scripts[path];
   if (isStylesheet(path)) {
     module != null ? module : module = createModule(path);
@@ -2489,7 +2492,7 @@ function run(jsx, path = `InlineJSX-${++lilact_default.eval_num}`, options = {})
     if (value instanceof SyntaxError && !isTracedByBlock(value)) {
       forgetScript(script);
       try {
-        (_b = (_a6 = module.meta).raiseUnclosed) == null ? void 0 : _b.call(_a6);
+        (_b = (_a7 = module.meta).raiseUnclosed) == null ? void 0 : _b.call(_a7);
       } catch (error3) {
         throw transpileError(error3, module);
       }
@@ -2504,9 +2507,9 @@ function run(jsx, path = `InlineJSX-${++lilact_default.eval_num}`, options = {})
   }
 }
 function transpileError(value, module2) {
-  var _a6, _b;
+  var _a7, _b;
   const error2 = asError(value);
-  (_a6 = error2.fileName) != null ? _a6 : error2.fileName = module2.path;
+  (_a7 = error2.fileName) != null ? _a7 : error2.fileName = module2.path;
   (_b = error2.lilact_source) != null ? _b : error2.lilact_source = { path: module2.path, code: module2.code };
   error2.sourcePhase = "transpile";
   module2.error = error2;
@@ -2517,10 +2520,10 @@ function getOrCreateModule(path2, options2 = {}) {
   return required_scripts[path2] || createModule(path2, options2);
 }
 function loadAsyncResource(path2, module2, options2 = {}) {
-  var _a6, _b;
+  var _a7, _b;
   let source;
   try {
-    const resolved = (_b = (_a6 = lilact_default).resolver) == null ? void 0 : _b.call(_a6, path2);
+    const resolved = (_b = (_a7 = lilact_default).resolver) == null ? void 0 : _b.call(_a7, path2);
     if (resolved == null) {
       if (module2.code && !module2.loaded) {
         source = Promise.resolve(module2.code);
@@ -2548,8 +2551,8 @@ function loadAsyncResource(path2, module2, options2 = {}) {
     module2.code = String(sourceText);
     return run(module2.code, path2, { ...options2, isImported: true });
   }).then((result2) => {
-    var _a7;
-    return (_a7 = result2 == null ? void 0 : result2.default) != null ? _a7 : result2;
+    var _a8;
+    return (_a8 = result2 == null ? void 0 : result2.default) != null ? _a8 : result2;
   }).catch((error2) => {
     module2.error = report(error2, path2);
     throw module2.error;
@@ -2588,11 +2591,11 @@ function lazy(factory) {
     status = "success";
   }
   function LazyComponent(props) {
-    var _a6;
+    var _a7;
     if (status === "pending" || status === "error") {
       throw result2;
     }
-    const Component2 = (_a6 = result2 == null ? void 0 : result2.default) != null ? _a6 : result2;
+    const Component2 = (_a7 = result2 == null ? void 0 : result2.default) != null ? _a7 : result2;
     return createComponent(Component2, { ...props });
   }
   return LazyComponent;
@@ -2641,9 +2644,9 @@ function asError(value) {
 var MAX_VERSIONS = 10;
 var scripts = /* @__PURE__ */ new Map();
 function registerScript(script2) {
-  var _a6, _b;
+  var _a7, _b;
   const versions = [...scripts.values()].filter((x) => x.path === script2.path);
-  const version = ((_b = (_a6 = versions.at(-1)) == null ? void 0 : _a6.version) != null ? _b : 0) + 1;
+  const version = ((_b = (_a7 = versions.at(-1)) == null ? void 0 : _a7.version) != null ? _b : 0) + 1;
   if (versions.length > MAX_VERSIONS) forgetScript(versions[0]);
   script2.version = version;
   script2.name = version === 1 ? script2.path : `${script2.path}?version=${version}`;
@@ -2720,7 +2723,7 @@ function mapLocation(script2, line2, column2) {
   };
 }
 function stackLocation(stack) {
-  var _a6;
+  var _a7;
   for (const text of String(stack != null ? stack : "").split(/\r?\n/)) {
     const match2 = text.match(/eval:\/(.*):(\d+):(\d+)\)?$/);
     if (!match2) continue;
@@ -2729,28 +2732,28 @@ function stackLocation(stack) {
       name = decodeURI(name);
     } catch (e) {
     }
-    const script2 = (_a6 = scripts.get(name)) != null ? _a6 : { path: name.replace(/\?version=\d+$/, ""), mappings: [] };
+    const script2 = (_a7 = scripts.get(name)) != null ? _a7 : { path: name.replace(/\?version=\d+$/, ""), mappings: [] };
     return mapLocation(script2, match2[2] - 1, match2[3] - 1);
   }
   return null;
 }
 function anonymousLocation(error2, block) {
-  var _a6, _b, _c, _d;
-  const frame = String((_a6 = error2.stack) != null ? _a6 : "").split("\n").find((text) => !text.endsWith("[native code]"));
+  var _a7, _b, _c, _d;
+  const frame = String((_a7 = error2.stack) != null ? _a7 : "").split("\n").find((text) => !text.endsWith("[native code]"));
   const line2 = number((_b = error2.line) != null ? _b : error2.lineNumber);
   if (line2 === null || !/^[^@]*@(.* > (eval|Function).*)?$/.test(frame != null ? frame : "")) return null;
   const position2 = [line2 - 1, Math.max(0, ((_d = number((_c = error2.column) != null ? _c : error2.columnNumber)) != null ? _d : 1) - 1)];
   return (block == null ? void 0 : block.script) ? mapLocation(block.script, ...position2) : { path: null, line: position2[0], column: position2[1] };
 }
 function findLocation(value, error2, runPath, elementLocation) {
-  var _a6, _b, _c, _d, _e, _f, _g;
+  var _a7, _b, _c, _d, _e, _f, _g;
   const { fileName, lineNumber, columnNumber, lilact_source, lilact_position } = error2;
   if (error2.name === "JSXParserError") {
     return { path: fileName, line: lineNumber, column: columnNumber, code: lilact_source == null ? void 0 : lilact_source.code };
   }
   if (lilact_position) return lilact_position;
   const block = blockOf(value);
-  return (_g = (_e = (_c = (_a6 = stackLocation(error2.stack)) != null ? _a6 : anonymousLocation(error2, block)) != null ? _c : block && { ...block, code: (_b = block.script) == null ? void 0 : _b.code }) != null ? _e : elementLocation && {
+  return (_g = (_e = (_c = (_a7 = stackLocation(error2.stack)) != null ? _a7 : anonymousLocation(error2, block)) != null ? _c : block && { ...block, code: (_b = block.script) == null ? void 0 : _b.code }) != null ? _e : elementLocation && {
     path: elementLocation[0],
     line: elementLocation[1],
     column: elementLocation[2],
@@ -2762,12 +2765,12 @@ function locateSyntaxError(code2, script2) {
   const frame = document.createElement("iframe");
   let location = null;
   const listener = (event) => {
-    var _a6;
+    var _a7;
     event.preventDefault();
     event.stopImmediatePropagation();
     const line2 = event.lineno - 1;
     if (line2 < 0) return;
-    const text = (_a6 = code2.split("\n")[line2]) != null ? _a6 : "";
+    const text = (_a7 = code2.split("\n")[line2]) != null ? _a7 : "";
     const column2 = event.colno - 1 - (line2 === 0 ? prefix2.length : 0);
     location = mapLocation(script2, line2, column2 >= 0 && column2 <= text.length ? column2 : text.search(/\S|$/));
   };
@@ -2813,17 +2816,17 @@ function escapeHtml(value) {
   return String(value != null ? value : "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 function sourceExcerpt(code2, line2) {
-  var _a6, _b, _c;
+  var _a7, _b, _c;
   if (code2 == null || !Number.isFinite(line2)) return null;
   const lines = String(code2).split(/\r?\n/);
   return {
-    before: (_a6 = lines[line2 - 1]) != null ? _a6 : "",
+    before: (_a7 = lines[line2 - 1]) != null ? _a7 : "",
     current: (_b = lines[line2]) != null ? _b : "",
     after: (_c = lines[line2 + 1]) != null ? _c : ""
   };
 }
 function globalErrorHandler(eventOrError) {
-  var _a6, _b, _c, _d;
+  var _a7, _b, _c, _d;
   let value = eventOrError;
   if (value instanceof PromiseRejectionEvent) value = value.reason;
   else if (value instanceof ErrorEvent && (value.error != null || isTracedByBlock(value.error))) value = value.error;
@@ -2832,7 +2835,7 @@ function globalErrorHandler(eventOrError) {
     (eventOrError == null ? void 0 : eventOrError.fileName) || (eventOrError == null ? void 0 : eventOrError.filename) || null
   );
   const excerpt = sourceExcerpt(
-    (_c = (_a6 = error2.lilact_source) == null ? void 0 : _a6.code) != null ? _c : (_b = required_scripts[error2.fileName]) == null ? void 0 : _b.code,
+    (_c = (_a7 = error2.lilact_source) == null ? void 0 : _a7.code) != null ? _c : (_b = required_scripts[error2.fileName]) == null ? void 0 : _b.code,
     error2.lineNumber
   );
   const className = css(`
@@ -2925,8 +2928,10 @@ __export(components_exports, {
   layout_effects: () => layout_effects,
   memo: () => memo,
   passive_effects: () => passive_effects,
+  pauseUpdates: () => pauseUpdates,
   processEffects: () => processEffects,
   render: () => render,
+  resumeUpdates: () => resumeUpdates,
   roots: () => roots,
   update_cbs: () => update_cbs,
   update_interval_margin: () => update_interval_margin,
@@ -2971,6 +2976,8 @@ function runEffects(effects) {
   for (const effect of effects) effect.run();
 }
 function prepareChildren(children) {
+  if (children == null ? void 0 : children[SLOTS]) return children;
+  if (!Array.isArray(children)) children = children === void 0 ? [] : [children];
   const prepared = [];
   const slots = [];
   children.forEach((ch2, i2) => {
@@ -2982,9 +2989,9 @@ function prepareChildren(children) {
   return prepared;
 }
 function generateComponentKey(entity) {
-  var _a6;
+  var _a7;
   if (entity == null ? void 0 : entity[MEMOIZED]) entity = entity.component;
-  return "::" + (typeof entity === "string" ? entity : ":" + ((_a6 = entity == null ? void 0 : entity.name) != null ? _a6 : ""));
+  return "::" + (typeof entity === "string" ? entity : ":" + ((_a7 = entity == null ? void 0 : entity.name) != null ? _a7 : ""));
 }
 var Component = class {
   /**
@@ -3159,15 +3166,16 @@ var RootComponent = class extends HTMLComponent {
     this[CORE].element = element2;
   }
 };
-function createComponent2(entity, props = {}, ...children) {
-  var _a6;
+function createComponent2(entity, props, ...children) {
+  var _a7;
   if (typeof entity !== "string" && typeof entity !== "function") {
     if (typeof entity !== "object" || !entity[MEMOIZED]) {
       throw new Error("Invalid entity for createComponent.");
     }
   }
-  (_a6 = props.key) != null ? _a6 : props.key = generateComponentKey(entity);
-  props.children = prepareChildren(children);
+  props = { ...props };
+  (_a7 = props.key) != null ? _a7 : props.key = generateComponentKey(entity);
+  props.children = prepareChildren(children.length ? children : props.children);
   return { entity, props, [CORE]: null };
 }
 function createRoot(element2) {
@@ -3202,9 +3210,7 @@ function createPortal(children, element2) {
 }
 function cloneComponent(component, propsPatch, ...children) {
   const cc = { entity: component.entity, props: { ...component.props, ...propsPatch }, [CORE]: null };
-  if (children == null ? void 0 : children.length) {
-    cc.props.children = prepareChildren(children);
-  }
+  cc.props.children = prepareChildren(children.length ? children : cc.props.children);
   return cc;
 }
 var cloneElement = cloneComponent;
@@ -3213,6 +3219,30 @@ function render(component, element2) {
     throw new Error("Component is already in use");
   }
   return createRoot(element2).render(component);
+}
+function coreOf(target) {
+  var _a7, _b, _c;
+  target = (_a7 = target == null ? void 0 : target.current) != null ? _a7 : target;
+  for (let node3 = target; node3 == null ? void 0 : node3.nodeType; node3 = node3.parentNode) {
+    const core = (_c = (_b = node3[COMPONENT]) == null ? void 0 : _b[CORE]) != null ? _c : rootOf(node3);
+    if (core) return core;
+  }
+  if (target == null ? void 0 : target[CORE]) return target[CORE];
+  throw new Error("The target should be a component or an element that is drawn by Lilact.");
+}
+function pauseUpdates(target) {
+  const core = coreOf(target);
+  core.pause();
+  return () => resumeUpdates(core.component);
+}
+function resumeUpdates(target) {
+  const held = coreOf(target).resume();
+  const errors = [];
+  for (const is_reload of [true, false]) {
+    errors.push(...renderCores(held.filter((x) => Boolean(x[1]) === is_reload).map((x) => x[0]), is_reload));
+  }
+  processEffects();
+  throwAll(errors);
 }
 function memo(component) {
   if (typeof component === "object") {
@@ -3237,24 +3267,24 @@ var update_interval_margin = 0;
 // .tmp/src/events.jsx
 var SyntheticEvent = class {
   constructor(nativeEvent, currentTarget) {
-    var _a6;
+    var _a7;
     this.nativeEvent = nativeEvent;
     this.type = nativeEvent.type;
     this.target = nativeEvent.target || nativeEvent.srcElement || null;
     this.currentTarget = currentTarget || nativeEvent.currentTarget || null;
-    this.timeStamp = (_a6 = nativeEvent.timeStamp) != null ? _a6 : Date.now();
+    this.timeStamp = (_a7 = nativeEvent.timeStamp) != null ? _a7 : Date.now();
     this.defaultPrevented = !!nativeEvent.defaultPrevented;
     let propagationStopped = false;
     this.isDefaultPrevented = () => this.defaultPrevented;
     this.isPropagationStopped = () => propagationStopped;
     this.preventDefault = () => {
-      var _a7;
-      (_a7 = nativeEvent.preventDefault) == null ? void 0 : _a7.call(nativeEvent);
+      var _a8;
+      (_a8 = nativeEvent.preventDefault) == null ? void 0 : _a8.call(nativeEvent);
       this.defaultPrevented = true;
     };
     this.stopPropagation = () => {
-      var _a7;
-      (_a7 = nativeEvent.stopPropagation) == null ? void 0 : _a7.call(nativeEvent);
+      var _a8;
+      (_a8 = nativeEvent.stopPropagation) == null ? void 0 : _a8.call(nativeEvent);
       propagationStopped = true;
     };
     this.persist = () => {
@@ -3599,7 +3629,7 @@ function createPropTypes() {
   };
   const warningCache = /* @__PURE__ */ new Set();
   PropTypes2.checkPropTypes = function checkPropTypes(typeSpecs, values, location, componentName) {
-    if (false) return;
+    if (!lilact_default.debug) return;
     if (!typeSpecs) return;
     const specs = typeSpecs;
     const component = formatComponentName(componentName);
@@ -3631,6 +3661,7 @@ var SVG_NS = "http://www.w3.org/2000/svg";
 var XLINK_NS = "http://www.w3.org/1999/xlink";
 var ROOT_ENTITY = ":root:";
 var root_cores = /* @__PURE__ */ new WeakMap();
+var rootOf = (element2) => root_cores.get(element2);
 var pass = null;
 var committing = null;
 var is_reloading = false;
@@ -3677,13 +3708,22 @@ function depthOf(core) {
   while (core = core.parent) depth++;
   return depth;
 }
+var paused_count = 0;
+function holdUpdate(core, is_reload) {
+  if (!paused_count) return false;
+  let holder = core;
+  while (holder && !holder.held_updates) holder = holder.parent;
+  if (!holder) return false;
+  holder.held_updates.set(core, is_reload || holder.held_updates.get(core));
+  return true;
+}
 function renderCores(cores, is_reload = false) {
   const errors = [];
   const was_reloading = is_reloading;
   const rendered = /* @__PURE__ */ new Set();
   const outer_pass = pass;
   for (const core of [...cores].sort((a, b2) => depthOf(a) - depthOf(b2))) {
-    if (core.is_unmounted || rendered.has(core)) continue;
+    if (core.is_unmounted || rendered.has(core) || holdUpdate(core, is_reload)) continue;
     const current = pass = beginPass();
     is_reloading = is_reload;
     try {
@@ -3709,10 +3749,10 @@ function throwAll(errors) {
   if (errors.length) throw errors[0];
 }
 function describeError(core, e) {
-  var _a6;
+  var _a7;
   const stack = [];
   for (let c = core; c; c = c.parent) stack.push(c);
-  const error2 = isThenable(e) ? e : traceError(e, null, (_a6 = stack.find((c) => c.location)) == null ? void 0 : _a6.location);
+  const error2 = isThenable(e) ? e : traceError(e, null, (_a7 = stack.find((c) => c.location)) == null ? void 0 : _a7.location);
   if (error2.componentStack === void 0 || isThenable(e)) {
     error2.componentStack = stack;
     error2.componentStackLog = stack.map(({ component: { displayName } }) => `in  ${typeof displayName === "function" ? displayName() : displayName}`).join("\n");
@@ -3764,12 +3804,30 @@ var ComponentCore = class {
   change(func) {
     (pass != null ? pass : committing).changes.push([this, func]);
   }
+  pause() {
+    if (this.held_updates || this.is_unmounted) return;
+    this.held_updates = /* @__PURE__ */ new Map();
+    paused_count++;
+  }
+  // Returns the updates that are held, as pairs of a core and whether its code is replaced.
+  resume() {
+    const { held_updates } = this;
+    if (!held_updates) return [];
+    delete this.held_updates;
+    paused_count--;
+    return [...held_updates];
+  }
   // TODO: should componentDidUpdate be called after arranging/appending the outlet or before?
-  apply(next_props = ((_a6) => (_a6 = this.next_props) != null ? _a6 : this.props)()) {
-    var _a7, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o;
+  apply(next_props = ((_a7) => (_a7 = this.next_props) != null ? _a7 : this.props)()) {
+    var _a8, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o;
     if (!pass) {
       this.next_props = next_props;
       return throwAll(renderCores([this]));
+    }
+    if (this.held_updates && this.outlet) {
+      this.next_props = next_props;
+      holdUpdate(this, is_reloading);
+      return;
     }
     const start = savePoint();
     const { is_updated, must_render, is_recovering, props, state, context: context2, element: element2, outlet } = this;
@@ -3783,9 +3841,9 @@ var ComponentCore = class {
     let next_state = state_patch ? { ...this.state, ...state_patch } : this.state;
     try {
       if (this.outlet && this[MEMOIZED] && !is_updated && !must_render) {
-        if (shallowEqual(this.props, next_props, "children") && shallowEqual((_a7 = this.props) == null ? void 0 : _a7.children, next_props == null ? void 0 : next_props.children)) return;
+        if (shallowEqual(this.props, next_props, "children") && shallowEqual((_a8 = this.props) == null ? void 0 : _a8.children, next_props == null ? void 0 : next_props.children)) return;
       }
-      if (true) {
+      if (lilact_default.debug) {
         if ((_b = this.entity) == null ? void 0 : _b.propTypes) {
           PropTypes.checkPropTypes(this.entity.propTypes, next_props, "prop", this.entity.name);
         } else if ((_c = this.component) == null ? void 0 : _c.propTypes) {
@@ -3804,7 +3862,7 @@ var ComponentCore = class {
       }
       if (((_h = (_g = this == null ? void 0 : this.parent) == null ? void 0 : _g.component) == null ? void 0 : _h.context) || ((_j = (_i = this == null ? void 0 : this.parent) == null ? void 0 : _i.component) == null ? void 0 : _j.getChildContext)) {
         this.context = { ...this.parent.component.context, ...(_l = (_k = this.parent.component).getChildContext) == null ? void 0 : _l.call(_k) };
-        if (this.component.constructor.contextTypes) {
+        if (lilact_default.debug && this.component.constructor.contextTypes) {
           PropTypes.checkPropTypes(this.component.constructor.contextTypes, this.context, "context", this.entity.name);
         }
       }
@@ -3877,8 +3935,8 @@ var ComponentCore = class {
   }
   // Renders the component and what is in it, and returns the cores of its children.
   renderChildren(props) {
-    var _a6, _b;
-    const ref = this.entity[FORWARDED] ? (_a6 = props.ref) != null ? _a6 : null : { current: this.element || this.component };
+    var _a7, _b;
+    const ref = this.entity[FORWARDED] ? (_a7 = props.ref) != null ? _a7 : null : { current: this.element || this.component };
     let outlet;
     if (this.hooks !== void 0) {
       this.hook_index = 0;
@@ -3900,8 +3958,8 @@ var ComponentCore = class {
         renderItem(this.childFunctionHandler(item), slot);
       } else if (item.constructor.name === "Array") {
         item.forEach((x, i2) => {
-          var _a7, _b2;
-          return renderItem(x, `${slot}.${(_b2 = (_a7 = item[SLOTS]) == null ? void 0 : _a7[i2]) != null ? _b2 : i2}`);
+          var _a8, _b2;
+          return renderItem(x, `${slot}.${(_b2 = (_a8 = item[SLOTS]) == null ? void 0 : _a8[i2]) != null ? _b2 : i2}`);
         });
       } else {
         if (typeof item !== "object") item = { [TEXT]: String(item) };
@@ -3939,37 +3997,41 @@ var ComponentCore = class {
   }
   // Returns true if the component catches the error of its children.
   handleError(error2, e) {
-    var _a6;
-    if (!this.component.componentDidCatch || this.is_unmounted) return false;
+    var _a7;
+    const { component, entity } = this;
+    if (this.is_unmounted || !component.componentDidCatch && !(entity == null ? void 0 : entity.getDerivedStateFromError)) return false;
+    if (isThenable(e) && !entity.catchesPromises) return false;
     const { is_updated } = this;
     this.is_updated = false;
-    if ((_a6 = this.entity) == null ? void 0 : _a6.getDerivedStateFromError) {
+    if (entity == null ? void 0 : entity.getDerivedStateFromError) {
       let state;
       try {
-        state = this.entity.getDerivedStateFromError.call(this, error2);
+        state = entity.getDerivedStateFromError.call(this, error2);
       } catch (x) {
         if (x === error2 || x === e) return false;
         throw x;
       }
-      if (state) this.component.setState(state);
+      if (state) component.setState(state);
     }
-    this.component.componentDidCatch(error2, { componentStack: error2.componentStack, componentStackLog: error2.componentStackLog });
+    (_a7 = component.componentDidCatch) == null ? void 0 : _a7.call(component, error2, { componentStack: error2.componentStack, componentStackLog: error2.componentStackLog });
     this.is_recovering = this.is_updated;
     this.is_updated || (this.is_updated = is_updated);
     return true;
   }
   // A root clears its element when it has something to put in it.
   takeElement() {
-    var _a6;
-    (_a6 = root_cores.get(this.element)) == null ? void 0 : _a6.cleanup();
+    var _a7;
+    (_a7 = root_cores.get(this.element)) == null ? void 0 : _a7.cleanup();
     root_cores.set(this.element, this);
     this.element.innerHTML = "";
   }
   async cleanup() {
-    var _a6, _b, _c, _d, _e, _f, _g;
+    var _a7, _b, _c, _d, _e, _f, _g, _h;
     if (this.is_unmounted) return;
     this.is_unmounted = true;
+    this.resume();
     unregisterComponentCore(this);
+    (_a7 = this.providers) == null ? void 0 : _a7.forEach((x) => x.consumers.delete(this));
     const promises = [];
     const errors = [];
     const attempt = (func) => {
@@ -3979,30 +4041,30 @@ var ComponentCore = class {
         errors.push(e);
       }
     };
-    const ref = ((_a6 = this.entity) == null ? void 0 : _a6[FORWARDED]) ? null : (_b = this.props) == null ? void 0 : _b.ref;
+    const ref = ((_b = this.entity) == null ? void 0 : _b[FORWARDED]) ? null : (_c = this.props) == null ? void 0 : _c.ref;
     attempt(() => {
       if (typeof ref === "function") ref(null);
       else if (ref && ref.current === (this.element || this.component)) ref.current = null;
     });
     attempt(() => {
-      var _a7, _b2;
-      return (_b2 = (_a7 = this.component).componentWillUnmount) == null ? void 0 : _b2.call(_a7);
+      var _a8, _b2;
+      return (_b2 = (_a8 = this.component).componentWillUnmount) == null ? void 0 : _b2.call(_a8);
     });
-    if (!this.portal && this.entity !== ROOT_ENTITY) (_c = this.element) == null ? void 0 : _c.remove();
-    for (const core of (_d = this.outlet) != null ? _d : []) attempt(() => removeCore(core));
-    for (const c of (_f = (_e = this.props) == null ? void 0 : _e.children) != null ? _f : []) {
+    if (!this.portal && this.entity !== ROOT_ENTITY) (_d = this.element) == null ? void 0 : _d.remove();
+    for (const core of (_e = this.outlet) != null ? _e : []) attempt(() => removeCore(core));
+    for (const c of (_g = (_f = this.props) == null ? void 0 : _f.children) != null ? _g : []) {
       if (c == null ? void 0 : c.cleanup) attempt(() => c.cleanup());
     }
-    for (const h of (_g = this.hooks) != null ? _g : []) {
+    for (const h of (_h = this.hooks) != null ? _h : []) {
       if (typeof h.cleanup === "function") attempt(() => h.cleanup());
     }
     await Promise.all(promises);
     throwAll(errors);
   }
   updateElementProps(patch, force = false) {
-    var _a6, _b, _c, _d, _e, _f, _g;
+    var _a7, _b, _c, _d, _e, _f, _g;
     const element2 = this.element;
-    const previous = (_a6 = this.applied_props) != null ? _a6 : {};
+    const previous = (_a7 = this.applied_props) != null ? _a7 : {};
     if (this.entity === "input") {
       if (!(patch == null ? void 0 : patch.type)) patch.type = "text";
       if (patch.type !== element2.type) {
@@ -4037,12 +4099,12 @@ var ComponentCore = class {
     this.applied_props = patch;
   }
   updateElementProp(a, al, value, previous) {
-    var _a6, _b, _c, _d, _e;
+    var _a7, _b, _c, _d, _e;
     const element2 = this.element;
     const event = events_set.has(al) ? al : capture_events_set[al];
     const is_empty = value === void 0 || value === null;
     if (event) {
-      (_a6 = this.event_detachers) != null ? _a6 : this.event_detachers = {};
+      (_a7 = this.event_detachers) != null ? _a7 : this.event_detachers = {};
       (_c = (_b = this.event_detachers)[al]) == null ? void 0 : _c.call(_b);
       delete this.event_detachers[al];
       if (typeof value === "function") {
@@ -4078,18 +4140,18 @@ var ComponentCore = class {
     }
   }
   updateElementStyle(patch, previous) {
-    var _a6;
+    var _a7;
     const { style } = this.element;
     for (const x in { ...previous, ...patch }) {
-      let value = (_a6 = patch[x]) != null ? _a6 : "";
+      let value = (_a7 = patch[x]) != null ? _a7 : "";
       if (value !== "" && length_css_attributes_set.has(x) && isFinite(value)) value += "px";
       if (x.startsWith("--")) style.setProperty(x, value);
       else style[x] = value;
     }
   }
   updateElementClass(patch = this.props) {
-    var _a6, _b, _c, _d, _e;
-    const text = `${(_b = (_a6 = patch == null ? void 0 : patch.className) != null ? _a6 : patch == null ? void 0 : patch.class) != null ? _b : ""} ${(_d = (_c = this.parent) == null ? void 0 : _c[CHILD_CLASS_ADDENDUM]) != null ? _d : ""}`.trim();
+    var _a7, _b, _c, _d, _e;
+    const text = `${(_b = (_a7 = patch == null ? void 0 : patch.className) != null ? _a7 : patch == null ? void 0 : patch.class) != null ? _b : ""} ${(_d = (_c = this.parent) == null ? void 0 : _c[CHILD_CLASS_ADDENDUM]) != null ? _d : ""}`.trim();
     if (text === ((_e = this.applied_class) != null ? _e : "")) return;
     this.applied_class = text;
     const names = new Set(text.split(/\s+/g).filter(Boolean));
@@ -4113,8 +4175,8 @@ var ComponentCore = class {
   }
   // it is called after all the changes are made.
   callDidMount(core) {
-    var _a6;
-    if ((_a6 = core.component) == null ? void 0 : _a6.componentDidMount) core.change(() => core.component.componentDidMount());
+    var _a7;
+    if ((_a7 = core.component) == null ? void 0 : _a7.componentDidMount) core.change(() => core.component.componentDidMount());
   }
   arrangeOutlet() {
     this.next_node = this.element.firstChild;
@@ -4141,9 +4203,9 @@ var ComponentCore = class {
   }
 };
 function removeCore(core) {
-  var _a6;
+  var _a7;
   if (core.cleanup) return core.cleanup();
-  (_a6 = core.element) == null ? void 0 : _a6.remove();
+  (_a7 = core.element) == null ? void 0 : _a7.remove();
 }
 function checkInnerHTML({ dangerouslySetInnerHTML: value, children }) {
   if (value === void 0 || value === null) return;
@@ -4155,9 +4217,9 @@ function checkInnerHTML({ dangerouslySetInnerHTML: value, children }) {
   }
 }
 function prepareCore(parent, core, slot) {
-  var _a6, _b, _c;
+  var _a7, _b, _c;
   try {
-    (_a6 = parent.cache) != null ? _a6 : parent.cache = new ComponentCache(parent);
+    (_a7 = parent.cache) != null ? _a7 : parent.cache = new ComponentCache(parent);
     const isText = core[TEXT] !== void 0;
     const isExistingCore = core instanceof ComponentCore;
     const entity = isText ? void 0 : resolveHotEntity(core.entity);
@@ -4178,7 +4240,8 @@ function prepareCore(parent, core, slot) {
       key,
       isMatchedByOrder ? void 0 : slot,
       () => isText ? { [TEXT]: core[TEXT] } : isExistingCore ? core : constructFunc(core, parent)[CORE],
-      entity
+      entity,
+      is_reloading
     );
     picked.slot = slot;
     if (loc) picked.location = loc;
@@ -4512,19 +4575,19 @@ function stageOf(module2) {
   return evaluating.includes(module2) ? "evaluate" : isRendering() ? "render" : "later";
 }
 function createGroup(replaced) {
-  var _a6, _b;
+  var _a7, _b;
   const sheet2 = new cache2.sheet.constructor({
     key: `${cache2.key}-global`,
     nonce: cache2.sheet.nonce,
     container: cache2.sheet.container,
     speedy: cache2.sheet.isSpeedy
   });
-  sheet2.before = (_b = (_a6 = replaced == null ? void 0 : replaced.sheet.tags[replaced.sheet.tags.length - 1]) == null ? void 0 : _a6.nextSibling) != null ? _b : null;
+  sheet2.before = (_b = (_a7 = replaced == null ? void 0 : replaced.sheet.tags[replaced.sheet.tags.length - 1]) == null ? void 0 : _a7.nextSibling) != null ? _b : null;
   return { sheet: sheet2, inserted: {}, imports: /* @__PURE__ */ new Set() };
 }
 function currentGroup(module2) {
-  var _a6, _b, _c;
-  const groups = (_a6 = module2.groups) != null ? _a6 : module2.groups = {};
+  var _a7, _b, _c;
+  const groups = (_a7 = module2.groups) != null ? _a7 : module2.groups = {};
   const stage = stageOf(module2);
   const previous = (_b = module2.previous_groups) == null ? void 0 : _b[stage];
   if (!groups[stage] || groups[stage].is_old) {
@@ -4535,10 +4598,10 @@ function currentGroup(module2) {
   return groups[stage];
 }
 function addStyles(module2, args) {
-  var _a6, _b;
+  var _a7, _b;
   const { sheet: sheet2, inserted } = currentGroup(module2);
   const { sheet: main_sheet, inserted: main_inserted } = cache2;
-  if (!((_a6 = sheet2.before) == null ? void 0 : _a6.isConnected)) sheet2.before = (_b = main_sheet.tags[0]) != null ? _b : null;
+  if (!((_a7 = sheet2.before) == null ? void 0 : _a7.isConnected)) sheet2.before = (_b = main_sheet.tags[0]) != null ? _b : null;
   cache2.sheet = sheet2;
   cache2.inserted = inserted;
   try {
@@ -4550,10 +4613,10 @@ function addStyles(module2, args) {
   setActive(module2, !module2.is_inactive);
 }
 function setActive(module2, is_active) {
-  var _a6, _b, _c;
+  var _a7, _b, _c;
   module2.is_inactive = !is_active;
   for (const stage of STAGES) {
-    for (const tag of (_c = (_b = (_a6 = module2.groups) == null ? void 0 : _a6[stage]) == null ? void 0 : _b.sheet.tags) != null ? _c : []) {
+    for (const tag of (_c = (_b = (_a7 = module2.groups) == null ? void 0 : _a7[stage]) == null ? void 0 : _b.sheet.tags) != null ? _c : []) {
       if (is_active) tag.removeAttribute("media");
       else tag.setAttribute("media", "not all");
     }
@@ -4563,10 +4626,10 @@ function refresh() {
   if (evaluating.length) return;
   const used = /* @__PURE__ */ new Set();
   const visit = (module2) => {
-    var _a6, _b;
+    var _a7, _b;
     if (used.has(module2)) return;
     used.add(module2);
-    for (const stage of STAGES) (_b = (_a6 = module2.groups) == null ? void 0 : _a6[stage]) == null ? void 0 : _b.imports.forEach(visit);
+    for (const stage of STAGES) (_b = (_a7 = module2.groups) == null ? void 0 : _a7[stage]) == null ? void 0 : _b.imports.forEach(visit);
   };
   const modules = Object.values(required_scripts);
   for (const module2 of modules) if (module2.is_root) visit(module2);
@@ -4579,15 +4642,15 @@ function addImport(module2, importer) {
     currentGroup(importer).imports.add(module2);
   } else if (!module2.is_root) {
     module2.is_root = !Object.values(required_scripts).some((x) => STAGES.some((stage) => {
-      var _a6, _b;
-      return (_b = (_a6 = x.groups) == null ? void 0 : _a6[stage]) == null ? void 0 : _b.imports.has(module2);
+      var _a7, _b;
+      return (_b = (_a7 = x.groups) == null ? void 0 : _a7[stage]) == null ? void 0 : _b.imports.has(module2);
     }));
   }
   refresh();
 }
 function beginModule(module2) {
-  var _a6;
-  module2.previous_groups = (_a6 = module2.groups) != null ? _a6 : {};
+  var _a7;
+  module2.previous_groups = (_a7 = module2.groups) != null ? _a7 : {};
   module2.groups = {};
   evaluating.push(module2);
 }
@@ -4640,11 +4703,11 @@ var emotion = {
     else injectGlobal(...args);
   },
   flush() {
-    var _a6;
+    var _a7;
     flush();
     for (const module2 of Object.values(required_scripts)) {
       for (const stage of STAGES) {
-        const group = (_a6 = module2.groups) == null ? void 0 : _a6[stage];
+        const group = (_a7 = module2.groups) == null ? void 0 : _a7[stage];
         group == null ? void 0 : group.sheet.flush();
         if (group) group.inserted = {};
       }
@@ -4715,6 +4778,12 @@ function useCallback(callback, deps) {
 }
 function createContext(defaultValue) {
   const prov = function({ value, children }) {
+    var _a7;
+    const core = this[CORE];
+    for (const [consumer, seen] of (_a7 = core.consumers) != null ? _a7 : []) {
+      if (Object.is(seen, value)) continue;
+      for (let c = consumer; c && c !== core; c = c.parent) c.must_render = true;
+    }
     return children;
   };
   return {
@@ -4723,12 +4792,17 @@ function createContext(defaultValue) {
   };
 }
 function useContext(context2) {
-  var _a6, _b, _c;
-  let core = (_a6 = lilact_default.current_component[0]) == null ? void 0 : _a6.parent;
+  var _a7, _b;
+  const consumer = lilact_default.current_component[0];
+  let core = consumer == null ? void 0 : consumer.parent;
   while (core && core.entity !== context2.Provider) {
     core = core.parent;
   }
-  return core ? (_c = (_b = core.props) == null ? void 0 : _b.value) != null ? _c : context2.default : context2.default;
+  if (!core) return context2.default;
+  const { value } = core.props;
+  ((_a7 = core.consumers) != null ? _a7 : core.consumers = /* @__PURE__ */ new Map()).set(consumer, value);
+  ((_b = consumer.providers) != null ? _b : consumer.providers = /* @__PURE__ */ new Set()).add(core);
+  return value === void 0 ? context2.default : value;
 }
 function useId(prefix2 = "N") {
   const hk = useHook();
@@ -4796,7 +4870,7 @@ function checkDeps(name, deps) {
   }
 }
 function scheduleEffect(name, effects, effect, deps) {
-  var _a6;
+  var _a7;
   checkDeps(name, deps);
   const hk = useHook();
   const core = lilact_default.current_component[0];
@@ -4831,7 +4905,7 @@ function scheduleEffect(name, effects, effect, deps) {
     effects.delete(scheduled);
   };
   onRollBack(cancel);
-  (_a6 = core.scheduled_effects) != null ? _a6 : core.scheduled_effects = [];
+  (_a7 = core.scheduled_effects) != null ? _a7 : core.scheduled_effects = [];
   core.scheduled_effects.push({ add: () => effects.add(scheduled), cancel });
   NATIVE_TIMERS.clearTimeout(lilact_default.effect_timeout);
   lilact_default.effect_timeout = NATIVE_TIMERS.setTimeout(lilact_default.processEffects, 0);
@@ -4923,14 +4997,14 @@ function useDeferredValue(value, initialValue) {
   return deferred;
 }
 function useImperativeHandle(ref, factory, deps) {
-  var _a6;
+  var _a7;
   checkDeps("Imperative handle", deps);
   const hk = useHook();
   const core = lilact_default.current_component[0];
   if (hk.ref === ref && deps !== void 0 && hk.deps !== void 0 && shallowEqual(deps, hk.deps)) return;
   const set = () => {
-    var _a7;
-    (_a7 = hk.cleanup) == null ? void 0 : _a7.call(hk);
+    var _a8;
+    (_a8 = hk.cleanup) == null ? void 0 : _a8.call(hk);
     hk.cleanup = void 0;
     hk.ref = ref;
     hk.deps = deps;
@@ -4948,11 +5022,11 @@ function useImperativeHandle(ref, factory, deps) {
       };
     }
   };
-  (_a6 = core.handles) != null ? _a6 : core.handles = [];
+  (_a7 = core.handles) != null ? _a7 : core.handles = [];
   core.handles.push(set);
 }
 function useDebugValue(val, formatter = (x) => x) {
-  if (true) {
+  if (lilact_default.debug) {
     console.log(formatter(val));
   }
 }
@@ -4991,8 +5065,8 @@ function Transition({
   // but the user should use CSSTransition itself.
   _classNames: classNames
 }) {
-  var _a6, _b, _c, _d, _e, _f;
-  (_b = (_a6 = this[CORE]).is_mounted) != null ? _b : _a6.is_mounted = !mountOnEnter || inProp || appear;
+  var _a7, _b, _c, _d, _e, _f;
+  (_b = (_a7 = this[CORE]).is_mounted) != null ? _b : _a7.is_mounted = !mountOnEnter || inProp || appear;
   (_d = (_c = this[CORE]).is_appeared) != null ? _d : _c.is_appeared = inProp;
   (_f = (_e = this[CORE]).timer) != null ? _f : _e.timer = null;
   this[CORE].childFunctionHandler = (func) => {
@@ -5522,7 +5596,7 @@ var createURL = (to) => typeof to === "string" ? to : (to.pathname || "") + (to.
 var escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function HashRouter({ children, basename = "" }) {
   const readLocation = () => {
-    var _a6;
+    var _a7;
     const raw = window.location.hash || "#/";
     const full = raw.slice(1);
     const baseRe = new RegExp("^" + escapeRegExp(basename));
@@ -5533,7 +5607,7 @@ function HashRouter({ children, basename = "" }) {
       pathname: path2 || "/",
       search: search ? "?" + search : "",
       hash: hashPart ? "#" + hashPart : "",
-      state: (_a6 = history.state) == null ? void 0 : _a6.__state
+      state: (_a7 = history.state) == null ? void 0 : _a7.__state
     };
   };
   const [location, setLocation] = useState(readLocation);
@@ -5668,7 +5742,7 @@ function Route({ path: path2, element: element2 = null, children }) {
   return null;
 }
 function Routes({ children }) {
-  var _a6;
+  var _a7;
   const location = useLocation();
   const parentParams = useParams();
   const pathname = location.pathname || "/";
@@ -5677,7 +5751,7 @@ function Routes({ children }) {
     const route = routes[i2];
     if (!route.props) continue;
     const path2 = route.props.path === void 0 ? null : route.props.path;
-    const element2 = (_a6 = route.props.element) != null ? _a6 : null;
+    const element2 = (_a7 = route.props.element) != null ? _a7 : null;
     const childRoutes = route.props.children;
     const { matched, params: ownParams } = matchPath(path2, pathname);
     if (matched) {
@@ -5738,7 +5812,6 @@ var ErrorBoundary = class extends Component {
     __publicField(this, "reset", () => this.setState({ hasError: false, error: null }));
   }
   static getDerivedStateFromError(error2) {
-    if (isThenable(error2)) throw error2;
     return { hasError: true, error: error2 };
   }
   componentDidCatch(error2, info) {
@@ -5846,6 +5919,8 @@ var Suspense = class extends Component {
     return createComponent(Fragment, {}, this.props.children);
   }
 };
+/** @ignore */
+__publicField(Suspense, "catchesPromises", true);
 __publicField(Suspense, "defaultProps", { minDelay: 200, minShowTime: 300 });
 function DragHandle({
   onDelta,
@@ -5981,8 +6056,8 @@ var SplitPane = forwardRef(function SplitPane2({
     setPosition,
     setMode: (nextMode) => setInternalMode(nextMode === "vertical" ? "vertical" : "horizontal"),
     getPosition: () => {
-      var _a6;
-      return (_a6 = effectivePosRef.current) != null ? _a6 : posResolved;
+      var _a7;
+      return (_a7 = effectivePosRef.current) != null ? _a7 : posResolved;
     },
     getMode: () => internalModeRef.current
   }));
@@ -5991,7 +6066,7 @@ var SplitPane = forwardRef(function SplitPane2({
     const el = containerRef.current;
     if (!el) return;
     const ro = new ResizeObserver((entries) => {
-      var _a6;
+      var _a7;
       const rect = el.getBoundingClientRect();
       const prev2 = sizeRef.current;
       const nextSize = { w: rect.width, h: rect.height };
@@ -6009,7 +6084,7 @@ var SplitPane = forwardRef(function SplitPane2({
         return;
       }
       if (!hadSize || !hasSizeNow) return;
-      const p2 = (_a6 = effectivePosRef.current) != null ? _a6 : posResolved;
+      const p2 = (_a7 = effectivePosRef.current) != null ? _a7 : posResolved;
       const rp = resizePolicyRef.current;
       const s = splitterSize;
       if (rp === "fixFirst") {
@@ -6059,9 +6134,9 @@ var SplitPane = forwardRef(function SplitPane2({
     if (!dragging) startPosRef.current = posResolved;
   }, [posResolved, dragging]);
   const handleStart = () => {
-    var _a6;
+    var _a7;
     setDragging(true);
-    startPosRef.current = (_a6 = effectivePosRef.current) != null ? _a6 : posResolved;
+    startPosRef.current = (_a7 = effectivePosRef.current) != null ? _a7 : posResolved;
   };
   const handleDelta = (x, y) => {
     const modeNow = internalModeRef.current;
@@ -6245,7 +6320,7 @@ function isBlank(node3) {
   return node3.type === "comment" || node3.type === "token" && node3.text.trim() === "";
 }
 function expressionEnd(nodes, index2, is_statement) {
-  var _a6;
+  var _a7;
   let brackets = 0, conditions = 0, last, newline = -1;
   for (let i2 = index2; i2 < nodes.length; i2++) {
     const node3 = nodes[i2];
@@ -6265,7 +6340,7 @@ function expressionEnd(nodes, index2, is_statement) {
     else if (text === "]" && --brackets < 0) return i2;
     else if (!brackets) {
       if (text === "," || text === ";" || text === "}") return i2;
-      if (text === "?" || text === "?." && /^\d/.test((_a6 = nodes[i2 + 1]) == null ? void 0 : _a6.text)) conditions++;
+      if (text === "?" || text === "?." && /^\d/.test((_a7 = nodes[i2 + 1]) == null ? void 0 : _a7.text)) conditions++;
       else if (text === ":" && --conditions < 0) return i2;
     }
     last = node3;
@@ -6273,8 +6348,8 @@ function expressionEnd(nodes, index2, is_statement) {
   return nodes.length;
 }
 function processImportExports(nodes, jsx2, meta, appendix, raiseError2) {
-  var _a6, _b, _c, _d;
-  (_a6 = meta.imports) != null ? _a6 : meta.imports = {};
+  var _a7, _b, _c, _d;
+  (_a7 = meta.imports) != null ? _a7 : meta.imports = {};
   (_b = meta.imported_names) != null ? _b : meta.imported_names = /* @__PURE__ */ new Set();
   const out = [];
   const next2 = (i2, step = 1) => {
@@ -6284,22 +6359,22 @@ function processImportExports(nodes, jsx2, meta, appendix, raiseError2) {
     return i2;
   };
   const is = (i2, text) => {
-    var _a7;
-    return ((_a7 = nodes[i2]) == null ? void 0 : _a7.type) === "token" && nodes[i2].text === text;
+    var _a8;
+    return ((_a8 = nodes[i2]) == null ? void 0 : _a8.type) === "token" && nodes[i2].text === text;
   };
   const isName = (i2) => {
-    var _a7;
-    return ((_a7 = nodes[i2]) == null ? void 0 : _a7.type) === "token" && isIdentifier(nodes[i2].text);
+    var _a8;
+    return ((_a8 = nodes[i2]) == null ? void 0 : _a8.type) === "token" && isIdentifier(nodes[i2].text);
   };
   const isString = (i2) => {
-    var _a7;
-    return ((_a7 = nodes[i2]) == null ? void 0 : _a7.type) === "string";
+    var _a8;
+    return ((_a8 = nodes[i2]) == null ? void 0 : _a8.type) === "string";
   };
   const source = (i2) => jsx2.substring(nodes[i2].begin, nodes[i2].end);
   const parseNames = (block, what) => {
-    var _a7, _b2, _c2;
+    var _a8, _b2, _c2;
     const names = [];
-    const items = ((_a7 = block.out) != null ? _a7 : []).filter((x) => !isBlank(x)).slice(1, -1);
+    const items = ((_a8 = block.out) != null ? _a8 : []).filter((x) => !isBlank(x)).slice(1, -1);
     for (let i2 = 0; i2 < items.length; i2++) {
       const name = items[i2].text;
       let alias = name;
@@ -6312,7 +6387,7 @@ function processImportExports(nodes, jsx2, meta, appendix, raiseError2) {
     return names;
   };
   const processImport = (begin) => {
-    var _a7, _b2, _c2, _d2;
+    var _a8, _b2, _c2, _d2;
     const defaults = [], stars = [], names = [];
     let i2 = next2(begin);
     if (!isString(i2)) {
@@ -6320,7 +6395,7 @@ function processImportExports(nodes, jsx2, meta, appendix, raiseError2) {
         if (is(i2, "*") && is(next2(i2), "as") && isName(next2(next2(i2)))) {
           i2 = next2(next2(i2));
           stars.push(nodes[i2].text);
-        } else if (((_a7 = nodes[i2]) == null ? void 0 : _a7.type) === "js") names.push(...parseNames(nodes[i2], "import"));
+        } else if (((_a8 = nodes[i2]) == null ? void 0 : _a8.type) === "js") names.push(...parseNames(nodes[i2], "import"));
         else if (isName(i2)) defaults.push(nodes[i2].text);
         else return;
         i2 = next2(i2);
@@ -6349,7 +6424,7 @@ function processImportExports(nodes, jsx2, meta, appendix, raiseError2) {
     return i2 + 1;
   };
   const processExport = (begin) => {
-    var _a7, _b2, _c2;
+    var _a8, _b2, _c2;
     const position2 = nodes[begin].begin;
     const code2 = (text) => ({ type: "code", text, begin: position2 });
     const exportLater = (name, alias = name) => appendix.push(code2(`module.exports.${alias} = ${name};`));
@@ -6358,7 +6433,7 @@ function processImportExports(nodes, jsx2, meta, appendix, raiseError2) {
       let name;
       if (is(next2(i2), "as")) {
         i2 = next2(next2(i2));
-        name = (_a7 = nodes[i2]) == null ? void 0 : _a7.text;
+        name = (_a8 = nodes[i2]) == null ? void 0 : _a8.text;
       }
       if (!is(next2(i2), "from")) return;
       i2 = next2(next2(i2));
@@ -6440,13 +6515,13 @@ function closingBracket(nodes, i2) {
   return i2;
 }
 function patternNames(nodes) {
-  var _a6, _b;
+  var _a7, _b;
   const names = [];
   nodes = nodes.filter((x) => !isBlank(x));
   if (nodes.length === 1 && nodes[0].type === "js") nodes = nodes[0].out.filter((x) => !isBlank(x));
   for (let i2 = 1; i2 < nodes.length - 1; ) {
     const end = expressionEnd(nodes, i2, false);
-    if (((_a6 = nodes[end]) == null ? void 0 : _a6.text) !== ":") {
+    if (((_a7 = nodes[end]) == null ? void 0 : _a7.text) !== ":") {
       const first = nodes[i2].text === "..." ? i2 + 1 : i2;
       if (nodes[first].type === "js") names.push(...patternNames([nodes[first]]));
       else if (nodes[first].text === "[") names.push(...patternNames(nodes.slice(first, closingBracket(nodes, first) + 1)));
@@ -6488,19 +6563,25 @@ function lookAhead(f, code2, index2, ...args) {
   }
   return [index2];
 }
-function parseRegex(code, index, container) {
-  let i = index;
-  let dels = `;=,([{}!^~&|:?*%-+/<>${transpilerConfig.preprocessorDelimiter}`;
-  while (--i >= 0) {
-    if (" 	\r".indexOf(code[i]) !== -1) continue;
-    if (code[i] === "\n") {
-      dels += ")]";
-      continue;
-    }
-    if (dels.indexOf(code[i]) !== -1) break;
-    if (/(^|[^\w$.])(return|typeof|case|in|of|do|else|void|delete|throw|new|yield|await|instanceof)$/.test(code.slice(Math.max(0, i - 12), i + 1))) break;
-    return;
+function lookBehind(code2, index2, container2) {
+  var _a7;
+  let comment2 = (container2 == null ? void 0 : container2.children.length) - 1;
+  let has_endline2 = false;
+  while (--index2 >= 0) {
+    const { type, begin, end } = (_a7 = container2 == null ? void 0 : container2.children[comment2]) != null ? _a7 : {};
+    if (type === "comment" && end === index2 + 1) {
+      has_endline2 || (has_endline2 = code2.slice(begin, end).includes("\n"));
+      index2 = begin;
+      comment2--;
+    } else if (code2[index2] === "\n") has_endline2 = true;
+    else if (" 	\r".indexOf(code2[index2]) === -1) break;
   }
+  return [index2, has_endline2];
+}
+function parseRegex(code, index, container) {
+  const [i, has_endline] = lookBehind(code, index, container);
+  const dels = `;=,([{}!^~&|:?*%-+/<>${transpilerConfig.preprocessorDelimiter}` + (has_endline ? ")]" : "");
+  if (i >= 0 && dels.indexOf(code[i]) === -1 && !/(^|[^\w$.])(return|typeof|case|in|of|do|else|void|delete|throw|new|yield|await|instanceof)$/.test(code.slice(Math.max(0, i - 12), i + 1))) return;
   const b = {
     type: "regex",
     begin: index++
@@ -6598,12 +6679,12 @@ function preprocessPragmas(node, context) {
   var last_block = null;
   const clone_node = (node3) => node3.children || node3.attributes || node3.type === "directive" ? { ...node3, children: void 0, attributes: {} } : node3;
   const clone_block = (i2, val) => {
-    var _a6, _b;
+    var _a7, _b;
     last_block = clone_node(all_nodes[i2]);
     if (last_block.type === "directive") {
       last_block.value = val;
     }
-    (_b = (_a6 = scope_stack[0]).out) != null ? _b : _a6.out = [];
+    (_b = (_a7 = scope_stack[0]).out) != null ? _b : _a7.out = [];
     scope_stack[0].out.push(last_block);
     return last_block;
   };
@@ -6744,42 +6825,8 @@ function raiseUnclosed(block) {
 }
 function parseXML(code2, index2, container2, look_behind = false) {
   if (look_behind) {
-    const prevs = [
-      /*'return', 'yield', 'throw', */
-      "=",
-      ",",
-      "(",
-      "&",
-      "|",
-      "?",
-      ":",
-      "{",
-      "["
-    ];
-    let i3 = index2;
-    while (--i3 > 0) {
-      if (" 	\r\n".indexOf(code2[i3]) !== -1) continue;
-      if (prevs.indexOf(code2[i3]) !== -1) break;
-      if (i3 > 1 && code2[i3 - 1] === "=" && code2[i3] === ">") break;
-      if (i3 >= 5) {
-        if (code2.slice(i3 - 5, i3 + 1) === "return") {
-          if (i3 > 5) {
-            if (" 	\r\n{};)".indexOf(code2[i3 - 6]) === -1) return;
-          }
-          break;
-        }
-      }
-      if (/(^|[^\w$.])default$/.test(code2.slice(Math.max(0, i3 - 7), i3 + 1))) break;
-      if (i3 >= 4) {
-        if (code2.slice(i3 - 4, i3 + 1) === "yield" || code2.slice(i3 - 4, i3 + 1) === "throw") {
-          if (i3 > 4) {
-            if (" 	\r\n{};)".indexOf(code2[i3 - 5]) === -1) return;
-          }
-          break;
-        }
-      }
-      return;
-    }
+    const [i3] = lookBehind(code2, index2, container2);
+    if (i3 >= 0 && "=,(&|?:{[;".indexOf(code2[i3]) === -1 && code2.slice(i3 - 1, i3 + 1) !== "=>" && !/(^|[^\w$.])(return|yield|throw|default)$/.test(code2.slice(Math.max(0, i3 - 7), i3 + 1))) return;
   }
   const delims = [
     " ",
@@ -7049,7 +7096,7 @@ function parseJS(code2, index2 = 0, is_block = false, container2) {
 }
 var control_keywords = /* @__PURE__ */ new Set(["if", "for", "while", "switch", "catch", "with"]);
 function labelFunctions(node3, is_expression, eols, blocksInfo2) {
-  var _a6, _b, _c, _d;
+  var _a7, _b, _c, _d;
   const nodes = node3.children;
   const next2 = (i2, step = 1) => {
     do
@@ -7072,7 +7119,7 @@ function labelFunctions(node3, is_expression, eols, blocksInfo2) {
       const name = nodes[next2(i2, -1)];
       if ((body == null ? void 0 : body.type) !== "js" || (name == null ? void 0 : name.type) !== "token" || control_keywords.has(name.text)) continue;
       let j = next2(i2, -1);
-      while (((_a6 = nodes[next2(j, -1)]) == null ? void 0 : _a6.text) === ".") j = next2(next2(j, -1), -1);
+      while (((_a7 = nodes[next2(j, -1)]) == null ? void 0 : _a7.text) === ".") j = next2(next2(j, -1), -1);
       if (((_b = nodes[next2(j, -1)]) == null ? void 0 : _b.text) === "extends") continue;
       wrap(body.children, 1, body.children.length - 1, name.text, ch2.begin);
     } else if (ch2.text === "=>") {
@@ -7189,8 +7236,8 @@ function transpileJSX(jsx2, {
     counter: 0
   }
 } = {}) {
-  var _a6, _b;
-  (_a6 = transpilerConfig.preprocessorDelimiter) != null ? _a6 : transpilerConfig.preprocessorDelimiter = "\u0294";
+  var _a7, _b;
+  (_a7 = transpilerConfig.preprocessorDelimiter) != null ? _a7 : transpilerConfig.preprocessorDelimiter = "\u0294";
   injectTraceLabels = (_b = transpilerConfig.injectTraceLabels) != null ? _b : injectTraceLabels;
   jsx2 += "\n";
   const eols = scanEOLs(jsx2);
@@ -7238,7 +7285,7 @@ function transpileJSX(jsx2, {
   preprocessPragmas(json);
   const appendix = [];
   const codify = (node3, is_embedded = false, is_xml = false) => {
-    var _a7, _b2, _c;
+    var _a8, _b2, _c;
     const { begin, end } = node3;
     const copy2 = () => ({ text: jsx2.substring(begin, end), begin, exact: true });
     switch (node3.type) {
@@ -7253,7 +7300,7 @@ function transpileJSX(jsx2, {
       case "comment":
         return discardComments || is_embedded ? [] : copy2();
       case "directive":
-        return { text: String((_a7 = node3.value) != null ? _a7 : ""), begin };
+        return { text: String((_a8 = node3.value) != null ? _a8 : ""), begin };
     }
     if (node3.type === "xml") {
       const code2 = (text) => ({ text, begin });
@@ -7282,9 +7329,9 @@ function transpileJSX(jsx2, {
     if (is_xml) nodes = nodes.filter((ch2) => ch2.type !== "comment");
     let position2 = end;
     const out2 = [...nodes].reverse().map((ch2) => {
-      var _a8;
+      var _a9;
       const piece = codify(ch2.type === "code" && ch2.begin === void 0 ? { ...ch2, begin: position2 } : ch2);
-      position2 = (_a8 = ch2.begin) != null ? _a8 : position2;
+      position2 = (_a9 = ch2.begin) != null ? _a9 : position2;
       return piece;
     }).reverse();
     return node3.type === "parenthesis" ? [{ text: "(", begin, exact: true }, out2, { text: ")", begin: end - 1, exact: true }] : out2;
@@ -7304,9 +7351,13 @@ function hasCode(piece) {
 }
 
 // .tmp/src/lilact.jsx
+var _a6;
 var Lilact2 = {
-  VERSION: "1.0.0",
+  VERSION: "1.1.0",
   // Configuration
+  // Shows the errors that are not caught in a dialog, and checks the PropTypes. It can be changed at any time. It is on
+  // from the beginning if the script is loaded like lilact.min.js?debug, or globalThis.LILACT_DEBUG is set before it.
+  debug: Boolean((_a6 = globalThis.LILACT_DEBUG) != null ? _a6 : /[?&]debug(=true|=1)?(&|#|$)/.test(import.meta.url)),
   defaultTransitionTimeout: 300,
   defaultIsEqual: Object.is,
   // user can set it in your initializer code, and can be changed later too.
@@ -7330,6 +7381,9 @@ var Lilact2 = {
   redux: redux_exports,
   emotion
 };
+for (const [name, value] of Object.entries({ ...misc_exports, ...router_exports, ...accessories_exports, ...transition_exports, ...redux_exports2 })) {
+  if (typeof value === "function" && /^[A-Z]/.test(name)) value.displayName = name;
+}
 Lilact2.default = Lilact2;
 var lilact_default = Lilact2;
 Lilact2.importObjectPaths = {
@@ -7343,22 +7397,19 @@ globalThis.Fragment = Lilact2.Fragment;
 globalThis.require = Lilact2.require;
 document.addEventListener("DOMContentLoaded", () => {
   Lilact2.grabTimers();
+  if (Lilact2.debug) {
+    console.info(`Lilact (Version: ${Lilact2.VERSION}) - Debug Mode`);
+    console.info(`Copyright(C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>`);
+  }
   Lilact2.runScripts().catch((error2) => {
-    var _a6;
-    (_a6 = Lilact2.globalErrorHandler) == null ? void 0 : _a6.call(Lilact2, error2);
+    if (!Lilact2.debug) throw error2;
+    Lilact2.globalErrorHandler(error2);
   });
 });
-if (true) {
-  window.addEventListener("unhandledrejection", (e) => {
-    Lilact2.globalErrorHandler(e);
+for (const type of ["error", "unhandledrejection"]) {
+  window.addEventListener(type, (e) => {
+    if (Lilact2.debug) Lilact2.globalErrorHandler(e);
   });
-  window.addEventListener("error", (e) => {
-    Lilact2.globalErrorHandler(e);
-  });
-}
-if (true) {
-  console.info(`Lilact (Version: ${Lilact2.VERSION}) - Debug Mode`);
-  console.info(`Copyright(C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>`);
 }
 export {
   ARGS,
@@ -7450,6 +7501,7 @@ export {
   memo,
   passive_effects,
   pauseTimers,
+  pauseUpdates,
   processEffects,
   redux_exports as redux,
   registerScript,
@@ -7460,6 +7512,7 @@ export {
   required_scripts,
   resetTimers,
   resumeTimers,
+  resumeUpdates,
   roots,
   run,
   runScripts,
@@ -7503,4 +7556,4 @@ export {
   useTransition,
   wrapListener
 };
-//# sourceMappingURL=lilact.development.js.map
+//# sourceMappingURL=lilact.js.map

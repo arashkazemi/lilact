@@ -35,8 +35,6 @@ const examples = path.resolve(process.cwd(), "examples");
 
 fs.mkdirSync(examples, { recursive: true });
 
-for (const name of fs.readdirSync(dist)) {
-  const src = path.join(dist, name);
-  const dst = path.join(examples, name);
-  if (fs.statSync(src).isFile()) fs.copyFileSync(src, dst);
+for (const name of ["lilact.min.js", "lilact.min.js.map"]) {
+  fs.copyFileSync(path.join(dist, name), path.join(examples, name));
 }

@@ -118,8 +118,6 @@ export class ErrorBoundary extends Component {
 	state = { hasError: false, error: null };
 
 	static getDerivedStateFromError(error) {
-		// it is not an error, a component in it is waiting for something
-		if (isThenable(error)) throw error;
 		return { hasError: true, error };
 	}
 
@@ -157,6 +155,9 @@ export class ErrorBoundary extends Component {
 export class Suspense extends Component 
 {
 	displayName = 'Suspense';
+
+/** @ignore */
+	static catchesPromises = true;
 
 	static defaultProps = { minDelay: 200, minShowTime: 300 };
 

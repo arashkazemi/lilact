@@ -29,7 +29,7 @@
 */
 
 import Lilact from './lilact.jsx';
-import { ComponentCore, ROOT_ENTITY, renderCores, throwAll } from './core.jsx';
+import { ComponentCore, ROOT_ENTITY, renderCores, rootOf, throwAll } from './core.jsx';
 
 import { CORE, COMPONENT, TEXT, IDX, CHILD_CLASS_ADDENDUM, MEMOIZED, CLONED_STYLE, SLOTS } from "./symbols.jsx"
 
@@ -116,6 +116,9 @@ function runEffects(effects)
 // The children that don't draw anything are dropped, and the primitive ones are wrapped.
 function prepareChildren(children)
 {
+	if(children?.[SLOTS]) return children; // it is already prepared, and is passed on
+	if(!Array.isArray(children)) children = children===undefined? [] : [children];
+
 	const prepared = [];
 	const slots = []; // the original places. they are needed to match the elements that have no key.
 
@@ -150,7 +153,7 @@ function generateComponentKey(entity)
 * These user functions and members are supported:
 *
 *	static defaultProps
-*	static propTypes - checked in the development version
+*	static propTypes - checked if `Lilact.debug` is on
 *	static contextTypes
 *
 *	static getDerivedStateFromProps (props, state) - returns the changes of the state, or null. It is called before every render.
@@ -164,8 +167,10 @@ function generateComponentKey(entity)
 *
 *	static getDerivedStateFromError (error) - returns the changes of the state, to show something else in place of the
 *		children. It leaves the error to the components above it if it throws it again.
-*	componentDidCatch (error, { componentStack, componentStackLog }) - a component that has it is an error boundary. It
-*		catches the errors that happen while its children are rendered, and in their effects.
+*	componentDidCatch (error, { componentStack, componentStackLog }) - it is called after that, for example to report the error.
+*
+*	A component that has one of these two is an error boundary. It catches the errors that happen while its children are
+*	rendered, and in their effects.
 *
 *	getChildContext () - the legacy context
 *	componentWillReceiveProps (nextProps)
@@ -422,9 +427,10 @@ export class RootComponent extends HTMLComponent
  * elements of a list.
  *
  * @param {string|Function} entity - The HTML tag, or the component.
- * @param {Object} [props={}] - Props of the element. Besides the attributes, HTML elements accept `ref`, `style` as an object,
+ * @param {Object|null} [props] - Props of the element. Besides the attributes, HTML elements accept `ref`, `style` as an object,
  * `className`, events like `onClick`, and `dangerouslySetInnerHTML`.
  * @param {...any} children - Strings, numbers, elements, or arrays of them. `null`, `undefined` and booleans draw nothing.
+ * If there is none, `props.children` is used.
  *
  * @returns {Object} The element.
  *
@@ -432,7 +438,7 @@ export class RootComponent extends HTMLComponent
  * createComponent("p", { className: "note" }, "Hello ", createComponent("b", {}, name));
  * // <p className="note">Hello <b>{name}</b></p>
  */
-export function createComponent(entity, props={}, ...children)
+export function createComponent(entity, props, ...children)
 {
 	if (typeof(entity)!=='string' && typeof(entity)!=='function' )
 	{
@@ -441,8 +447,9 @@ export function createComponent(entity, props={}, ...children)
 		}
 	}
 
+	props = { ...props }; // the given object may be frozen, or shared by several elements
 	props.key ??= generateComponentKey(entity);
-	props.children = prepareChildren(children);
+	props.children = prepareChildren(children.length? children : props.children);
 
 	return { entity, props, [CORE]: null };
 }
@@ -575,9 +582,7 @@ export function cloneComponent(component, propsPatch, ...children)
 {
 	const cc = { entity: component.entity, props: {...component.props, ...propsPatch }, [CORE]: null };
 
-	if(children?.length) {
-		cc.props.children = prepareChildren(children);
-	}
+	cc.props.children = prepareChildren(children.length? children : cc.props.children);
 
 	return cc;
 }
@@ -602,6 +607,65 @@ export function render(component, element)
 		throw new Error("Component is already in use");
 	}
 	return createRoot(element).render(component);
+}
+
+function coreOf(target)
+{
+	target = target?.current ?? target;
+
+	for(let node = target; node?.nodeType; node = node.parentNode) {
+		const core = node[COMPONENT]?.[CORE] ?? rootOf(node);
+		if(core) return core;
+	}
+	if(target?.[CORE]) return target[CORE];
+
+	throw new Error("The target should be a component or an element that is drawn by Lilact.");
+}
+
+/**
+ * Pauses the updates of a component and all of its descendants, while the rest of the page goes on. The paused part stays
+ * in the page as it is. The changes of its state, props, contexts and code are kept, and are drawn together when it is
+ * resumed. If its parent removes it, it is removed.
+ *
+ * Only the drawing is paused. The events, the timers and the effects that are already there still work, so it is resumed
+ * with its latest state. Use `pauseTimers` to pause the timers too.
+ *
+ * @param {Component|HTMLElement|Object} target - What is paused: a component, an element with what is in it, the element
+ * of a root, or a ref to one of them. `getComponentUnderPointer` can be used to choose it in the page.
+ * @returns {Function} Resumes it.
+ *
+ * @example
+ * const resume = pauseUpdates(document.querySelector("#preview"));
+ * // later
+ * resume();
+ */
+export function pauseUpdates(target)
+{
+	const core = coreOf(target);
+	core.pause();
+	return ()=>resumeUpdates(core.component);
+}
+
+/**
+ * Resumes what is paused by {@link pauseUpdates}, and draws what is changed in the meantime. A descendant that is paused
+ * separately remains paused.
+ *
+ * @param {Component|HTMLElement|Object} target - The same as the target of `pauseUpdates`.
+ *
+ * @example
+ * resumeUpdates(document.querySelector("#preview"));
+ */
+export function resumeUpdates(target)
+{
+	const held = coreOf(target).resume();
+	const errors = [];
+
+	for(const is_reload of [true, false]) {
+		errors.push(...renderCores(held.filter(x=>Boolean(x[1])===is_reload).map(x=>x[0]), is_reload));
+	}
+
+	processEffects();
+	throwAll(errors);
 }
 
 /**

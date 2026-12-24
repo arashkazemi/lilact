@@ -133,12 +133,6 @@ async function run() {
 			? path.resolve(userProjectRoot, args.out)
 			: path.resolve(userProjectRoot, "dist");
 
-	const define = {
-		DEBUG: JSON.stringify(mode === "development"),
-	};
-
-
-
 	const logOnBuildPlugin = {
 	  name: "log-on-build",
 	  setup(build) {
@@ -159,12 +153,13 @@ async function run() {
 
   		sourcemap: true,
 		target: ["es2018"],
+		supported: { "import-meta": true }, // Lilact looks for ?debug in its address
 
 		minify,
-		define,
 
 		absWorkingDir: userProjectRoot,
 
+		conditions: ["module", mode], // the debug switch is on in the development mode, see the exports in package.json
 		resolveExtensions: [".js", ".jsx", ".json"],
 
 		loader: {

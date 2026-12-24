@@ -218,15 +218,16 @@ export function replaceAllComponentInstances(replacements)
 }
 
 
-function isCompatible(oldEntity, newEntity)
+function isCompatible(oldEntity, newEntity, is_reloading)
 {
 	if (oldEntity === newEntity) return true;
 
-	// When the code is reloaded, a component that is not exported is replaced by a new one with the same name.
+	// When the code is reloaded, a component that is not exported is replaced by a new one with the same name. Otherwise
+	// the name means nothing. Different components can have the same one, like what a function makes and returns.
 	return typeof oldEntity === "function" && 
 				typeof newEntity === "function" && 
 				isClass(oldEntity) === isClass(newEntity) &&
-				(oldEntity.name === newEntity.name || resolveHotEntity(oldEntity) === newEntity);
+				(is_reloading && oldEntity.name === newEntity.name || resolveHotEntity(oldEntity) === newEntity);
 }
 
 
@@ -256,8 +257,11 @@ export class ComponentCache
 	 * @param {any} key - The key of the element, or its type if it has no key.
 	 * @param {number|string} [slot] - The place of an element that has no key. If it is not given, the elements of
 	 * the same type are matched by their order.
+	 * @param {Function} construct_func - Makes the new one.
+	 * @param {any} nextEntity - The type of the element.
+	 * @param {boolean} [is_reloading] - Whether the code is reloaded.
 	 */
-	pick(key, slot, construct_func, nextEntity) {
+	pick(key, slot, construct_func, nextEntity, is_reloading) {
 		const newEntity = resolveHotEntity(nextEntity);
 		let bucket = this.current_map.get(key);
 		let componentCore;
@@ -271,7 +275,7 @@ export class ComponentCache
 				candidate = bucket.find(x => x.slot === slot && !this.picked.has(x));
 			}
 
-			if (candidate && isCompatible(getComponentEntity(candidate.entity), newEntity)) {
+			if (candidate && isCompatible(getComponentEntity(candidate.entity), newEntity, is_reloading)) {
 				componentCore = candidate;
 				this.picked.add(candidate);
 				if (newEntity) replaceComponentEntity(componentCore, newEntity);

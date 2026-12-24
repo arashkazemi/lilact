@@ -64,7 +64,7 @@ export const groups = [
 			{ name: "cloneelement", title: "Clone an element", uses: ["cloneElement", "Children"],
 				text: "A component that gives more props to its children. Lilact is imported by the name of React." },
 			{ name: "proptypes", title: "Prop types", uses: [],
-				text: "The props are checked in the development version. The warnings are in the console." },
+				text: "The props are checked if the debug switch is on. The warnings are in the console." },
 			{ name: "legacy-context", title: "Legacy context", uses: ["Component"],
 				text: "The older context of the class components, that is merged on its way down." },
 		],
@@ -86,6 +86,8 @@ export const groups = [
 				text: "It follows the pointer, and leaves it to you what is moved." },
 			{ name: "timers", title: "Pausable timers", uses: ["pauseTimers", "resumeTimers"],
 				text: "All the timers of the page can be paused, and go on from where they were." },
+			{ name: "pause", title: "Pausable updates", uses: ["pauseUpdates", "resumeUpdates"],
+				text: "One part of the page is paused with everything in it, while the other one goes on. Then it catches up." },
 		],
 	},
 	{
@@ -139,7 +141,7 @@ const DOCS = "https://arashkazemi.github.io/lilact";
 
 const modules = {
 	accessories: ["DragHandle", "Spinner", "SplitPane", "ErrorBoundary", "Suspense"],
-	components: ["Component", "cloneElement", "createPortal", "memo"],
+	components: ["Component", "cloneElement", "createPortal", "memo", "pauseUpdates", "resumeUpdates"],
 	errors: ["globalErrorHandler", "traceError"],
 	misc: ["Children", "forwardRef"],
 	redux: ["Provider", "connect", "useDispatch", "useSelector"],

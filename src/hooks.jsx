@@ -138,6 +138,14 @@ export function useCallback(callback, deps)
 export function createContext(defaultValue)
 {
 	const prov = function({value, children}) {
+		const core = this[CORE];
+
+		// the memoized components in between should not stop the new value
+		for(const [consumer, seen] of core.consumers ?? []) {
+			if(Object.is(seen, value)) continue;
+			for(let c=consumer; c && c!==core; c=c.parent) c.must_render = true;
+		}
+
 		return children;
 	};
 
@@ -154,16 +162,23 @@ export function createContext(defaultValue)
  * @returns {any} Current context value.
  */
 export function useContext(context) {
-	let core = Lilact.current_component[0]?.parent;
+	const consumer = Lilact.current_component[0];
+	let core = consumer?.parent;
 
 	while (core && core.entity !== context.Provider) {
 		core = core.parent;
 	}
 
-	return core
-		? core.props?.value ?? context.default
-		: context.default;
+	if(!core) return context.default;
+
+	const { value } = core.props;
+
+	(core.consumers ??= new Map).set(consumer, value);
+	(consumer.providers ??= new Set).add(core);
+
+	return value===undefined? context.default : value;
 }
+
 /**
  * Returns a unique ID that stays the same in all the renders of the component.
  *
@@ -647,7 +662,7 @@ export function useImperativeHandle(ref, factory, deps)
 
 
 /**
- * Logs a value to the console in the development version. It can be overridden to be shown somewhere else.
+ * Logs a value to the console if `Lilact.debug` is on. It can be overridden to be shown somewhere else.
  *
  * @param {any} val - The value.
  * @param {Function} [formatter] - Creates a representation of the value.
@@ -655,7 +670,7 @@ export function useImperativeHandle(ref, factory, deps)
  */
 export function useDebugValue(val, formatter=(x)=>x)
 {
-	if(DEBUG) {	
+	if(Lilact.debug) {
 		console.log(formatter(val));
 	}
 }

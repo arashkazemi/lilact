@@ -28,6 +28,7 @@
 
 */
 
+import Lilact from "./lilact.jsx";
 import { isValidComponent } from "./misc.jsx";
 
 
@@ -406,7 +407,7 @@ function createPropTypes() {
   const warningCache = new Set();
 
   PropTypes.checkPropTypes = function checkPropTypes(typeSpecs, values, location, componentName) {
-    if (!DEBUG) return;
+    if (!Lilact.debug) return;
 
     if (!typeSpecs) return;
     const specs = typeSpecs;

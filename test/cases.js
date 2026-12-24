@@ -998,4 +998,263 @@ export const cases = {
 		await settle();
 		equal([get("width"), document.querySelectorAll("style").length], ["2px", count], "nothing is left behind");
 	},
+
+	async "transpiler: comments and regular expressions before JSX"({ run, equal }) {
+		const { all, text, half } = run(`
+			const a = 1;
+			export const all = [
+				( // it's a comment
+					<b/>),
+				a ? /* two */ /* comments */ <b/> : null,
+				a && // one
+					// <i>another</i>
+					<b/>,
+				(() => /* c */ <b/>)(),
+				(() => { return ( /* c */ <b/> ) })(),
+				/* c */ <b/>,
+			].map(x => x.entity);
+			// don't
+			export const text = "it's".replace(/* the quote */ /'/g, // don't
+				"-").replace(
+				// don't
+				/["']/, "");
+			export const half = a /* not a regex */ / 2 / 1;
+			;<p/>;`);
+		equal([all, text, half], [["b", "b", "b", "b", "b", "b"], "it-s", 0.5]);
+	},
+
+	async "createElement: null, frozen and shared props"({ Lilact, root, settle, equal }) {
+		const { createElement: h } = Lilact;
+		const props = { className: "c" };
+		const app = Lilact.createRoot(root);
+		app.render(h("div", null, h("i", props, "a"), h("i", props, "b"), h("b", Object.freeze({ title: "t", style: Object.freeze({ width: 5 }) }), "c")));
+		await settle();
+		equal([root.innerHTML, Object.keys(props)],
+			['<div><i class="c">a</i><i class="c">b</i><b title="t" style="width: 5px;">c</b></div>', ["className"]]);
+	},
+
+	async "createElement: children in the props"({ Lilact, mount, root, settle, equal }) {
+		await mount(`import { cloneElement, createElement } from "lilact";
+			const Box = props => <p {...props}/>;
+			const Call = ({ children }) => <u>{children}</u>;
+			export default () => <>
+				<Box>a{null}<b>b</b></Box><Box children="c"/><Box children={["d", 1, <i key="k"/>]}/>
+				<p {...{ children: "lost" }}>e</p>{createElement("p", { children: 0 })}{cloneElement(<p/>, { children: "f" })}
+				<Call children={() => "g"}/><p children={undefined}/>
+			</>;`);
+		equal(root.innerHTML, "<p>a<b>b</b></p><p>c</p><p>d1<i></i></p><p>e</p><p>0</p><p>f</p><u>g</u><p></p>");
+	},
+
+	async "createElement: the passed children keep their state"({ mount, root, settle, equal }) {
+		await mount(`import { useState } from "lilact";
+			const Input = () => { const [id] = useState(() => Math.random()); globalThis.id = id; return <i/>; };
+			const Box = props => <p {...props}/>;
+			export default () => { const [n, setN] = useState(0); globalThis.setN = setN; return <Box>{n > 0 && <b/>}<Input/></Box>; };`);
+		const { id } = globalThis;
+		globalThis.setN(1);
+		await settle();
+		equal([root.innerHTML, globalThis.id === id], ["<p><b></b><i></i></p>", true]);
+	},
+
+	async "context: the new values pass the components that don't render"({ mount, root, settle, equal }) {
+		await mount(`import { createContext, useContext, memo, useState, Component } from "lilact";
+			const A = createContext("none"), B = createContext("none");
+			globalThis.count = 0;
+			const Leaf = () => <i>{useContext(A)}</i>;
+			const Direct = memo(() => { globalThis.count++; return <b>{useContext(A)}{useContext(B)}</b>; });
+			const Deep = memo(() => <div><p><Leaf/><Direct/></p></div>);
+			class Never extends Component { shouldComponentUpdate() { return false; } render() { return <Leaf/>; } }
+			export default function App() {
+				const [a, setA] = useState(1); const [b, setB] = useState(1); const [, setC] = useState(1);
+				Object.assign(globalThis, { setA, setB, setC });
+				return <A.Provider value={a}><Deep/><Never/><B.Provider value={b}><Direct/></B.Provider></A.Provider>;
+			}`);
+		const text = () => [root.textContent, globalThis.count];
+		equal(text(), ["11none111", 2]);
+		globalThis.setC(2); await settle();
+		equal(text(), ["11none111", 2], "nothing is changed");
+		globalThis.setB(2); await settle();
+		equal(text(), ["11none112", 3], "only the inner context is changed");
+		globalThis.setA(5); await settle();
+		equal(text(), ["55none552", 5], "the outer context is changed");
+		globalThis.setA(null); await settle();
+		equal(text(), ["none2", 7], "null is a value");
+	},
+
+	async "context: the components that are removed are forgotten"({ Lilact, mount, root, settle, equal, ok }) {
+		await mount(`import { createContext, useContext, memo, useState } from "lilact";
+			const C = createContext(); globalThis.C = C;
+			const Leaf = memo(() => <i>{useContext(C)}</i>);
+			const List = memo(() => { const [n, setN] = useState(3); globalThis.setN = setN; return Array.from({ length: n }, (_, i) => <Leaf key={i}/>); });
+			export default function App() { const [v, setV] = useState("a"); globalThis.setV = setV; return <C.Provider value={v}><List/></C.Provider>; }`);
+		const provider = [...Lilact.roots].flatMap(function find(c) { return c.entity === globalThis.C.Provider ? [c] : (c.outlet ?? []).flatMap(find); })[0];
+		equal(provider.consumers.size, 3);
+		globalThis.setN(1); await settle();
+		globalThis.setV("b"); await settle();
+		equal([provider.consumers.size, root.textContent], [1, "b"]);
+	},
+
+	async "errors: a boundary with only one of the two methods"({ mount, root, settle, equal }) {
+		await mount(`import { Component, useEffect, Suspense } from "lilact";
+			class Derived extends Component { state = { e: null }; static getDerivedStateFromError(e) { return { e }; } render() { return this.state.e ? <u>{this.state.e.message}</u> : this.props.children; } }
+			class Catch extends Component { state = { e: null }; componentDidCatch(e) { this.setState({ e }); } render() { return this.state.e ? <s>{this.state.e.message}</s> : this.props.children; } }
+			const Now = () => { throw new Error("now"); };
+			const Later = () => { useEffect(() => { throw new Error("later"); }, []); return "drawn"; };
+			export default () => <><Derived><Now/></Derived><Derived><Later/></Derived><Catch><Now/></Catch>rest</>;`);
+		equal(root.innerHTML, "<u>now</u><u>later</u><s>now</s>rest");
+	},
+
+	async "errors: a boundary doesn't catch what is loading"({ mount, root, settle, equal }) {
+		await mount(`import { Component, Suspense, lazy } from "lilact";
+			class Derived extends Component { state = { e: null }; static getDerivedStateFromError(e) { return { e }; } render() { return this.state.e ? "error" : this.props.children; } }
+			class Both extends Derived { componentDidCatch() {} }
+			const Page = lazy(() => new Promise(done => setTimeout(() => done({ default: ({ children }) => <b>{children}</b> }), 20)));
+			export default () => <Suspense minDelay={0} minShowTime={0} fallback="wait"><Derived><Page>1</Page></Derived><Both><Page>2</Page></Both></Suspense>;`);
+		await new Promise(r => setTimeout(r, 100)); await settle();
+		equal(root.innerHTML, "<b>1</b><b>2</b>");
+	},
+
+	async "pause: a component and its descendants wait, and the rest goes on"({ Lilact, mount, run, root, settle, equal }) {
+		const app = (mark = "") => `import { useState, useEffect, createContext, useContext, memo } from "lilact";
+			const C = createContext(0);
+			const Deep = memo(() => { const [n, setN] = useState(0); globalThis.setDeep = setN; const c = useContext(C);
+				useEffect(() => { globalThis.log.push(n); }, [n]); return <i>${mark}{n}/{c}</i>; });
+			const Part = ({ n }) => { const [own, setOwn] = useState(0); globalThis.setOwn = setOwn; return <><b>{n}:{own}</b><div><p><Deep/></p></div></>; };
+			export default function App() { const [n, setN] = useState(0); const [on, setOn] = useState(true); Object.assign(globalThis, { setApp: setN, setOn });
+				return <C.Provider value={n}><u>{n}</u>{on && <Part n={n} ref={x => { if (x) globalThis.part = x; }}/>}<s>{n}</s></C.Provider>; }`;
+		globalThis.log = [];
+		await mount(app());
+		const text = () => root.textContent;
+		const resume = Lilact.pauseUpdates(globalThis.part);
+		const deep = root.querySelector("i");
+		globalThis.setDeep(n => n + 1); await settle();
+		globalThis.setDeep(n => n + 1); globalThis.setOwn(7); await settle();
+		globalThis.setApp(3); await settle();
+		run(app("*")); await settle();
+		equal([text(), globalThis.log], ["30:00/03", [0]], "paused");
+		resume(); await settle();
+		equal([text(), globalThis.log, deep === root.querySelector("i")], ["33:7*2/33", [0, 2], true], "resumed");
+		globalThis.setDeep(5); await settle();
+		equal(text(), "33:7*5/33", "it works as before");
+	},
+
+	async "pause: by an element, nested, and removed while paused"({ Lilact, mount, root, settle, equal, ok }) {
+		await mount(`import { useState } from "lilact";
+			const A = ({ name, children }) => { const [n, setN] = useState(0); globalThis["set" + name] = setN; return <section id={name}><b>{n}</b>{children}</section>; };
+			export default function App() { const [on, setOn] = useState(true); globalThis.setOn = setOn; return <>{on && <A name="X"><A name="Y"/></A>}<A name="Z"/></>; }`);
+		const { pauseUpdates, resumeUpdates } = Lilact;
+		const x = root.querySelector("#X"), y = root.querySelector("#Y");
+		pauseUpdates(x); pauseUpdates({ current: y.firstChild.parentNode }); pauseUpdates(x);
+		globalThis.setX(1); globalThis.setY(1); globalThis.setZ(1); await settle();
+		equal(root.textContent, "001", "both paused");
+		resumeUpdates(x); await settle();
+		equal(root.textContent, "101", "the inner one is still paused");
+		pauseUpdates(x); resumeUpdates(y); await settle();
+		equal(root.textContent, "101", "the outer one holds it");
+		resumeUpdates(x); await settle();
+		equal(root.textContent, "111", "all resumed");
+		const resume = pauseUpdates(x);
+		globalThis.setY(2); globalThis.setOn(false); await settle();
+		equal(root.textContent, "1", "removed");
+		resume(); resumeUpdates(root.querySelector("#Z")); globalThis.setZ(4); await settle();
+		equal(root.textContent, "4");
+		let error; try { pauseUpdates(document.body); } catch (e) { error = e; }
+		ok(error, "a wrong target is refused");
+	},
+
+	async "pause: a root, a portal, a field, and an error"({ Lilact, mount, root, settle, type, equal }) {
+		const app = await mount(`import { useState, createPortal, ErrorBoundary } from "lilact";
+			const Own = () => { const [n, setN] = useState(0); globalThis.setOwn = setN; return n; };
+			const Field = () => { const [v, setV] = useState("a"); return <p><input value={v} onChange={e => setV(e.target.value)}/><b>{v}</b></p>; };
+			const Bad = () => { const [n, setN] = useState(0); globalThis.setBad = setN; if (n) throw new Error("bad"); return "good"; };
+			const Failed = ({ error }) => <u>{error.message}</u>;
+			globalThis.outer = Object.assign(document.createElement("div"), {});
+			export default ({ n = 0 }) => <section><s>{n}</s><Field/><ErrorBoundary Fallback={Failed}><Bad/></ErrorBoundary>{createPortal(<i><Own/></i>, globalThis.outer)}</section>;`);
+		const state = () => [root.textContent, root.querySelector("input").value, globalThis.outer.textContent];
+		const { entity } = [...Lilact.roots].at(-1).outlet[0];
+
+		const resume = Lilact.pauseUpdates(root);
+		type(root.querySelector("input"), "ab");
+		type(root.querySelector("input"), "abc");
+		globalThis.setOwn(1); globalThis.setBad(1);
+		app.render(Lilact.createElement(entity, { n: 5 }));
+		await settle();
+		equal(state(), ["0agood", "abc", "0"], "paused");
+		resume();
+		await settle();
+		equal(state(), ["5abcbad", "abc", "1"], "resumed");
+		type(root.querySelector("input"), "x");
+		await settle();
+		equal(state(), ["5xbad", "x", "1"], "it works as before");
+
+		Lilact.pauseUpdates(root);
+		app.unmount();
+		await settle();
+		equal(root.innerHTML, "", "unmounted while paused");
+	},
+
+	async "pause: the timers are paused separately"({ Lilact, mount, root, settle, equal, ok }) {
+		await mount(`import { useState, useEffect } from "lilact";
+			const Clock = () => { const [n, setN] = useState(0); useEffect(() => { const t = Lilact.setInterval(() => setN(n => n + 1), 5); return () => Lilact.clearInterval(t); }, []); return <i>{n}</i>; };
+			export default () => <><Clock/><Clock/></>;`);
+		const wait = () => new Promise(r => setTimeout(r, 60));
+		const [a, b] = root.querySelectorAll("i");
+		const read = () => [Number(a.textContent), Number(b.textContent)];
+		const resume = Lilact.pauseUpdates(a);
+		const [a1, b1] = read();
+		await wait();
+		const [a2, b2] = read();
+		ok(a1 === a2 && b2 > b1, "only one is paused");
+		Lilact.pauseTimers();
+		await settle();
+		resume();
+		const [a3, b3] = read();
+		ok(a3 > a2 && Math.abs(a3 - b3) <= 1, "it has the latest state");
+		await wait();
+		equal(read(), [a3, b3], "the timers are still paused");
+		Lilact.resumeTimers();
+	},
+
+	async "render: different components with the same name don't share their state"({ mount, root, settle, equal }) {
+		await mount(`import { useState, useEffect, memo } from "lilact";
+			globalThis.log = [];
+			const make = (text, more) => function Same() { const [state] = useState(text); if (more) useState(0); useEffect(() => { globalThis.log.push("+" + text); return () => globalThis.log.push("-" + text); }, []); return state; };
+			const A = make("a"), B = make("b", true), C = memo(make("c"));
+			export default () => { const [n, setN] = useState(0); globalThis.setN = setN; const X = [A, B, C][n]; return <p><X/><X key="k"/></p>; };`);
+		const texts = [root.textContent];
+		for (const n of [1, 2, 0]) { globalThis.setN(n); await settle(); texts.push(root.textContent); }
+		equal(texts, ["aa", "bb", "cc", "aa"]);
+		equal(globalThis.log.join(""), "+a+a-a-a+b+b-b-b+c+c-c-c+a+a");
+	},
+
+	async "errors: the components of Lilact have their names in the component stack"({ Lilact, mount, equal }) {
+		await mount(`import { createStore } from "redux"; import { Component, Provider, HashRouter, Routes, Route, SwitchTransition, CSSTransition } from "lilact";
+			class Catch extends Component { componentDidCatch(e, info) { globalThis.stack = info.componentStackLog; } render() { return this.props.children; } }
+			const Bad = () => { throw new Error("x"); };
+			const store = createStore(() => ({}));
+			export default () => <Catch><Provider store={store}><HashRouter><Routes><Route path="*" element={<Bad/>}/></Routes></HashRouter></Provider></Catch>;`);
+		const names = globalThis.stack.split("\n").map(x => x.trim().slice(2).trim());
+		equal(["Provider", "HashRouter", "Routes"].filter(x => !names.includes(x)), []);
+		equal(["Spinner", "SplitPane", "DragHandle", "NavLink", "Suspense", "Transition"].map(x => Lilact[x].displayName ?? null), ["Spinner", "SplitPane", "DragHandle", "NavLink", "Suspense", "Transition"]);
+	},
+
+	async "debug: the switch"({ Lilact, run, errors, equal }) {
+		equal(window.initialDebug, /[?&]debug|development/.test(new URLSearchParams(location.search).get("lib")), "at the beginning");
+		const { PropTypes } = Lilact;
+		const warnings = [];
+		const { warn, error } = console;
+		console.warn = console.error = (...args) => warnings.push(args.join(" "));
+		const check = () => PropTypes.checkPropTypes({ n: PropTypes.number }, { n: "x" + warnings.length }, "prop", "Box");
+		const fail = () => errors(async () => { window.dispatchEvent(new ErrorEvent("error", { error: new Error("late") })); });
+		try {
+			Lilact.debug = false;
+			check();
+			equal([warnings.length, (await fail()).length], [0, 0], "off");
+			Lilact.debug = true;
+			check();
+			equal([warnings.length > 0, (await fail()).length], [true, 1], "on");
+		} finally {
+			Object.assign(console, { warn, error });
+		}
+	},
 };

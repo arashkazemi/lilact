@@ -8,7 +8,7 @@ import playwright from "playwright";
 
 const { values: options } = parseArgs({
 	options: {
-		lib: { type: "string", default: "../dist/lilact.development.js" },
+		lib: { type: "string", default: "../dist/lilact.js?debug" },
 		only: { type: "string", default: "" },
 		browser: { type: "string", default: "chromium" },
 	},

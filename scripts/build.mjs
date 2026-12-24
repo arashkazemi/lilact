@@ -28,17 +28,8 @@
 */
 
 import esbuild from "esbuild";
+import fs from "fs";
 import path from "path";
-
-const mode = process.env.MODE === "production" ? "production" : "development";
-const minify = process.env.MINIFY === "true";
-
-const DEBUG = mode === "development";
-
-const suffix = mode === "development" ? ".development" : ".production";
-const minSuffix = minify ? ".min" : "";
-const outFile = `lilact.${mode}${minSuffix}.js`;
-
 
 const licenseBanner = `/*!
 Lilact
@@ -98,41 +89,59 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 `;
 
 
-await esbuild.build({
-  entryPoints: [".tmp/src/lilact.jsx"],
-  bundle: true,
-  format: "esm",
-  platform: "browser",
+async function build(outfile, minify) {
+  await esbuild.build({
+    entryPoints: [".tmp/src/lilact.jsx"],
+    bundle: true,
+    format: "esm",
+    platform: "browser",
 
-  outfile: `dist/${outFile}`,
-  target: "es2018",
-  sourcemap: mode === "development",
+    outfile,
+    target: "es2018",
+    supported: { "import-meta": true }, // every browser that has modules has it
+    sourcemap: true,
 
-  minify,
+    minify,
 
-  plugins: [{
-    name: "browser-entities",
-    setup(build) {
-      build.onResolve({ filter: /\/entities\.js$/ }, ({ resolveDir }) => ({
-        path: path.join(resolveDir, "entities.browser.js"),
-      }));
+    plugins: [{
+      name: "browser-entities",
+      setup(build) {
+        build.onResolve({ filter: /\/entities\.js$/ }, ({ resolveDir }) => ({
+          path: path.join(resolveDir, "entities.browser.js"),
+        }));
+      },
+    }],
+
+    loader: {
+      ".js": "js",
+      ".jsx": "jsx",
     },
-  }],
 
-  define: {
-    DEBUG: JSON.stringify(DEBUG),
-  },
+    logOverride: {
+      "direct-eval": "silent",
+    },
 
-  loader: {
-    ".js": "js",
-    ".jsx": "jsx",
-  },
-  
-  logOverride: {
-    "direct-eval": "silent",
-  },
+    banner: {
+      js: licenseBanner, // prepended to the top of the generated JS
+    },
+  });
+}
 
-  banner: {
-    js: licenseBanner, // prepended to the top of the generated JS
-  },
-});
+await build("dist/lilact.js", false);
+await build("dist/lilact.min.js", true);
+
+
+// These are the same files, with the names that they had before 1.1. The debug switch is on in the development ones.
+// It is written in the last line of the banner, so the source maps are still right.
+const debugOn = "globalThis.LILACT_DEBUG === undefined && (globalThis.LILACT_DEBUG = true);";
+const banner = licenseBanner.trimEnd();
+
+for (const [name, source, isDebug] of [
+  ["lilact.development.js", "lilact.js", true],
+  ["lilact.development.min.js", "lilact.min.js", true],
+  ["lilact.production.min.js", "lilact.min.js", false],
+]) {
+  const code = fs.readFileSync(`dist/${source}`, "utf8");
+  if (!code.includes(banner)) throw new Error("The banner is not found.");
+  fs.writeFileSync(`dist/${name}`, isDebug ? code.replace(banner, () => `${banner} ${debugOn}`) : code);
+}

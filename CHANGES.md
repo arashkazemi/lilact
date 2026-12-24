@@ -1,6 +1,42 @@
 # Changes
 
-## 0.32.0
+## 1.1.0
+
+- **`pauseUpdates` and `resumeUpdates` are added.** They pause the updates of a component and all of its descendants, while
+  the rest of the page goes on. The changes are kept, and are drawn together when it is resumed. See "Pausing a part of the
+  page" in the README, and the new example.
+- **There is one build now**, `lilact.min.js`, with a debug switch. It is turned on by `lilact.min.js?debug` or
+  `Lilact.debug = true`, and is off by default. `lilact.js` is the same, but is not minified. The older names,
+  `lilact.development.js`, `lilact.development.min.js` and `lilact.production.min.js`, still work, and are the same build with
+  the switch on or off.
+- In a bundle, the switch is on if `lilact-bundler` is used with `--mode development`, or if another bundler uses the
+  `development` condition. Otherwise it is off. Before this, `import "lilact"` always gave the development version.
+- If the switch is off and a `text/jsx` script fails to run, the error is logged by the browser instead of being shown in a
+  dialog.
+- **Different components that have the same name don't share their state** when one takes the place of the other, like two
+  components that are made by the same function. This was broken in `1.0.0`.
+- The components of Lilact have their names in the component stack of the minified files too. As in React, the names of
+  your own components are shortened if you minify them. Give them a `displayName` to keep it.
+- The icon is visible in the light themes of the docs and GitHub.
+
+### Fixes
+
+- **A comment before JSX** doesn't break the file anymore, like `( // note` with the element in the next line. The same is
+  fixed for regular expressions, and a statement can start with JSX.
+- **`useContext` gets the new values in `memo` components**, in the components that are inside them, and in the ones that
+  `shouldComponentUpdate` stops. A `null` value of a `Provider` isn't replaced with the default one anymore.
+- **`createElement` accepts `null` props**, and doesn't change the object that is given to it. So it can be frozen, or used
+  for several elements.
+- **`children` can be given in the props**, like `<Box children="text"/>` and `<div {...props}/>`. Before this, they were
+  lost, also the ones of the `lazy` components. If a component passes all of its props to an element, and its children are
+  not wanted there, take them out: `({ children, ...rest })`.
+- **`getDerivedStateFromError` is enough for an error boundary.** `componentDidCatch` is optional.
+- **An error boundary isn't called for what is still loading** in a `lazy` component. It is left to `Suspense`.
+- **`lilact-bundler --mode production` doesn't include the development version** of Lilact anymore.
+
+The tests run on GitHub for every push, in Chromium, Firefox and WebKit.
+
+## 1.0.0
 
 This version works more like React. Check these when you upgrade from `0.31`:
 

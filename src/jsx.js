@@ -87,6 +87,28 @@ function lookAhead(f, code, index, ...args)
 	return [index];
 }
 
+// Finds the code that is before the index, without the spaces and the comments. It returns the index of its last
+// character, or -1, and whether there is an endline in between.
+function lookBehind(code, index, container)
+{
+	let comment = container?.children.length-1;
+	let has_endline = false;
+
+	while(--index>=0) {
+		const { type, begin, end } = container?.children[comment] ?? {};
+
+		if(type==='comment' && end===index+1) {
+			has_endline ||= code.slice(begin, end).includes('\n');
+			index = begin;
+			comment--;
+		}
+		else if(code[index]==='\n') has_endline = true;
+		else if(' \t\r'.indexOf(code[index])===-1) break;
+	}
+
+	return [index, has_endline];
+}
+
 function parseRegex(code, index, container)
 {
 	// previous token can only be(end with) ;=,([{}!^~&|:?*%-+/<> or directive or 
@@ -97,18 +119,11 @@ function parseRegex(code, index, container)
 
 	// todo: i have doubts about including preprocessorDelimiter
 
-	let i = index;
-	let dels = `;=,([{}!^~&|:?*%-+/<>${transpilerConfig.preprocessorDelimiter}`;
-	while(--i>=0) { 
-		if( ' \t\r'.indexOf(code[i])!==-1 ) continue;
-		if(code[i]==='\n' ) {
-			dels+=")]";
-			continue;
-		}
-		if( dels.indexOf(code[i])!==-1 ) break;
-		if( /(^|[^\w$.])(return|typeof|case|in|of|do|else|void|delete|throw|new|yield|await|instanceof)$/.test(code.slice(Math.max(0,i-12), i+1)) ) break;
-		return;
-	}
+	const [i, has_endline] = lookBehind(code, index, container);
+	const dels = `;=,([{}!^~&|:?*%-+/<>${transpilerConfig.preprocessorDelimiter}` + (has_endline? ")]" : "");
+
+	if( i>=0 && dels.indexOf(code[i])===-1 &&
+		!/(^|[^\w$.])(return|typeof|case|in|of|do|else|void|delete|throw|new|yield|await|instanceof)$/.test(code.slice(Math.max(0,i-12), i+1)) ) return;
 
 	const b = {
 		type: "regex",
@@ -464,28 +479,13 @@ function raiseUnclosed(block)
 function parseXML(code, index, container, look_behind=false)
 {
 	if(look_behind) {
-		// valid tokens before start of an xml in js code (not in xml content)
-		const prevs = [/*'return', 'yield', 'throw', */'=', ',', '(', '&', '|', '?', ':', '{', '[']; 
+		// valid code before the start of an xml in js code (not in xml content)
+		const [i] = lookBehind(code, index, container);
 
-		let i = index;
-
-		while(--i>0) { 
-			if( ' \t\r\n'.indexOf(code[i])!==-1 ) continue;
-			if(prevs.indexOf(code[i])!==-1) break;
-			if(i>1 && code[i-1]==='=' && code[i]==='>') break;
-			if(i>=5) if(code.slice(i-5,i+1)==='return') {
-				if(i>5) if( ' \t\r\n{};)'.indexOf(code[i-6])===-1 ) return;
-				break;
-			}
-			if(/(^|[^\w$.])default$/.test(code.slice(Math.max(0,i-7),i+1))) break;
-			if(i>=4) if(code.slice(i-4,i+1)==='yield' || code.slice(i-4,i+1)==='throw') {
-				if(i>4) if( ' \t\r\n{};)'.indexOf(code[i-5])===-1 ) return;
-				break;
-			}
-			return;
-		}
-
+		if( i>=0 && "=,(&|?:{[;".indexOf(code[i])===-1 && code.slice(i-1,i+1)!=='=>' &&
+			!/(^|[^\w$.])(return|yield|throw|default)$/.test(code.slice(Math.max(0,i-7), i+1)) ) return;
 	}
+
 	// delimiters
 	const delims =  [ ' ','\t','\n','\r', '/','&','^','%','|','!','~','+','*','?',
 					'<','>',';',',','=','{','}','(',')','[',']','\'','\"',

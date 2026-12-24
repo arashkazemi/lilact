@@ -47,6 +47,9 @@ export const ROOT_ENTITY = ":root:";
 
 const root_cores = new WeakMap; // the root that has filled an element
 
+/** @ignore */
+export const rootOf = element => root_cores.get(element);
+
 
 /*
 	Rendering is done in passes. A pass renders a component and everything in it, but only collects what should be 
@@ -116,6 +119,21 @@ function depthOf(core)
 	return depth;
 }
 
+let paused_count = 0;
+
+// Keeps an update of a component that is paused, or is in a paused one, for when it is resumed.
+function holdUpdate(core, is_reload)
+{
+	if(!paused_count) return false;
+
+	let holder = core;
+	while(holder && !holder.held_updates) holder = holder.parent;
+	if(!holder) return false;
+
+	holder.held_updates.set(core, is_reload || holder.held_updates.get(core));
+	return true;
+}
+
 /** 
  * Renders the cores, and changes the document. The ones that are already rendered by a parent are not repeated,
  * as they may be rendered with their older props.
@@ -132,7 +150,7 @@ export function renderCores(cores, is_reload = false)
 	const outer_pass = pass;
 
 	for(const core of [...cores].sort((a,b)=>depthOf(a)-depthOf(b))) {
-		if(core.is_unmounted || rendered.has(core)) continue;
+		if(core.is_unmounted || rendered.has(core) || holdUpdate(core, is_reload)) continue;
 
 		const current = pass = beginPass();
 		is_reloading = is_reload;
@@ -257,12 +275,36 @@ export class ComponentCore
 		(pass ?? committing).changes.push([this, func]);
 	}
 
+	pause()
+	{
+		if(this.held_updates || this.is_unmounted) return;
+		this.held_updates = new Map;
+		paused_count++;
+	}
+
+	// Returns the updates that are held, as pairs of a core and whether its code is replaced.
+	resume()
+	{
+		const { held_updates } = this;
+		if(!held_updates) return [];
+		delete this.held_updates;
+		paused_count--;
+		return [...held_updates];
+	}
+
 	// TODO: should componentDidUpdate be called after arranging/appending the outlet or before?
 	apply(next_props = this.next_props ?? this.props)
 	{
 		if(!pass) {
 			this.next_props = next_props;
 			return throwAll(renderCores([this]));
+		}
+
+		// it is paused, and its parent is rendered
+		if(this.held_updates && this.outlet) {
+			this.next_props = next_props;
+			holdUpdate(this, is_reloading);
+			return;
 		}
 
 		const start = savePoint();
@@ -291,7 +333,7 @@ export class ComponentCore
 					shallowEqual(this.props?.children, next_props?.children) ) return;
 			}
 
-			if(DEBUG) {
+			if(Lilact.debug) {
 				if(this.entity?.propTypes) {
 					PropTypes.checkPropTypes( this.entity.propTypes, next_props, 'prop', this.entity.name );
 				}
@@ -316,7 +358,7 @@ export class ComponentCore
 			if(this?.parent?.component?.context || this?.parent?.component?.getChildContext ) {
 				this.context = { ...this.parent.component.context, ...this.parent.component.getChildContext?.() };
 
-				if(DEBUG && this.component.constructor.contextTypes) {
+				if(Lilact.debug && this.component.constructor.contextTypes) {
 					PropTypes.checkPropTypes(this.component.constructor.contextTypes, this.context, 'context', this.entity.name);
 				}
 			}
@@ -497,26 +539,30 @@ export class ComponentCore
 	// Returns true if the component catches the error of its children.
 	handleError(error, e)
 	{
-		if(!this.component.componentDidCatch || this.is_unmounted) return false;
+		const { component, entity } = this;
+		if( this.is_unmounted || !component.componentDidCatch && !entity?.getDerivedStateFromError ) return false;
+
+		// something in it is still loading. it is not an error.
+		if(isThenable(e) && !entity.catchesPromises) return false;
 
 		const { is_updated } = this;
 		this.is_updated = false;
 
-		if(this.entity?.getDerivedStateFromError) {
+		if(entity?.getDerivedStateFromError) {
 			let state;
 
 			try {
-				state = this.entity.getDerivedStateFromError.call(this, error);
+				state = entity.getDerivedStateFromError.call(this, error);
 			}
 			catch(x) {
 				if(x===error || x===e) return false; // it leaves it to its parents
 				throw x;
 			}
 
-			if(state) this.component.setState(state);
+			if(state) component.setState(state);
 		}
 
-		this.component.componentDidCatch(error, {componentStack: error.componentStack, componentStackLog: error.componentStackLog});
+		component.componentDidCatch?.(error, {componentStack: error.componentStack, componentStackLog: error.componentStackLog});
 		this.is_recovering = this.is_updated;
 		this.is_updated ||= is_updated;
 
@@ -536,7 +582,10 @@ export class ComponentCore
 		if(this.is_unmounted) return;
 
 		this.is_unmounted = true;
+		this.resume();
   		unregisterComponentCore(this);
+
+		this.providers?.forEach(x=>x.consumers.delete(this));
 
 		const promises = [];
 		const errors = [];
@@ -844,7 +893,8 @@ function prepareCore(parent, core, slot)
 				? core
 				: constructFunc(core, parent)[CORE]
 			),
-			entity
+			entity,
+			is_reloading
 		);
 
 		picked.slot = slot;
