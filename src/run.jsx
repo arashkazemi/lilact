@@ -30,9 +30,10 @@
 
 import Lilact from "./lilact.jsx";
 import { isEmpty } from "./misc.jsx";
-import { LAZY } from "./symbols.jsx";
+import { LAZY, MEMOIZED } from "./symbols.jsx";
 import { replaceAllComponentInstances } from "./cache.jsx";
-import { injectGlobal } from "@emotion/css";
+import { asError, traceError, scanBlockLabels, registerScript, forgetScript, locateSyntaxError, isTracedByBlock } from "./errors.jsx";
+import { addImport, beginModule, endEvaluation, endModule, setStylesheet, isStylesheet, emotionOf } from "./styles.jsx";
 
 function joinPaths(basePath, relativePath) {
 	const absolute = relativePath.startsWith("/");
@@ -57,55 +58,12 @@ function joinPaths(basePath, relativePath) {
 	return `${absolute ? "/" : ""}${parts.join("/")}`;
 }
 
-function asError(value, fallback = "Unknown error") {
-	if (value instanceof Error) return value;
-	if (value?.error instanceof Error) return value.error;
-
-	const error = new Error(
-		value?.message == null ? fallback : String(value.message)
-	);
-
-	if (value && typeof value === "object") {
-		if (value.name) error.name = value.name;
-		if (value.stack) error.stack = value.stack;
-
-		for (const key of Object.keys(value)) {
-			if (!(key in error)) {
-				error[key] = value[key];
-			}
-		}
-	}
-
-	return error;
-}
-
 /*
-* The first module that catches an error owns its source location.
-* Parent modules must never replace it.
+* The path is only a fallback. An error that comes from an evaluated code is
+* always reported where it is thrown.
 */
-function markSource(value, path) {
-	const error = asError(value);
-
-	if (!error.lilact_source) {
-		error.lilact_source = { path };
-	}
-
-	return error;
-}
-
 function report(value, path) {
-	const error = markSource(value, path);
-
-	if (error.isTraced) {
-		return error;
-	}
-
-	if (typeof Lilact.traceError === "function") {
-		return Lilact.traceError(error, path);
-	}
-
-	Lilact.error = error;
-	return error;
+	return traceError(value, path);
 }
 
 /** @ignore */
@@ -130,8 +88,10 @@ function createModule(path, {
 }
 
 function loadModule(path, options = {}) {
-	if (Lilact.importObjectPaths?.[path]) {
-		return Lilact.importObjectPaths[path];
+	const object = Lilact.importObjectPaths?.[path];
+
+	if (object) {
+		return object === Lilact.emotion ? emotionOf(options.requirer) : object;
 	}
 
 	if (options.requirer?.path) {
@@ -142,6 +102,9 @@ function loadModule(path, options = {}) {
 										Boolean(options.isLazy);
 
 	const module = getOrCreateModule(path, {});
+	const isImported = true; // addImport should not be called again by run
+
+	addImport(module, options.requirer);
 
 	if (module.loaded && !options.forceReload) {
 		return module.exports;
@@ -160,7 +123,7 @@ function loadModule(path, options = {}) {
 		return run(
 			element.textContent || "",
 			path,
-			{forceReload: options.forceReload}
+			{forceReload: options.forceReload, isImported}
 		);
 	}
 
@@ -177,17 +140,10 @@ function loadModule(path, options = {}) {
 	const resolved = Lilact.resolver?.(path);
 
 	if (resolved != null) {
-		if (path.endsWith(".css")) {
-			injectGlobal(String(resolved));
-			module.code = String(resolved);
-			module.loaded = true;
-			return undefined;
-		}
-
 		return run(
 			String(resolved),
 			path,
-			{forceReload: options.forceReload}
+			{forceReload: options.forceReload, isImported}
 		);
 	}
 
@@ -201,17 +157,10 @@ function loadModule(path, options = {}) {
 	}
 
 	if (request.status >= 200 && request.status < 300) {
-		if (path.endsWith(".css")) {
-			module.code = request.responseText;
-			injectGlobal(module.code);
-			module.loaded = true;
-			return undefined;
-		}
-
 		return run(
 			request.responseText,
 			path,
-			{forceReload: true}
+			{forceReload: true, isImported}
 		);
 	}
 
@@ -310,23 +259,24 @@ function exportEntries(value) {
 			: { default: value };
 }
 
+function isComponentEntity(value) {
+	return typeof value === "function" || Boolean(value?.[MEMOIZED]);
+}
+
 function replaceReloadedExports(previousExports, nextExports) {
 	if (!previousExports) return;
 
 	const oldExports = exportEntries(previousExports);
 	const newExports = exportEntries(nextExports);
+	const replacements = [];
 
 	for (const name of Object.keys(oldExports)) {
-		const oldExport = oldExports[name];
-		const newExport = newExports[name];
-
-		if (
-			typeof oldExport === "function" &&
-			typeof newExport === "function"
-		) {
-			replaceAllComponentInstances(oldExport, newExport);
+		if (isComponentEntity(oldExports[name]) && isComponentEntity(newExports[name])) {
+			replacements.push([oldExports[name], newExports[name]]);
 		}
 	}
+
+	replaceAllComponentInstances(replacements);
 }
 
 
@@ -336,7 +286,12 @@ function replaceReloadedExports(previousExports, nextExports) {
  * The source is registered under the supplied path, transpiled with source
  * mappings and runtime tracing enabled, evaluated in the global Lilact
  * runtime, and returned as module exports. Reloaded component exports are
- * compared with their previous versions to support hot loading.
+ * compared with their previous versions to support hot loading. So are its
+ * global styles: the ones that are added by `injectGlobal` of `@emotion/css`,
+ * and the css files that are not imported anymore, are removed.
+ *
+ * If the path ends with `.css`, the code is a style sheet. It replaces what is
+ * loaded before from the same path.
  *
  * @param {string} jsx - JSX or JavaScript source code to evaluate.
  * @param {string} [path=`InlineJSX-${Lilact.eval_num + 1}`] - Module path
@@ -345,7 +300,15 @@ function replaceReloadedExports(previousExports, nextExports) {
  * @param {boolean} [options.forceReload=false] - Forces dependent resources
  * to reload when they are required.
  * @returns {*} The evaluated module exports.
- * @throws {Error} If transpilation or runtime evaluation fails.
+ * @throws {object} The description of the error, with `fileName` and `lineNumber`. See {@link errors.traceError}. The
+ * components of the previous run remain in the page, and the next successful run updates them.
+ *
+ * @example
+ * const { default: App } = Lilact.run(code, "app.jsx");
+ * Lilact.render(Lilact.createElement(App), "#app");
+ *
+ * // later, with the changed code. The components in the page are updated and keep their state.
+ * Lilact.run(changedCode, "app.jsx");
  */
 
 export function run(
@@ -355,10 +318,12 @@ export function run(
 ) {
 	let module = required_scripts[path];
 
-	const previousExports =
-	module?.loaded
-	? module.exports
-	: undefined;
+	if (isStylesheet(path)) {
+		module ??= createModule(path);
+		if (!options.isImported) addImport(module);
+		setStylesheet(module, jsx);
+		return undefined;
+	}
 
 	if (!module) {
 		module = createModule(path, {
@@ -374,11 +339,20 @@ export function run(
 		module.meta = {};
 	}
 
+	if (!options.isImported) addImport(module);
+
+	const script = registerScript({
+		path,
+		code: module.code,
+		mappings: module.mappings,
+	});
+
 	let processed;
 
 	try {
-		processed = Lilact.transpileJSX(String(jsx), {
+		processed = Lilact.transpileJSX(module.code, {
 			path,
+			sourceURL: script.name,
 			mappings: module.mappings,
 			meta: module.meta,
 			factory: "createComponent",
@@ -389,22 +363,14 @@ export function run(
 			blocksInfo: Lilact.blocksInfo,
 		});
 	} catch (value) {
-		const error = asError(value);
-
-		error.fileName ??= path;
-		error.lilact_source ??= { path };
-		error.sourcePhase = "transpile";
-
-		module.error = error;
-		Lilact.error = error;
-
-		throw error;
+		forgetScript(script);
+		throw transpileError(value, module);
 	}
 
-	// console.log(processed)
-	if (typeof Lilact.scanBlockLabels === "function") {
-		Lilact.scanBlockLabels(processed, path);
-	}
+	scanBlockLabels(processed, path, script);
+	beginModule(module);
+
+	let isSuccessful = false;
 
 	try {
 		globalThis.Lilact = Lilact;
@@ -414,22 +380,55 @@ export function run(
 		const result = eval(processed);
 
 		module.loaded = true;
+		endEvaluation(module);
 
 		const nextExports = isEmpty(module.exports)
 		? result
 		: module.exports;
 
+		// The previous runs may have failed, or have exported nothing.
+		const previousExports = module.last_exports;
+		if (!isEmpty(module.exports)) module.last_exports = module.exports;
+
 		replaceReloadedExports(previousExports, nextExports);
+		isSuccessful = true;
 
 		return nextExports;
 	} catch (value) {
+		// A syntax error is thrown before any code is executed.
+		if (value instanceof SyntaxError && !isTracedByBlock(value)) {
+			forgetScript(script);
+
+			try {
+				module.meta.raiseUnclosed?.();
+			} catch (error) {
+				throw transpileError(error, module);
+			}
+			value.lilact_position = locateSyntaxError(processed, script);
+		}
+
 		const error = report(value, path);
 
 		error.sourcePhase ??= "runtime";
 		module.error = error;
 
 		throw error;
+	} finally {
+		endModule(module, isSuccessful);
 	}
+}
+
+function transpileError(value, module) {
+	const error = asError(value);
+
+	error.fileName ??= module.path;
+	error.lilact_source ??= { path: module.path, code: module.code };
+	error.sourcePhase = "transpile";
+
+	module.error = error;
+	Lilact.error = error;
+
+	return error;
 }
 
 function getOrCreateModule(path, options = {}) {
@@ -477,13 +476,7 @@ function loadAsyncResource(path, module, options = {})
 		.then(sourceText => {
 			module.code = String(sourceText);
 
-			if (path.endsWith(".css")) {
-				injectGlobal(module.code);
-				module.loaded = true;
-				return undefined;
-			}
-
-			return run(module.code, path, options);
+			return run(module.code, path, {...options, isImported: true});
 		})
 		.then(result => result?.default ?? result)
 		.catch(error => {

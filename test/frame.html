@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"/></head>
+<body>
+	<div id="root"></div>
+	<script type="module">
+		import { cases } from "./cases.js";
+		import { createTools } from "./tools.js";
+
+		const query = new URLSearchParams(location.search);
+
+		try {
+			await import(query.get("lib"));
+
+			// only the development version does this itself
+			if (query.get("lib").includes("production")) {
+				for (const type of ["error", "unhandledrejection"]) window.addEventListener(type, e => Lilact.globalErrorHandler(e));
+			}
+
+			await cases[query.get("name")](createTools(window.Lilact));
+			parent.finish(null);
+		} catch (error) {
+			parent.finish(String(error?.message ?? error));
+		}
+	</script>
+</body>
+</html>

@@ -48,7 +48,8 @@
 
 
 import * as vlq from './vlq.js' 
-import {processImportExports} from './expscan.js'
+import {processImportExports, expressionEnd, isBlank} from './expscan.js'
+import {decodeEntities} from './entities.js'
 
 const LOCATION = Symbol.for('LILACT:LOCATION'); // it is also defined in symbols.jsx. 
 
@@ -63,8 +64,15 @@ export const transpilerConfig = {
 
 
 let raiseError;
-let tab=0;
 
+let open_tags = []; // the xml blocks whose content is being parsed, outermost first
+let unclosed;       // the innermost xml block that was still open at the end of the code
+
+
+/*
+	The parser makes nodes that carry their position in the source ( begin and end ). The code between them is
+	split to nodes of type "token". The code that is added by the transpiler is kept in nodes of type "code".
+*/
 
 const TOKENIZE_RE =
   /(\{|\}|\[|\]|\(|\)|\.\.\.|=>|\?\?=|\?\?|\?\.|===|!==|>>>|<<=|>>=|>>>=|\*\*=|\*\*|&&=|\|\|=|<=|>=|==|!=|<<|>>|\+\+|--|\+=|-=|\*=|\/=|%=|&=|\^=|\|=|=|\+|-|\*|\/|%|&|\^|\||!|~|\?|:|<|>|=|\.|,|;|\n+|[\s^\n]+)/g;
@@ -98,6 +106,7 @@ function parseRegex(code, index, container)
 			continue;
 		}
 		if( dels.indexOf(code[i])!==-1 ) break;
+		if( /(^|[^\w$.])(return|typeof|case|in|of|do|else|void|delete|throw|new|yield|await|instanceof)$/.test(code.slice(Math.max(0,i-12), i+1)) ) break;
 		return;
 	}
 
@@ -241,12 +250,12 @@ function preprocessPragmas(node, context)
 	var scope_stack = [];
 	var last_block = null;
 
+	// the nodes can be repeated or get different values, but the leaves are never changed.
+	const clone_node = (node)=> node.children || node.attributes || node.type==='directive'?
+										{ ...node, children: undefined, attributes: {} } : node;
+
 	const clone_block = (i, val)=>{ 
-		last_block = typeof(all_nodes[i])==='object'? 
-						structuredClone(
-								{ ...all_nodes[i], children: undefined, attributes: {} }
-							)
-						:all_nodes[i];
+		last_block = clone_node(all_nodes[i]);
 
 		if(last_block.type==='directive') {
 			last_block.value = val;
@@ -259,12 +268,7 @@ function preprocessPragmas(node, context)
 	};
 
 	const clone_attr = (i, name)=>{ 
-		last_block = typeof(all_nodes[i])==='object'? 
-						structuredClone(
-								{ ...all_nodes[i], children: undefined, attributes: {} }
-							)
-						:all_nodes[i];
-
+		last_block = typeof(all_nodes[i])==='object'? clone_node(all_nodes[i]) : all_nodes[i];
 		scope_stack[0].attributes[name] = last_block;
 
 		return last_block;
@@ -275,7 +279,7 @@ function preprocessPragmas(node, context)
 
 	const vine_traverse = (nd)=> {
 		
-		if(typeof(nd)!=='object') return segments;
+		if(!nd.children && !nd.attributes) return segments;
 
 		segments.push(`push_scope();`);
 
@@ -329,6 +333,7 @@ function parseString(code, index, q, container)
 {
 	const b = {
 		type: "string",
+		is_template: q==='`',
 		begin: index++,
 		cbegin: index
 	};
@@ -390,13 +395,16 @@ function parseXMLContent(code, index, container, eols)
 				}
 
 				if(j===code.length) {
-					return null; //throw `ill-formed xml (slash) ${j}`;
+					unclosed ??= container;
+					return null;
 				}
 
 				const tag = code.substring(i,j).trim();
 
 				if(container.tag!==tag) {
-					raiseError(`Ill-formed xml (not closed properly)`, index);
+					// if it closes an outer tag, then this one is not closed. otherwise the closing tag is mistyped.
+					if(open_tags.some(x=>x!==container && x.tag===tag)) raiseUnclosed(container);
+					raiseError(`Ill-formed xml (<${container.tag}> is closed by </${tag}>)`, i-2);
 				}
 
 				container.end = j+1;
@@ -428,7 +436,28 @@ function parseXMLContent(code, index, container, eols)
 		i++;
 	}
 
+	unclosed ??= container;
+
 	return cur;
+}
+
+
+// As in react, a backslash has no special meaning here, and a line end is replaced by a space.
+function parseXMLString(code, index)
+{
+	const end = code.indexOf(code[index], index+1);
+	if(end===-1) raiseError(`Unterminated string`, index);
+
+	const text = decodeEntities(code.substring(index+1, end).replace(/\s*\n\s*/g, ' '));
+
+	return { type: "text", text: JSON.stringify(text), begin: index, end: end+1 };
+}
+
+
+function raiseUnclosed(block)
+{
+	unclosed = undefined;
+	raiseError(`Ill-formed xml (<${block.tag}> is not closed)`, block.begin);
 }
 
 
@@ -448,6 +477,7 @@ function parseXML(code, index, container, look_behind=false)
 				if(i>5) if( ' \t\r\n{};)'.indexOf(code[i-6])===-1 ) return;
 				break;
 			}
+			if(/(^|[^\w$.])default$/.test(code.slice(Math.max(0,i-7),i+1))) break;
 			if(i>=4) if(code.slice(i-4,i+1)==='yield' || code.slice(i-4,i+1)==='throw') {
 				if(i>4) if( ' \t\r\n{};)'.indexOf(code[i-5])===-1 ) return;
 				break;
@@ -457,20 +487,19 @@ function parseXML(code, index, container, look_behind=false)
 
 	}
 	// delimiters
-	const delims =  [ ' ','\t','\n', '/','&','^','%','|','!','~','+','*','?',
+	const delims =  [ ' ','\t','\n','\r', '/','&','^','%','|','!','~','+','*','?',
 					'<','>',';',',','=','{','}','(',')','[',']','\'','\"',
 					'\`', '\\', '', undefined ]; 
 
 	const skip_spaces = 
-		()=> { while( code[index]===' ' || code[index]==='\t'  || code[index]==='\n' ) index++; };
+		()=> { while( code[index]===' ' || code[index]==='\t' || code[index]==='\n' || code[index]==='\r' ) index++; };
 
 	const b = { // block
 		type: "xml",
 		begin: index++,
 		children: [],
-		attributes: {},
-		self_closing: false,
-		js_attributes: []
+		attributes: {}, // the keys of the spread ones begin with ...
+		self_closing: false
 	};
 
 	skip_spaces();
@@ -498,6 +527,7 @@ function parseXML(code, index, container, look_behind=false)
 		const tok = code.substring(index,i);
 		if(tok.length) {
 			last_attr = tok;
+			delete b.attributes[tok]; // if it is repeated, the last one counts
 			b.attributes[tok] = true;
 		}
 
@@ -525,7 +555,7 @@ function parseXML(code, index, container, look_behind=false)
 				case '\'':
 				case '\"':
 					//case '\`':
-					[index, av] = lookAhead( parseString, code, index, code[index] );
+					[index, av] = lookAhead( parseXMLString, code, index );
 					b.attributes[last_attr] = av;
 					last_attr = undefined;
 					break;
@@ -563,8 +593,7 @@ function parseXML(code, index, container, look_behind=false)
 		case '{':
 			let jsc;
 			[index, jsc] = lookAhead( parseJS, code, index, true );
-			jsc.is_xml_js = true;
-			b.js_attributes.push(jsc);
+			b.attributes['...'+jsc.begin] = jsc;
 			break;					
 
 		case '/':
@@ -588,7 +617,9 @@ function parseXML(code, index, container, look_behind=false)
 			break;
 
 		case '>':
+			open_tags.push(b);
 			const j = parseXMLContent(code, index, b);
+			open_tags.pop();
 
 			// not xml
 			// todo: side effects must be checked
@@ -609,6 +640,7 @@ function parseXML(code, index, container, look_behind=false)
 		case ' ':
 		case '\t':
 		case '\n':
+		case '\r':
 			skip_spaces();
 			break;
 
@@ -656,7 +688,7 @@ function parseParenthesis(code, index, container)
 			break;
 
 		case '}':
-			raiseError(`Unmatched curly bracket`, b.begin);
+			raiseError(`Unmatched curly bracket`, index);
 			break;
 
 		case ')':
@@ -722,7 +754,7 @@ function parseJS(code, index=0, is_block=false, container)
 			break;
 
 		case ')': // this is only for function detection
-			raiseError(`Unmatched parenthesis`, b.begin);
+			raiseError(`Unmatched parenthesis`, index);
 			break;
 
 		case '}':
@@ -732,7 +764,7 @@ function parseJS(code, index=0, is_block=false, container)
 				if(container) container.children.push(b);
 				return b;
 			}
-			raiseError(`Unmatched curly bracket`, b.begin);
+			raiseError(`Unmatched curly bracket`, index);
 			break;
 
 		case '/':
@@ -768,197 +800,179 @@ function parseJS(code, index=0, is_block=false, container)
 }
 
 
-// this is for lilact internal use, it is a workaround for approximating error location
-// in eval when transpiling and running jsx directly in browser.
+// this is for lilact internal use. some engines don't tell in which file of the evaluated code an error has
+// happened, or don't tell anything if the thrown value is not an Error. so the functions are wrapped to mark
+// what passes through them.
 
-function labelFunctions(node, eols, blocksInfo)
+const control_keywords = new Set(['if', 'for', 'while', 'switch', 'catch', 'with']);
+
+function labelFunctions(node, is_expression, eols, blocksInfo)
 {
+	const nodes = node.children;
 
-	node.already_labeled = true;
+	const next = (i, step=1)=> {
+		do i+=step; while( nodes[i] && isBlank(nodes[i]) );
+		return i;
+	};
 
-	function getNext(i, step=1)
-	{
-		while( (i+=step) < node.children.length && i>=0) {
-			const ch = node.children[i];
+	const wrap = (list, begin, end, label, position, is_return)=> {
+		const id = ++blocksInfo.counter;
+		list.splice(end, 0, { type: "code", text: `}catch(e){throw globalThis.Lilact.traceBlock(e,${id})}${is_return?'}':''}` });
+		list.splice(begin, 0, { type: "code", 
+			text: `${is_return?'{':''}/*LILACTBLOCK${id}:${getRowCol(eols, position)}:${label.replaceAll('*','') || '<FUNCTION>'}*/try{${is_return?'return ':''}` });
+	};
 
-			if(typeof(ch)==='string') {
-				const t = ch.trim();
-				if(t.length) return [i, t];
+	for(let i=0; i<nodes.length; i++) {
+		const ch = nodes[i];
+
+		if(ch.type==='parenthesis') {
+			// name(...) {...}
+			const body = nodes[next(i)];
+			const name = nodes[next(i,-1)];
+
+			if(body?.type!=='js' || name?.type!=='token' || control_keywords.has(name.text)) continue;
+
+			// class A extends name(...) {...}
+			let j = next(i,-1);
+			while(nodes[next(j,-1)]?.text==='.') j = next(next(j,-1),-1);
+			if(nodes[next(j,-1)]?.text==='extends') continue;
+
+			wrap(body.children, 1, body.children.length-1, name.text, ch.begin);
+		}
+		else if(ch.text==='=>') {
+			const begin = next(i);
+			const body = nodes[begin];
+			const position = nodes[next(i,-1)]?.begin ?? ch.begin;
+
+			if(body?.type==='js') {
+				wrap(body.children, 1, body.children.length-1, '<ARROW>', position);
 			}
-			if(typeof(ch)==='object' && ch.type!=='comment') {
-				return [i,ch];
+			else if(body) {
+				wrap(nodes, begin, expressionEnd(nodes, begin, !is_expression), '<ARROW>', position, true);
 			}
 		}
-		return [null,null];
 	}
-
-	let i, nxt, prev;
-	for(let chi=0; chi<node.children.length; chi++) {
-
-		if(typeof(node.children[chi])==='object' && node.children[chi].type==='parenthesis') {
-
-			[i, prev] = getNext(chi, -1);
-			if(prev===null) continue;
-
-			if(typeof(prev)!=='string' || ['switch', 'catch', 'try', 'class'].find((x)=>prev.trim().endsWith(x))!==undefined) continue;
-			let label = prev;
-
-			[i, prev] = getNext(i, -1);
-			if(prev===null) continue;
-			if(typeof(prev)==='string' && ['extern', 'class'].indexOf(prev)!==-1) continue;
-
-
-			[i, nxt] = getNext(chi);
-
-			if(nxt===null) continue;
-
-			if(transpilerConfig.injectTraceLabels && typeof(nxt)==='object' && nxt.type==='js') {
-				const begin = getRowCol(eols, chi); // begin is always the location of function args parenthesis
-				nxt.children.splice(1,0, `/*LILACTBLOCK${++blocksInfo.counter}:${begin}:${label}*/try{`);
-				if(transpilerConfig.enableLabelStack) {
-					nxt.children.splice(nxt.children.length-1, 0, `} catch(e){ if(typeof(e)!=='object') e=new Error(e);e.lilact_trace=[${blocksInfo.counter},e.lilact_trace];throw e}`);
-				}
-				else {
-					nxt.children.splice(nxt.children.length-1, 0, `} catch(e){ if(typeof(e)!=='object') e=new Error(e);e.lilact_trace=${blocksInfo.counter};throw e}`);
-				}
-				chi += 2;				
-			}
-		}
-
-		else if(node.children[chi]==='=>') {
-			[i, prev] = getNext(chi, -1);
-
-			if(typeof(prev)==='object' && prev.type==='parenthesis') {
-
-				const begin = getRowCol(eols, prev.begin); // begin is always the location of function args parenthesis
-
-				[i, nxt] = getNext(chi);
-
-				if(typeof(nxt)==='object' && nxt.type==='js') {
-
-					if(transpilerConfig.injectTraceLabels) {
-
-						nxt.children.splice(1,0, 
-							`/*LILACTBLOCK${++blocksInfo.counter}:${begin}:<ARROW>*/try {`);
-
-						if(transpilerConfig.enableLabelStack) {
-							nxt.children.splice(nxt.children.length-1, 0, 
-								`} catch(e){if(typeof(e)!=='object') e=new Error(e);e.lilact_trace=[${blocksInfo.counter},e.lilact_trace];throw e}`);
-						}
-						else {
-							nxt.children.splice(nxt.children.length-1, 0, 
-								`} catch(e){if(typeof(e)!=='object') e=new Error(e);e.lilact_trace=${blocksInfo.counter};throw e}`);
-						}
-
-					}					
-					chi += 2;
-				}
-			}
-		}
-
-	}			
-
 }
 
 
+// the index of all the line ends. the lines and the columns are counted from zero everywhere.
 function scanEOLs(code)
 {
-	const endlines = [0];
-
-	for(let i in code) {
-		if(code[i]==='\n') {
-			endlines.push(parseInt(i));
-		}
-	}
-	endlines.push(code.length);
-
+	const endlines = [];
+	for(let i=code.indexOf('\n'); i!==-1; i=code.indexOf('\n', i+1)) endlines.push(i);
 	return endlines;
 }
 
 function getRowCol(eols, i)
 {
-	if(!eols.last) eols.last=1;
+	let low = 0, high = eols.length;
 
-	while(i>eols[eols.last]) {
-		eols.last++;
-		if(eols.last===eols.length) {
-			eols.last=eols.length-1;
-			break;
-		}
-	}
-	while(i<eols[eols.last-1] && eols.last>1) {
-		eols.last--;
+	while(low<high) {
+		const mid = (low+high) >> 1;
+		if(eols[mid]<i) low = mid+1;
+		else high = mid;
 	}
 
-	return [eols.last-1, i-eols[eols.last-1]];
+	return [low, low? i-eols[low-1]-1 : i];
 }
 
 
-function generateSourceMap(json, path, jsx_eols, out_eols, mappings=[])
+function tokenize(code, begin, end)
 {
-	let mpps = [];
+	const tokens = [];
 
-	const sourcemap = {
-		"version":3,
-		"file":path,
-		"sourceRoot":"",
-		"sources":[path],
-		"names":[],
-		"mappings":""
+	for(const text of code.substring(begin, end).split(TOKENIZE_RE)) {
+		if(text) tokens.push({ type: "token", text, begin, end: begin+=text.length });
+	}
+	return tokens;
+}
+
+
+// the text between the tags. as in react, the lines are trimmed and joined, but the spaces inside a line are kept.
+function parseText(code, begin, end)
+{
+	const lines = code.substring(begin, end).split(/\r\n|\n|\r/);
+
+	const text = lines.map((line, i)=> {
+		line = line.replaceAll('\t', ' ');
+		if(i>0) line = line.replace(/^ +/, '');
+		if(i<lines.length-1) line = line.replace(/ +$/, '');
+		return line;
+	}).filter(Boolean).join(' ');
+
+	if(!text) return [];
+
+	begin += code.substring(begin, end).search(/\S|$/);
+
+	return [{ type: "text", text: JSON.stringify(decodeEntities(text)), begin, end }];
+}
+
+
+// Joins the generated pieces. A piece is { text, begin, exact }, where begin is its position in the source,
+// and exact means that it is copied from there. The pieces can be in nested arrays.
+// The items of mappings are [line, column, source line, source column, exact].
+
+function joinPieces(pieces, eols, mappings)
+{
+	const chunks = [];
+	let line = 0, column = 0;
+
+	const write = (piece)=> {
+		if(Array.isArray(piece)) {
+			for(const x of piece) write(x);
+			return;
+		}
+
+		const { text, begin, exact=false } = piece;
+		chunks.push(text);
+
+		for(let i=0; i<text.length;) {
+			const eol = text.indexOf('\n', i);
+			mappings.push([ line, column, ...getRowCol(eols, exact? begin+i : begin), exact ]);
+
+			if(eol===-1) {
+				column += text.length-i;
+				break;
+			}
+			line++;
+			column = 0;
+			i = eol+1;
+		}
 	};
 
+	write(pieces);
 
-	const scan_leaves = (node)=>{
-		if(node?.out?.length>0) {
+	return chunks.join('');
+}
 
-			for(const ch of node.out) {
-				scan_leaves(ch);
-			}
+
+function generateSourceMap(path, source_url, mappings)
+{
+	let out = '';
+	let line = 0, last = [0,0,0];
+
+	for(const [l, c, sl, sc] of mappings) {
+		if(l>line) {
+			out += ';'.repeat(l-line);
+			line = l;
+			last[0] = 0;
 		}
-		if(node?.begin!==undefined && node?.out_index!==undefined) {
-			mpps.push( [ ...getRowCol(out_eols,node.out_index), ...getRowCol(jsx_eols,node.begin), node ] );
-		}
+		else if(out) out += ',';
+
+		out += vlq.encode(c-last[0], 0, sl-last[1], sc-last[2]);
+		last = [c, sl, sc];
 	}
 
-	scan_leaves(json);
+	const json = JSON.stringify({
+		"version": 3,
+		"file": path,
+		"sourceRoot": "",
+		"sources": [path],
+		"names": [],
+		"mappings": out
+	}).replace(/[^\x00-\x7f]/g, x=>'\\u'+x.charCodeAt(0).toString(16).padStart(4,'0')); // btoa only accepts latin1
 
-	mpps = mpps.sort( 	(a,b)=>{ 
-		if (a[0] == b[0]) {
-			return a[1] - b[1];
-		}
-		return a[0] - b[0];
-	}
-	);
-
-	mappings.push(...mpps);
-
-	let mstr = "";
-	let r=0, oc=0;
-
-	let lr = 0, lc=0;
-
-	for(let i=0; i<mpps.length;i++) {
-		const m = mpps[i];
-
-		while(r<m[0]) {
-			oc=0;
-			mstr+=(";");
-			r++;
-		}
-
-		mstr+=',';
-		mstr+=( vlq.encode(m[1]-oc,0,m[2]-lr,m[3]-lc) );
-
-		oc = m[1];
-		lr = m[2];
-		lc = m[3];
-	}
-	sourcemap.mappings = mstr.substring(1).replace(/;,/g, ";"); 
-
-	let out = "\n\n//# sourceMappingURL=data:application/json;charset=utf-8;base64,"+btoa(JSON.stringify(sourcemap));
-	out += `\n//# sourceURL=eval:/${path}`;
-
-	return out;
+	return `\n\n//# sourceMappingURL=data:application/json;charset=utf-8;base64,${btoa(json)}\n//# sourceURL=eval:/${encodeURI(source_url)}`;
 }
 
 
@@ -978,6 +992,7 @@ export function transpileJSX( jsx, {
 		factory = "createComponent", 
 		fragment = "Fragment", 
 		path = "anonymous", 
+		sourceURL = path,
 
 		appendSourcemap = true,
 		injectTraceLabels = false,
@@ -988,7 +1003,7 @@ export function transpileJSX( jsx, {
 
 		// lilact internal
 		mappings = [],
-		meta,
+		meta = {},
 		blocksInfo = {
 			labels: {},
 			counter: 0
@@ -997,225 +1012,157 @@ export function transpileJSX( jsx, {
 	} = {} )
 {
 	transpilerConfig.preprocessorDelimiter ??= 'ʔ'; // alt+shift+. on apple abc extended layout  
-	transpilerConfig.injectTraceLabels ??= injectTraceLabels;
+	injectTraceLabels = transpilerConfig.injectTraceLabels ?? injectTraceLabels;
 
 	jsx+='\n';
 
 	const eols = scanEOLs(jsx);
 
-	raiseError = ((eols, msg, index)=>{
+	open_tags = [];
+	unclosed = undefined;
+
+	raiseError = (msg, index)=>{
+		// an unclosed tag swallows the rest of the code, and that is what causes the other errors.
+		if(unclosed) raiseUnclosed(unclosed);
+
 		const rc = getRowCol(eols, index);
 
 		const er = new Error(msg);
-		if(logErrors) console.error(`JSXParserError: ${msg} [file ${path} at line ${rc[0]}]`);
+		if(logErrors) console.error(`JSXParserError: ${msg} [file ${path} at line ${rc[0]+1}]`);
 		[er.lineNumber, er.columnNumber] = rc;
 		er.name = 'JSXParserError';
 		er.fileName = path;
 		er.lilact_trace = 'parse';
 		throw er;
-	}).bind(null, eols);
+	};
 
 	const json = parseJS(jsx);
-	json.data = jsx;
 
-	const prepare = (node)=>{
-
-		if(node.attributes!==undefined) {
-			for(const attr in node.attributes) {
-				if(typeof(node.attributes[attr])==='object') {
-					prepare(node.attributes[attr]);
-				}
-			}
-		}
-
-		if(node.children!==undefined && !node.self_closing) {
-
-			let i = node.type==='js'? node.begin : (node.cbegin || node.begin);
-			for(let chi=0; chi<node.children.length; chi++) {
-				const ch = node.children[chi];
-
-				if(ch.begin>i) {
-					let s = jsx.substring(i, ch.begin);
-
-					if(node.type==='xml') s = s.trim();
-					if(s.length) {
-						if(node.type==='xml') {
-							node.children.splice(chi, 0, '"'+s.replaceAll("\n", "\\\n").replaceAll("\"", "\\\"")+'"');
-						}
-						else {
-							node.children.splice(chi, 0, ...s.split(TOKENIZE_RE)); 
-						}
-						chi++;
-					}
-				}
-				i = ch.end;
-
-				prepare(ch);
-			}
-
-			const e = node.type==='js'? node.end : (node.cend || node.end);
-
-			if(i<e && !node.self_closing) {
-				let s = jsx.substring(i, e);
-				if(node.type==='xml') s = s.trim();
-				if(s.length) {
-					if(node.type==='xml') {
-						node.children.push( '"'+s.replace(/[\\\"\n]/g, m => ({
-														  '\\': '\\\\',
-														  '"': '\\"',
-														  '\n': '\\\n'
-														}[m]))+'"' );
-					}
-					else {
-						node.children.push( ...s.split(TOKENIZE_RE) );
-					}
-				}
-			}
-
-			node.children = node.children.filter( (x)=>x!=="" );
-
-			if(transpilerConfig.setBlockLabels && !node.already_labeled) {
-				labelFunctions(node, eols, blocksInfo);
-			}
-		}
+	// The parser leaves what doesn't look like a complete xml as it is. If the engine doesn't accept it 
+	// as javascript, this tells why.
+	if(unclosed) {
+		const block = unclosed;
+		meta.raiseUnclosed = ()=>raiseUnclosed(block);
 	}
+
+
+	const prepare = (node, is_expression=false)=>{
+
+		for(const attr in node.attributes) {
+			if(typeof(node.attributes[attr])==='object') prepare(node.attributes[attr], true);
+		}
+
+		if(!node.children || node.self_closing) return;
+
+		const is_xml = node.type==='xml';
+		const split = is_xml? parseText : tokenize;
+		const children = [];
+
+		let i = node.type==='js'? node.begin : node.cbegin;
+
+		for(const ch of node.children) {
+			if(ch.begin>i) children.push(...split(jsx, i, ch.begin));
+			children.push(ch);
+			prepare(ch, is_xml);
+			i = ch.end;
+		}
+
+		const end = node.type==='js'? node.end : node.cend;
+		if(i<end) children.push(...split(jsx, i, end));
+
+		node.children = children;
+
+		if(transpilerConfig.setBlockLabels && injectTraceLabels && !is_xml) {
+			labelFunctions(node, is_expression || node.type==='parenthesis', eols, blocksInfo);
+		}
+	};
 
 	prepare(json);
 
 	preprocessPragmas(json);
 
-	const flattened_nodes = [];
-	let appendix_js = '\n';
+	const appendix = []; // the exports that are set after everything is defined
 
-	const codify = (outlen, node, is_attr=false, is_xml=false)=> {
+	// Returns the piece(s) of a node. See joinPieces.
+	const codify = (node, is_embedded=false, is_xml=false)=> {
 
+		const { begin, end } = node;
+		const copy = ()=>({ text: jsx.substring(begin, end), begin, exact: true });
 
-		flattened_nodes.push(node);
-
-		if(typeof(node)!=='object') return node;
-		if(!node) return '';
-
-		node.out_index = outlen;
-
-		if(node.type==='string') return jsx.substring(node.begin, node.end);
-		if(node.type==='import') return node.cjs;
-		if(node.type==='export') {
-			if(node.appendix_js) appendix_js+=node.appendix_js;
-			return node.cjs;
-		}
-		if(node.type==='regex') return jsx.substring(node.begin, node.end);
-		if(node.type==='comment') return (discardComments || is_attr)?'':jsx.substring(node.begin, node.end);
-		if(node.type==='directive') return node.value;
-
-		if(node.type==='parenthesis') {
-			let out = "(";
-
-			if(node.out) {
-				if(produceCJS) processImportExports(node, jsx, meta);
-				for(const ch of node.out) {
-					out+=codify(outlen+out.length-1, ch);
-				}
-			}
-			return out + ")";
-		}
-
-		if(node.type==='js') {
-			let out = "";
-
-			if(node.out) {
-				if(produceCJS) processImportExports(node, jsx, meta);
-				for(const ch of node.out) {
-					if(is_xml && ch.type==='comment') continue;
-					out+=codify( outlen + out.length - (is_attr?1:0), ch);
-				}
-			}
-
-			if(is_attr) {
-				return out.substring(1, out.length-1);
-			}
-
-			// todo: this is very simple, it should parse recursively
-			if(node?.is_xml_js) {
-				return jsx.substring(node.begin+1, node.end-1);
-			}
-
-			return out;
+		switch(node.type) {
+		case 'token': return { text: node.text, begin, exact: true };
+		case 'text':
+		case 'code': return node;
+		case 'string': 
+		case 'regex': return copy();
+		case 'comment': return discardComments || is_embedded? [] : copy();
+		case 'directive': return { text: String(node.value ?? ''), begin };
 		}
 
 		if(node.type==='xml') {
-			
-			if(node.tag.length===0) {
-				node.tag = fragment;
-			}
-			else if(node.tag[0]!==node.tag[0].toUpperCase()) {
-				node.tag = `"${node.tag}"`;
-			}
+			const code = (text)=>({ text, begin });
+			const tag = node.tag.length===0? fragment 
+						: node.tag.includes('.') || node.tag[0]===node.tag[0].toUpperCase()? node.tag 
+						: `"${node.tag}"`;
+			const props = [];
 
-			let out = '';
-
-
-			let is_first=true;
-
-			for(const a of node.js_attributes) {
-				let oo = codify(outlen + out.length, a, false);
-
-				out+=`${is_first?'':', '}${oo}`
-				is_first=false;
+			for(const a in node.attributes) {
+				const value = node.attributes[a];
+				if(a.startsWith('...')) props.push(codify(value, true));
+				else props.push([ code(`"${a}": `), typeof(value)==='object'? codify(value, true) : code(String(value)) ]);
 			}
 
-
-			if(node.attributes) {
-				for(const a in node.attributes) {
-					out+=`${is_first?'':', '}"${a}": ${codify(outlen + out.length, node.attributes[a], true)}`
-					is_first=false;
-				}
+			// it is the last one, as the props that are spread may have the location of another element
+			if(addLocationProp) {
+				const [row, col] = getRowCol(eols, begin);
+				props.push(code(`[Lilact.LOCATION]:[${JSON.stringify(path)}, ${row},${row? col+1 : col}]`));
 			}
 
-			out+=" }";
-
-			if(node.out) {
-				for(const ch of node.out) {
-					const o = codify(outlen + out.length, ch, true, true);
-					if(o.length>0) {
-						out+=`, ${o}`
-						is_first=false;
-					}
-				}
-			}
-
-			const loc = getRowCol(eols,node.begin);
-			if(addLocationProp)
-				out = ` ${factory}( ${node.tag}, { [Lilact.LOCATION]:["${path}", ${loc}], ${out} )`;
-			else
-				out = ` ${factory}( ${node.tag}, { ${out} )`;
-
-			return out;
+			return [
+				code(` ${factory}( ${tag}, { `),
+				props.map((x, i)=>i? [code(', '), x] : x),
+				code(' }'),
+				(node.out ?? []).map(ch=>codify(ch, true, true)).filter(hasCode).map(x=>[code(', '), x]),
+				code(' )')
+			];
 		}
-	}
 
-	let out = '';
-	if(injectTraceLabels) {
-		out=`/*LILACTBLOCK${++blocksInfo.counter}:0,0:<EXEC>*/try{`
-	}
-	out+=codify(out.length, json);
+		// js or parenthesis
 
-	out+=appendix_js.length>1?appendix_js:'';
+		let nodes = node.out ?? [];
+
+		if(produceCJS) nodes = processImportExports(nodes, jsx, meta, appendix, raiseError);
+		if(is_embedded) nodes = nodes.slice(1, -1); // the brackets
+		if(is_xml) nodes = nodes.filter(ch=>ch.type!=='comment');
+
+		// what is added is reported at the code after it
+		let position = end;
+		const out = [...nodes].reverse().map(ch=>{
+			const piece = codify(ch.type==='code' && ch.begin===undefined? { ...ch, begin: position } : ch);
+			position = ch.begin ?? position;
+			return piece;
+		}).reverse();
+
+		return node.type==='parenthesis'? 
+			[ { text: '(', begin, exact: true }, out, { text: ')', begin: end-1, exact: true } ] : out;
+	};
+
+	const pieces = [ codify(json) ];
+	pieces.push(appendix);
 
 	if(injectTraceLabels) {
-		if(transpilerConfig.enableLabelStack) {
-			out += `}catch(e){ if(typeof(e)!=='object') e=new Error(e);e.lilact_trace=[${blocksInfo.counter},e.lilact_trace];throw e}`;
-		}
-		else {
-			out += `}catch(e){ if(typeof(e)!=='object') e=new Error(e);e.lilact_trace=${blocksInfo.counter};throw e}`;
-		}
+		const id = ++blocksInfo.counter;
+		pieces.unshift({ text: `/*LILACTBLOCK${id}:0,0:<EXEC>*/try{`, begin: 0 });
+		pieces.push({ text: `}catch(e){throw globalThis.Lilact.traceBlock(e,${id})}`, begin: jsx.length-1 });
 	}
 
-	const inline_sm = generateSourceMap(json, path, eols, scanEOLs(out), mappings);
-	if(appendSourcemap) {
-		out += inline_sm;
-	}
-	// console.log(out);
+	const out = joinPieces(pieces, eols, mappings);
 
-	return out;
+	return appendSourcemap? out + generateSourceMap(path, sourceURL, mappings) : out;
 }
 
+
+function hasCode(piece)
+{
+	return Array.isArray(piece)? piece.some(hasCode) : piece.text.trim().length>0;
+}

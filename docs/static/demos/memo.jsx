@@ -1,26 +1,29 @@
-import { useState, memo } from "lilact"
+import { memo, useRef, useState } from "lilact";
 
-const Child = memo(function Child({ count }) {
-  console.log("Child render. count =", count);
-  return <div>Child count: {count}</div>;
-});
+function RenderCount({ children }) {
+  const count = useRef(0);
+  count.current++;
+  return <li>{children} <span className="soft">rendered {count.current}×</span></li>;
+}
 
-export default function Demo() {
+const Plain = ({ size }) => <RenderCount>plain, size {size}</RenderCount>;
+
+const Memoized = memo(({ size }) => <RenderCount>memo, size {size}</RenderCount>);
+
+export default function App() {
   const [tick, setTick] = useState(0);
-  const [count] = useState(5); // never changes
+  const [size, setSize] = useState(5);
 
   return (
-    <div>
-      <p>This is a demonstration of `memo`. When the button is pressed the parent div is updated but as the count
-        is not changed the Child does not update, so its render is only logged once.
-      </p>
-      <center>
-        <button onClick={() => setTick(tick + 1)}>Parent re-render</button>
-        <div>Tick: {tick}</div>
-
-        {/* Parent updates, but count prop stays 5 */}
-        <Child count={count} />
-      </center>
+    <div className="stack">
+      <div className="row">
+        <button className="primary" onClick={() => setTick(tick + 1)}>render the parent</button>
+        <button onClick={() => setSize(size + 1)}>change the size</button>
+      </div>
+      <ul className="list">
+        <Plain size={size} />
+        <Memoized size={size} />
+      </ul>
     </div>
   );
 }

@@ -155,7 +155,17 @@ export function useNavigate() {
 	if (!ctx) throw new Error("useNavigate must be used inside a Router");
 	return ctx.navigate;
 }
-function useParams() {
+
+/**
+ * Hook that returns the parameters of the matched path. The ones of the parent routes are included.
+ *
+ * @returns {Object} The parameters by their names. The part that is matched by the ending `*` is in `"*"`.
+ *
+ * @example
+ * // <Route path="/users/:id" element={<User/>}/>
+ * const User = () => <h1>{useParams().id}</h1>;
+ */
+export function useParams() {
 	const ctx = useContext(RouteContext);
 	return ctx.params || {};
 }
@@ -173,7 +183,8 @@ function useParams() {
  * @param [props.className] - CSS class name(s) for styling the underlying element.
  * @param [props.style] - Inline style object applied to the underlying element.
  * @param [props.children] - Content rendered inside the link (link label, icons, etc.).
- * @param [props.rest] - Additional props forwarded to the underlying <a>.
+ *
+ * The other props are given to the `<a>` element.
  */
 export function Link({ to, replace = false, state, onClick, target, download, className, style, children, ...rest }) {
 	const navigate = useNavigate();
@@ -203,7 +214,8 @@ function normalizePath(p) {
 
 
 /**
- * React navigation link component (like a typed NavLink) that forwards props and supports common link attributes.
+ * A {@link Link} that knows whether it points to the current location. The active one has the `active` class and
+ * `aria-current="page"`.
  *
  * @param props - Component props.
  * @param props.to - Target location (route) to navigate to.
@@ -212,10 +224,14 @@ function normalizePath(p) {
  * @param [props.onClick] - Click handler invoked when the link is activated.
  * @param [props.target] - Sets the link target attribute (e.g., "_blank").
  * @param [props.download] - Enables download behavior for the link (sets the download attribute).
- * @param [props.className] - CSS class name(s) applied to the underlying element.
- * @param [props.style] - Inline styles applied to the underlying element.
- * @param [props.children] - Content rendered inside the link.
- * @param [props.rest] - Additional props forwarded to the underlying element.
+ * @param [props.end=false] - If true, it is active only if the whole path matches, not the beginning of it.
+ * @param [props.className] - CSS class name(s), or a function that receives `{ isActive }` and returns them.
+ * @param [props.activeClassName="active"] - The class that is added when it is active.
+ * @param [props.style] - Inline styles, or a function that receives `{ isActive }` and returns them.
+ * @param [props.activeStyle] - The styles that are added when it is active.
+ * @param [props.children] - Content rendered inside the link, or a function that receives `{ isActive }`.
+ *
+ * The other props are given to the `<a>` element.
  */
 export function NavLink({
 	to,
@@ -261,16 +277,17 @@ export function NavLink({
 // supports params like /users/:id and wildcard * at end (e.g., /files/*)
 function compilePath(pattern) {
 	const paramNames = [];
-	// escape regex and replace :param and * 
-	let regexSource = "^" + pattern.replace(/\/+$/,"").replace(/([.+?^=!:${}()|[\]/\\])/g, "\\$1")
-		.replace(/\\\:([A-Za-z0-9_]+)/g, (_, name) => {
-			paramNames.push(name);
-			return "([^/]+)";
-		})
-		.replace(/\\\*$/g, "(.+?)?"); // trailing * -> capture rest optional
-	regexSource += "/?$";
-	const regex = new RegExp(regexSource);
-	return { regex, paramNames };
+
+	const regexSource = pattern.split("/").filter(Boolean).map((part, i, parts) => {
+		if (part === "*" && i === parts.length - 1) return "(?:/(.*))?";
+		if (part.startsWith(":")) {
+			paramNames.push(part.slice(1));
+			return "/([^/]+)";
+		}
+		return "/" + escapeRegExp(part);
+	}).join("");
+
+	return { regex: new RegExp(`^${regexSource}/?$`), paramNames };
 }
 
 function matchPath(pattern, pathname) {
@@ -304,23 +321,36 @@ export function Route({ path, element = null, children }) {
  * Route container component that groups multiple <Route> definitions.
  *
  * @param props - Component props.
- * @param props.children - One or more route elements to register under the router.
+ * @param props.children - One or more route elements. The first one that matches the current location is drawn. A path
+ * can have parameters like `/users/:id`, and end with `*`.
+ *
+ * @example
+ * <HashRouter>
+ *   <NavLink to="/" end>Home</NavLink>
+ *   <Routes>
+ *     <Route path="/" element={<Home/>}/>
+ *     <Route path="*" element={<NotFound/>}/>
+ *   </Routes>
+ * </HashRouter>
  */
 export function Routes({ children }) {
 	const location = useLocation();
+	const parentParams = useParams();
 	const pathname = location.pathname || "/";
 	// flatten children (React elements)
 	const routes = Children.toArray(children);
 
 	for (let i = 0; i < routes.length; i++) {
 		const route = routes[i];
+		if (!route.props) continue; // the spaces between the routes
 		// accept <Route path="..." element={<.../>} />
 		const path = route.props.path === undefined ? null : route.props.path;
 		const element = route.props.element ?? null;
 		const childRoutes = route.props.children;
 
-		const { matched, params } = matchPath(path, pathname);
+		const { matched, params: ownParams } = matchPath(path, pathname);
 		if (matched) {
+			const params = { ...parentParams, ...ownParams };
 			// if element is null but has children (nested routes), attempt to render nested Routes
 			if (element) {
 				return <RouteContext.Provider value={{ params }}>{element}</RouteContext.Provider>;

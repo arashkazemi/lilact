@@ -1,34 +1,31 @@
 import { PropTypes } from "lilact";
 
-function UserCard({ name, age, tags, onClick }) {
+function User({ name, age, tags }) {
   return (
-    <div onClick={onClick} style={{border:'1px solid #ddd', padding:8, width:200}}>
-      <h4>{name}</h4>
-      <div>Age: {age}</div>
-      <ul>{tags.map((t,i) => <li key={i}>{t}</li>)}</ul>
+    <div className="card">
+      <h3>{name ?? "?"}</h3>
+      <p className="soft">{age} years old. {tags.join(", ")}</p>
     </div>
   );
 }
 
-UserCard.propTypes = {
+User.propTypes = {
   name: PropTypes.string.isRequired,
   age: PropTypes.number,
   tags: PropTypes.arrayOf(PropTypes.string),
-  onClick: PropTypes.func,
 };
 
-UserCard.defaultProps = {
-  age: 0,
-  tags: [],
-  onClick: () => {},
+User.defaultProps = {
+  tags: ["new"],
 };
 
-function Demo() {
-  return  <div><p>Check your browser console to see the logs.</p>
-            <UserCard name="Alex" age={29} tags={['react','js']} />
-            {/* Missing name -> will warn in dev console */}
-            <UserCard age={"not-a-number"} />
-          </div>
+export default function App() {
+  return (
+    <div className="stack">
+      <User name="Ada" age={36} tags={["math", "engines"]} />
+
+      {/* the name is missing, and the age is not a number */}
+      <User age="thirty" />
+    </div>
+  );
 }
-
-export default Demo;

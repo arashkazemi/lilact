@@ -1,35 +1,28 @@
-import { useTransition, useState, useCallback, useId } from "lilact";
-import { css, cx } from "@emotion/css";
+import { useTransition, useState, useId } from "lilact";
 
-const Demo = ()=>{
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-	const [isPending, startTrans] = useTransition();
-	const [bg,setBg] = useState("yellow");
+export default function Settings() {
+  const [name, setName] = useState("Ada");
+  const [saved, setSaved] = useState("Ada");
+  const [isPending, startTransition] = useTransition();
+  const id = useId();
 
-	const id = useId();
+  const save = () => startTransition(async () => {
+    await wait(1000);
+    setSaved(name);
+  });
 
-	const startCB = useCallback ( ()=>{
-						
-						setBg("pink");
-
-						startTrans( async ()=>{
-							
-							await new Promise( (res,rej)=>{setTimeout(res, 1000)} ); 
-							
-							setBg("lightgreen");
-
-							startTrans( async()=> {
-								await new Promise( (res,rej)=>{setTimeout(res, 1000)} ); 
-							});
-						} )
-					} );
-	return (
-		<div className={css({background:bg})}>
-			<h4>{id}</h4>
-			{isPending? <b>PENDING...</b> : <i>NOT PENDING</i>}
-			<button onclick={startCB}>START CB</button>
-		</div>
-	);
-};
-
-export default Demo;
+  return (
+    <div className="stack">
+      <label htmlFor={id}>Your name</label>
+      <div className="row">
+        <input id={id} value={name} onChange={e => setName(e.target.value)} />
+        <button className="primary" onClick={save} disabled={isPending || name === saved}>
+          {isPending ? "saving..." : "save"}
+        </button>
+      </div>
+      <p className="soft">On the server: {saved}</p>
+    </div>
+  );
+}

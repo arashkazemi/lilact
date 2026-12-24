@@ -29,9 +29,10 @@
 */
 
 import Lilact from './lilact.jsx';
-import { isEmpty, shallowEqual } from "./misc.jsx"
+import { isEmpty, isThenable, shallowEqual } from "./misc.jsx"
+import { onRollBack, catchLateError } from "./core.jsx"
 
-import { CORE, COMPONENT } from "./symbols.jsx"
+import { CORE, COMPONENT, FORWARDED } from "./symbols.jsx"
 
 
 /**
@@ -53,10 +54,15 @@ export function useHook()
 }
 
 /**
- * Adds state to a component using a [value, setter] pattern.
+ * Adds a state to a function component. The component is rendered again when it is set.
  *
- * @param {any} initialValue - Initial state value.
- * @returns {any} Hook result `[state, setState]`.
+ * @param {any} initialValue - Initial state value, or a function that returns it. The function is called only once.
+ * @returns {Array} `[state, setState]`. `setState` accepts the new value, or a function that receives the previous
+ * value and returns the new one. It is always the same function.
+ *
+ * @example
+ * const [count, setCount] = useState(0);
+ * return <button onClick={() => setCount(n => n + 1)}>{count}</button>;
  */
 export function useState(initialValue)
 {
@@ -79,11 +85,14 @@ export function useState(initialValue)
 }
 
 /**
- * Returns a memoized callback function whose identity stays stable until dependencies change.
+ * Returns the same callback function until the dependencies change.
  *
  * @param {Function} callback - Function to memoize.
- * @param {Array<any>} deps - Dependency list.
+ * @param {Array<any>|Object} [deps] - Dependency list, or an object for shallow comparison.
  * @returns {Function} Memoized callback.
+ *
+ * @example
+ * const select = useCallback(() => onSelect(id), [onSelect, id]);
  */
 export function useCallback(callback, deps)
 {
@@ -116,8 +125,15 @@ export function useCallback(callback, deps)
 /**
  * Creates a context object for sharing a value through the component tree.
  *
- * @param {any} [defaultValue] - Initial context value when no Provider is present.
- * @returns {any} A context object
+ * @param {any} [defaultValue] - The value when there is no `Provider` above the component.
+ * @returns {Object} A context object. Its `Provider` component receives the `value`.
+ *
+ * @example
+ * const Theme = createContext("light");
+ *
+ * const Label = () => <b className={useContext(Theme)}>text</b>;
+ *
+ * const App = () => <Theme.Provider value="dark"><Label/></Theme.Provider>;
  */
 export function createContext(defaultValue)
 {
@@ -149,10 +165,14 @@ export function useContext(context) {
 		: context.default;
 }
 /**
- * Returns a stable, unique ID that is consistent across renders.
+ * Returns a unique ID that stays the same in all the renders of the component.
  *
- * @param {string} [prefix] - Optional id prefix.
- * @returns {string} Stable unique id.
+ * @param {string} [prefix="N"] - The beginning of the ID.
+ * @returns {string} The unique ID.
+ *
+ * @example
+ * const id = useId();
+ * return <><label htmlFor={id}>Name</label><input id={id}/></>;
  */
 export function useId(prefix="N")
 {
@@ -166,9 +186,15 @@ export function useId(prefix="N")
 }
 
 /**
- * Starts a transition and returns helpers for pending updates vs immediate ones.
+ * Runs asynchronous work and tells whether it is still pending.
  *
- * @returns {any} `[isPending, startTransition]`
+ * @returns {Array} `[isPending, startTransition]`. `startTransition` accepts a function that can be asynchronous, and
+ * returns a promise of its result.
+ *
+ * @example
+ * const [isPending, startTransition] = useTransition();
+ * const save = () => startTransition(async () => { await post(data); });
+ * return <button disabled={isPending} onClick={save}>Save</button>;
  */
 export function useTransition()
 {
@@ -201,11 +227,15 @@ export function useTransition()
 }
 
 /**
- * Persists state in localStorage and keeps it in sync with the app.
+ * Works like `useState`, but also keeps the value in the localStorage of the browser. The value should be serializable
+ * to JSON.
  *
- * @param {string|Array} key - localStorage key. If an array is provided, the array members are joined as key.
- * @param {any} initialValue - Initial value used if nothing exists in localStorage.
- * @returns {any} Stored state/result.
+ * @param {string|Array} key - The key in localStorage. The members of an array are joined by colons.
+ * @param {any} initialValue - The value, or a function that returns it, if there is nothing in localStorage.
+ * @returns {Array} `[value, setValue]`
+ *
+ * @example
+ * const [theme, setTheme] = useLocalStorage(["app", "theme"], "dark");
  */
 export function useLocalStorage(key, initialValue)
 {
@@ -245,11 +275,16 @@ export function useLocalStorage(key, initialValue)
 }
 
 /**
- * Creates a mutable ref object with a stable identity across renders.
- * The `.current` property holds the latest value.
+ * Creates an object that stays the same in all the renders. Changing it doesn't render the component. If it is given to
+ * the `ref` of an element, its `current` is the DOM element while the element is in the page, and `null` after that.
  *
- * @param {any} initialValue - Initial ref value.
- * @returns {Object} Ref object with `.current`.
+ * @param {any} [initialValue=null] - Initial value of `current`.
+ * @returns {Object} Ref object with `current`.
+ *
+ * @example
+ * const input = useRef(null);
+ * useEffect(() => input.current.focus(), []);
+ * return <input ref={input}/>;
  */
 export function useRef(initialValue = null)
 {
@@ -262,123 +297,143 @@ export function useRef(initialValue = null)
 	return hk;
 }
 
+function checkDeps(name, deps)
+{
+	if(
+			deps !== undefined && !Array.isArray(deps) &&
+			deps !== null && typeof deps !== "object"
+		) 
+	{
+		throw new Error(`${name} dependencies must be an array, object or omitted.`);
+	}
+}
+
+function scheduleEffect(name, effects, effect, deps)
+{
+	checkDeps(name, deps);
+
+	const hk = useHook();
+	const core = Lilact.current_component[0];
+
+	if( !isEmpty(hk) ) {
+		if(deps!==undefined && hk.deps!==undefined && shallowEqual(deps, hk.deps)) return;
+	}
+
+	// An error boundary can catch the errors. The other ones are reported as unhandled rejections, as these are async. 
+	// So a crash in an effect doesn't stop the others.
+	const attempt = async (func)=>{
+		try {
+			await func();
+		}
+		catch(e) {
+			if(!catchLateError(core, e)) throw e;
+		}
+	};
+
+	const cleanup = ()=>attempt(()=>{
+		const func = hk.cleanup;
+		hk.cleanup = undefined;
+		if(typeof(func)==='function') return func();
+	});
+
+	const run = ()=>attempt(async ()=>{
+		if(core.is_unmounted) return;
+
+		if(hk.cleanup) cleanup();
+
+		let result = effect();
+		if(isThenable(result)) result = await result;
+
+		hk.cleanup = result;
+		if(core.is_unmounted) cleanup();
+	});
+
+	const scheduled = { cleanup, run };
+
+	const previous_deps = hk.deps;
+	hk.deps = deps;
+
+	const cancel = ()=>{
+		hk.deps = previous_deps;
+		effects.delete(scheduled);
+	};
+
+	onRollBack(cancel);
+
+	// They are added after the children are rendered, so the effects of the children run first. See apply in core.jsx.
+	core.scheduled_effects ??= [];
+	core.scheduled_effects.push({ add: ()=>effects.add(scheduled), cancel });
+
+	NATIVE_TIMERS.clearTimeout( Lilact.effect_timeout );
+	Lilact.effect_timeout = NATIVE_TIMERS.setTimeout( Lilact.processEffects, 0 );
+}
+
 /**
- * Runs an effect synchronously after all DOM mutations but before the browser paints.
+ * Runs an effect after the document is changed, and before the browser paints it. Use it to measure the elements.
+ * Otherwise prefer `useEffect`.
  *
- * @param {Function} effect - Effect callback.
- * @param {Array<any>} [deps] Optional dependency list (or an object for shallow comparison)
- * 						used to determine when to re-run the effect.
+ * @param {Function} effect - The effect. It can return a cleanup function, that is called just before the next run of
+ * the effect, and when the component is unmounted. It can also be asynchronous.
+ * @param {Array<any>|Object} [deps] - Dependency list, or an object for shallow comparison. The effect runs again only if
+ * it changes. Without it the effect runs after every render, and with an empty list it runs only once.
+ * @returns {void}
+ *
+ * @example
+ * useLayoutEffect(() => setHeight(ref.current.offsetHeight), [text]);
+ */
+export function useLayoutEffect(effect, deps)
+{
+	scheduleEffect("Layout effect", Lilact.layout_effects, effect, deps);
+}
+
+/**
+ * Runs an effect after the component is drawn in the page.
+ *
+ * An effect doesn't run if its component is unmounted before it, or if the render fails. Its errors can be caught by an
+ * error boundary.
+ *
+ * @param {Function} effect - The effect. It can return a cleanup function, that is called just before the next run of
+ * the effect, and when the component is unmounted. It can also be asynchronous.
+ * @param {Array<any>|Object} [deps] - Dependency list, or an object for shallow comparison. The effect runs again only if
+ * it changes. Without it the effect runs after every render, and with an empty list it runs only once.
+ * @returns {void}
+ *
+ * @example
+ * useEffect(() => {
+ *   const timer = setInterval(tick, 1000);
+ *   return () => clearInterval(timer);
+ * }, []);
+ */
+export function useEffect(effect, deps)
+{
+	scheduleEffect("Effect", Lilact.passive_effects, effect, deps);
+}
+
+
+/**
+ * Runs an effect after the document is changed, and before the layout effects. It is meant for inserting styles.
+ *
+ * @param {Function} effect - The effect. It can return a cleanup function, that is called just before the next run of
+ * the effect, and when the component is unmounted. It can also be asynchronous.
+ * @param {Array<any>|Object} [deps] - Dependency list, or an object for shallow comparison. The effect runs again only if
+ * it changes. Without it the effect runs after every render, and with an empty list it runs only once.
  * @returns {void}
  */
-export async function useLayoutEffect(effect, deps)
+export function useInsertionEffect(effect, deps)
 {
-	if(
-			deps !== undefined && !Array.isArray(deps) &&
-			deps !== null && typeof deps !== "object"
-		) 
-	{
-		throw new Error("Layout effect dependencies must be an array, object or omitted.");
-	}
-
-	const hk = useHook();
-
-	if( !isEmpty(hk) ) {
-		if(deps!==undefined && hk?.deps!==undefined && shallowEqual(deps, hk.deps)) return;
-	}
-
-	if(hk?.cleanup) {
-		await hk.cleanup();
-		hk.cleanup = undefined;
-	}
-
-	hk.deps = deps;
-	Lilact.layout_effects.add( async ()=>{ hk.cleanup = await effect(); });
-	
-	NATIVE_TIMERS.clearTimeout( Lilact.effect_timeout );
-	Lilact.effect_timeout = NATIVE_TIMERS.setTimeout( Lilact.processEffects, 0 );
-}
-
-/**
- * Runs a side effect after render commits.
- *
- * @param effect - Callback invoked.
- * @param {Array<any>} [deps] Optional dependency list (or an object for shallow comparison)
- * 						used to determine when to re-run the effect.
- * @returns {void}
- */
-export async function useEffect(effect, deps)
-{
-	if(
-			deps !== undefined && !Array.isArray(deps) &&
-			deps !== null && typeof deps !== "object"
-		) 
-	{
-		throw new Error("Effect dependencies must be an array, object or omitted.");
-	}
-
-	const hk = useHook();
-
-	if( !isEmpty(hk) ) {
-		if(deps!==undefined && hk?.deps!==undefined && shallowEqual(deps, hk.deps)) return;
-	}
-
-	if(hk?.cleanup) {
-		await hk.cleanup();
-		hk.cleanup = undefined;
-	}
-
-	hk.deps = deps;
-	Lilact.passive_effects.add( async ()=>{ hk.cleanup = await effect(); });
-
-	NATIVE_TIMERS.clearTimeout( Lilact.effect_timeout );
-	Lilact.effect_timeout = NATIVE_TIMERS.setTimeout( Lilact.processEffects, 0 );
+	scheduleEffect("Insertion effect", Lilact.insertion_effects, effect, deps);
 }
 
 
 /**
- * Executes a side effect after the DOM updates have been committed.
- *
- * @param effect - Callback invoked after render commit.
- * @param {Array<any>} [deps] Optional dependency list (or an object for shallow comparison)
- * 						used to determine when to re-run the effect.
- * @returns void
- */
-export async function useInsertionEffect(effect, deps)
-{
-	if(
-			deps !== undefined && !Array.isArray(deps) &&
-			deps !== null && typeof deps !== "object"
-		) 
-	{
-		throw new Error("Insertion effect dependencies must be an array, object, or omitted.");
-	}
-
-	const hk = useHook();
-
-	if( !isEmpty(hk) ) {
-		if(deps!==undefined && hk?.deps!==undefined && shallowEqual(deps, hk.deps)) return;
-	}
-
-	if(hk?.cleanup) {
-		await hk.cleanup();
-		hk.cleanup = undefined;
-	}
-
-	hk.deps = deps;
-	Lilact.insertion_effects.add( async ()=>{ hk.cleanup = await effect(); });
-
-	NATIVE_TIMERS.clearTimeout( Lilact.effect_timeout );
-	Lilact.effect_timeout = NATIVE_TIMERS.setTimeout( Lilact.processEffects, 0 );
-}
-
-
-/**
- * Memoizes a computed value until dependencies change.
+ * Keeps a computed value until the dependencies change.
  *
  * @param {Function} factory - Function that creates the value.
- * @param {Array<any>} [deps] Optional dependency list (or an object for shallow comparison)
- * 						used to determine when to recompute the value.
- * @returns {any} Memoized value.
+ * @param {Array<any>|Object} [deps] - Dependency list, or an object for shallow comparison.
+ * @returns {any} The value.
+ *
+ * @example
+ * const sorted = useMemo(() => [...items].sort(compare), [items]);
  */
 export function useMemo(factory,deps)
 {
@@ -405,11 +460,19 @@ export function useMemo(factory,deps)
 }
 
 /**
- * Hook for managing an async/queued action and deriving state from it.
+ * Manages the state of a form that is submitted by an action.
  *
- * @param {Function} action - The async/queued action function.
- * @param {any} initialState - Initial state for the hook.
- * @returns {any} Hook result
+ * @param {Function} action - Receives the previous state and the `FormData` of the form, and returns the new state or a
+ * promise of it.
+ * @param {any} initialState - Initial state.
+ * @returns {Array} `[state, formAction, isPending]`. `formAction` should be given to the `action` of the form.
+ *
+ * @example
+ * const [message, submit, isPending] = useActionState(async (previous, data) => {
+ *   await post(data.get("name"));
+ *   return "Saved";
+ * }, "");
+ * return <form action={submit}><input name="name"/><button disabled={isPending}>Save</button>{message}</form>;
  */
 export function useActionState(action, initialState)
 {
@@ -438,12 +501,16 @@ export function useActionState(action, initialState)
 }
 
 /**
- * Manages state via a reducer function and exposes dispatch to trigger state transitions.
+ * Manages a state by a function that receives the actions.
  *
- * @param {Function} reducer - Reducer function.
- * @param {any} initialArg - Initial state value (or initializer arg).
- * @param {Function} [init] - Optional initializer function for lazy initial state.
- * @returns {any} Hook result `[state, dispatch]`.
+ * @param {Function} reducer - Receives the state and an action, and returns the new state.
+ * @param {any} initialArg - Initial state, or the argument of `init`.
+ * @param {Function} [init] - Returns the initial state.
+ * @returns {Array} `[state, dispatch]`
+ *
+ * @example
+ * const [count, dispatch] = useReducer((n, action) => action === "add" ? n + 1 : 0, 0);
+ * return <button onClick={() => dispatch("add")}>{count}</button>;
  */
 export function useReducer(reducer, initialArg, init) {
 	const hk = useHook();
@@ -472,9 +539,11 @@ export function useReducer(reducer, initialArg, init) {
 // todo: very simple implementation. and not lilactish at all! must be modified
 
 /**
- * Returns a deferred value that updates later than the provided input.
+ * Returns a value that follows the given one with a delay of one more render. So the quick parts of the page are drawn
+ * before the slow ones that depend on the deferred value.
  *
  * @param {any} value - Value to defer.
+ * @param {any} [initialValue] - What is returned in the first render. By default it is the value itself.
  * @returns {any} Deferred value.
  */
 export function useDeferredValue(value, initialValue)
@@ -520,40 +589,68 @@ export function useDeferredValue(value, initialValue)
 }
 
 /**
- * Customizes the value that is exposed to the parent when it uses a `ref` on a component created with `forwardRef`.
- * The object returned by `factory` becomes the value of `ref.current` for object refs.
+ * Customizes the value that is exposed to the parent when it uses a `ref` on a component created with
+ * {@link misc.forwardRef}. The value is given to the `ref` after the component is drawn and before the effects run,
+ * and it is replaced by `null` when the component is unmounted.
  *
  * @param {Ref<any>} ref
- *   The ref that was received in your component (typically via `forwardRef` as the second argument).
+ *   The ref that was received in your component as the second argument. It can be an object, a function, or `null`.
  * @param {function(): any} factory
- *   Function that returns the value to expose to the parent. Commonly an object with methods,
- *   or a DOM node reference.
+ *   Function that returns the value to expose to the parent. Commonly an object with methods.
  * @param {Array<any>} [deps]
  *   Dependency list that controls when the exposed value is recalculated.
  * @returns {void}
+ *
+ * @example
+ * const Field = forwardRef((props, ref) => {
+ *   const input = useRef(null);
+ *   useImperativeHandle(ref, () => ({ clear() { input.current.value = ""; } }), []);
+ *   return <input ref={input}/>;
+ * });
  */
 export function useImperativeHandle(ref, factory, deps)
 {
-	if(deps!==undefined && ref?.deps!==undefined && shallowEqual(deps, ref.deps)) return;
+	checkDeps("Imperative handle", deps);
 
-	ref.deps = deps;
+	const hk = useHook();
+	const core = Lilact.current_component[0];
 
-	if(typeof ref?.current !== 'object') {
-		ref.current = {};
-	}
-	Object.assign( ref.current, factory());	
+	if( hk.ref===ref && deps!==undefined && hk.deps!==undefined && shallowEqual(deps, hk.deps) ) return;
 
+	const set = ()=>{
+		hk.cleanup?.();
+		hk.cleanup = undefined;
+		hk.ref = ref;
+		hk.deps = deps;
+
+		if(!ref) return;
+
+		const value = factory();
+
+		if(typeof(ref)==='function') {
+			ref(value);
+			hk.cleanup = ()=>ref(null);
+		}
+		else if(!core.entity[FORWARDED]) {
+			// it is the component's reference to itself, so the parent has the component. see renderChildren in core.jsx.
+			Object.assign(ref.current, value);
+		}
+		else {
+			ref.current = value;
+			hk.cleanup = ()=>{ if(ref.current===value) ref.current = null; };
+		}
+	};
+
+	core.handles ??= [];
+	core.handles.push(set);
 }
 
 
 /**
- * A hook for debug purposes. By default it only logs the output to console, but it can be overrided
- * for the development environment.
+ * Logs a value to the console in the development version. It can be overridden to be shown somewhere else.
  *
- * @param {any} val
- *   The debug value.
- * @param {function(): any} formatter
- *   Function that creates a representation of the value.
+ * @param {any} val - The value.
+ * @param {Function} [formatter] - Creates a representation of the value.
  * @returns {void}
  */
 export function useDebugValue(val, formatter=(x)=>x)
@@ -565,13 +662,11 @@ export function useDebugValue(val, formatter=(x)=>x)
 
 
 /**
- * Schedule a state update as a low-priority transition.
+ * Calls the function. It exists for compatibility with React, as the updates have no priorities in Lilact. Use
+ * {@link useTransition} to know if an asynchronous function is pending.
  *
- * Updates triggered inside the transition callback are treated as lower priority than
- * updates outside of it.
- *
- * @param transition - Function that performs the state updates for the transition.
- * @returns void
+ * @param {Function} transition - The function to call.
+ * @returns {void}
  */
 export function startTransition(transition)
 {

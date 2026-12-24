@@ -1,72 +1,39 @@
-import React from "lilact";
+import React, { useState } from "lilact";
 
-function FancyButton({ label, variant, onClick, children }) {
+// Gives the name and the state to the options, so they don't have to be repeated.
+function RadioGroup({ value, onChange, children }) {
   return (
-    <button
-      className={`btn btn--${variant}`}
-      onClick={onClick}
-      style={{ marginRight: 12 }}
-    >
-      {label}
-      {children ? <span style={{ marginLeft: 8 }}>{children}</span> : null}
+    <div className="row" role="radiogroup">
+      {React.Children.map(children, child =>
+        React.cloneElement(child, {
+          key: child.props.value,
+          isSelected: child.props.value === value,
+          onSelect: () => onChange(child.props.value),
+        })
+      )}
+    </div>
+  );
+}
+
+function Option({ value, isSelected, onSelect, children }) {
+  return (
+    <button role="radio" aria-checked={isSelected} className={isSelected ? "primary" : ""} onClick={onSelect}>
+      {children ?? value}
     </button>
   );
 }
 
-export default function Demo() {
-  const original = (
-    <FancyButton
-      label="Original"
-      variant="primary"
-      onClick={() => alert("Original clicked")}
-    >
-      (child)
-    </FancyButton>
-  );
-
-  const cloned = React.cloneElement(original, {
-    // Override props:
-    label: "Cloned!",
-    variant: "success",
-
-    // You can override event handlers too:
-    onClick: () => alert("Cloned clicked"),
-  });
-
-  const clonedWithNewChildren = React.cloneElement(
-    original,
-    {
-      // Override just one prop; leave others as-is
-      variant: "warning",
-    },
-
-    <span style={{ fontStyle: "italic" }}>(new child)</span>
-  );
+export default function App() {
+  const [size, setSize] = useState("medium");
 
   return (
-    <div style={{ padding: 16 }}>
-      <h2>React.cloneElement behavior</h2>
-
-      <p> This is a cloneElement example. But notice that Lilact is imported as React! </p>
-      <p> This is to show how Lilact can be easily integrated in many React projects! In fact Lilact
-          uses "Component" instead of "Element" in its names, so "cloneComponent" is its
-          main cloning function. But similar to createComponent that is aliased to createElement, 
-          cloneComponent is aliased to cloneElement to be compatible with the official React API.</p>
-
-      <div style={{ marginBottom: 16 }}>
-        <div>1) Original element (unchanged):</div>
-        {original}
-      </div>
-
-      <div style={{ marginBottom: 16 }}>
-        <div>2) Cloned with overridden props:</div>
-        {cloned}
-      </div>
-
-      <div>
-        <div>3) Cloned with overridden props + replaced children:</div>
-        {clonedWithNewChildren}
-      </div>
+    <div className="stack">
+      <RadioGroup value={size} onChange={setSize}>
+        <Option value="small" />
+        <Option value="medium" />
+        <Option value="large">as large as possible</Option>
+      </RadioGroup>
+      <p className="soft">The size is {size}.</p>
     </div>
   );
 }

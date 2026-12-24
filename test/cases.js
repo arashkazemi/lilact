@@ -1,0 +1,1001 @@
+/* Every case runs in a fresh page. The numbers and letters are the ones that are listed in CHANGES.md. */
+
+const state = `import { useState } from "lilact";\n`;
+
+export const cases = {
+
+	// JSX
+
+	async "1. whitespace between text and expressions follows React"({ mount, root, equal }) {
+		await mount(`
+			export default () => { const n = 0; return <p>
+				count {n} of <b>10</b> <i>x</i>{" "}
+				next
+				line	{n}
+			</p> }`);
+		equal(root.innerHTML, "<p>count 0 of <b>10</b> <i>x</i> next line 0</p>");
+	},
+
+	async "2. dangerouslySetInnerHTML"({ mount, root, equal, settle }) {
+		await mount(`${state}
+			export default function App() {
+				const [n, setN] = useState(0);
+				return <div onClick={() => setN(n + 1)}>
+					<p dangerouslySetInnerHTML={{ __html: n < 2 ? "<b>bold</b>" : "<i>new</i>" }}/>
+					{n < 3 ? <u key="u" dangerouslySetInnerHTML={{ __html: "x" }}/> : <u key="u">child</u>}
+				</div>;
+			}`);
+		equal(root.innerHTML, "<div><p><b>bold</b></p><u>x</u></div>");
+		const bold = root.querySelector("b");
+		root.firstChild.click();
+		await settle();
+		equal(root.querySelector("b") === bold, true, "same html is not written again");
+		root.firstChild.click();
+		await settle();
+		root.firstChild.click();
+		await settle();
+		equal(root.innerHTML, "<div><p><i>new</i></p><u>child</u></div>");
+	},
+
+	async "3. HTML entities in JSX text"({ mount, root, equal }) {
+		await mount(String.raw`export default () =>
+			<p>&lt;script&gt; &amp;amp; &quot;&copy;&#65;&#x42;&hellip;&unknown; C:\new {"&lt;"}</p>`);
+		equal(root.textContent, `<script> &amp; "\u00a9AB\u2026&unknown; C:\\new &lt;`);
+	},
+
+	async "4. transpileJSX with produceCJS does not need meta"({ Lilact, ok }) {
+		const code = Lilact.transpileJSX(`import x from "y"; export default x`, { produceCJS: true });
+		ok(code.includes("require("), "import is converted");
+	},
+
+	async "12. unclosed and mistyped tags are reported on their own line"({ Lilact, equal, run, errors }) {
+		const parse = lines => {
+			try { Lilact.transpileJSX(lines.join("\n"), { path: "x.jsx" }); } catch (e) { return [e.name, e.lineNumber + 1, e.fileName]; }
+		};
+		const app = ["const a = <main>", "<div>", "<p>one</p>"];
+		equal(parse([...app, "<b>two</i>", "</div>", "</main>"]), ["JSXParserError", 4, "x.jsx"], "mistyped closing tag");
+		equal(parse([...app, "", "</dvi>", "</main>"]), ["JSXParserError", 5, "x.jsx"], "mistyped closing tag, far from its opening");
+		equal(parse([...app, "<b>two", "", "</div>", "</main>"]), ["JSXParserError", 4, "x.jsx"], "tag that is never closed");
+		const [error] = await errors(() => run(["function f() {", " return (", "<div>", "<p>one", " );", "}"].join("\n")));
+		equal([error.file, error.line], ["main.jsx", 4], "end of file");
+	},
+
+	// Modules
+
+	async "14. trailing comma in an import or export list"({ run, files, equal }) {
+		files["a.jsx"] = `const a = 1, b = 2; export { a, b, }`;
+		equal(run(`import {\n a, // first\n b,\n} from "a.jsx"; export const sum = a + b;`).sum, 3);
+	},
+
+	async "15. import and re-export with a new name"({ run, files, equal }) {
+		files["a.jsx"] = `export const A = "a"; export default "d";`;
+		files["b.jsx"] = `export { A as C, default as D } from "a.jsx";`;
+		equal(run(`import { A as B, default as E } from "a.jsx"; import { C, D } from "b.jsx"; export const all = [B, E, C, D];`).all, ["a", "d", "a", "d"]);
+	},
+
+	async "16. export with several declarations"({ run, equal }) {
+		equal(run(`
+			export const A = [1, 2].map((x, i) => x + i), B = { x: 1, y: 2 },
+				C = ((a, b) => a + b)(1, 2)
+			export let D, E = A.length, F = <b>x, y</b>;
+			D = 4;
+			const G = 1, H = 2;`),
+			{ A: [1, 3], B: { x: 1, y: 2 }, C: 3, E: 2, F: run(`export const F = <b>x, y</b>`).F, D: 4 });
+	},
+
+	// Rendering
+
+	async "5. a root renders again, and keeps its state"({ mount, Lilact, root, equal, settle }) {
+		const app = await mount(`${state}
+			export default function App({ label = "one" }) {
+				const [n, setN] = useState(0);
+				return <button onClick={() => setN(n + 1)}>{label}{n}</button>;
+			}`);
+		const element = root.firstChild;
+		element.click();
+		await settle();
+		const { default: App } = Lilact.require("main.jsx");
+		app.render(Lilact.createComponent(App, { label: "two" }));
+		await settle();
+		equal(root.innerHTML, "<button>two1</button>");
+		equal(root.firstChild === element, true, "element is kept");
+	},
+
+	async "6. event props that are undefined, come and go"({ mount, root, equal, settle, errors }) {
+		await mount(`${state}
+			globalThis.log = [];
+			export default function App() {
+				const [n, setN] = useState(0);
+				globalThis.next = () => setN(x => x + 1);
+				const on = name => n === 1 ? () => log.push(name + n) : undefined;
+				return <div onClickCapture={on("capture")}><b onClick={on("click")}>{n}</b></div>;
+			}`);
+		equal(await errors(() => root.querySelector("b").click()), [], "errors of the click");
+		for (const text of ["1", "2", "3"]) {
+			equal(await errors(async () => { next(); await settle(); root.querySelector("b").click(); }), [], "errors");
+			equal(root.textContent, text);
+		}
+		equal(log, ["capture1", "click1"]);
+	},
+
+	async "7. an uncontrolled textarea keeps its text"({ mount, root, equal, settle }) {
+		await mount(`${state}
+			export default function App() {
+				const [n, setN] = useState(0);
+				globalThis.next = () => setN(x => x + 1);
+				return <div title={n}><textarea/><textarea defaultValue="def"/><input/></div>;
+			}`);
+		const values = () => [...root.querySelectorAll("textarea, input")].map(x => x.value);
+		equal(values(), ["", "def", ""]);
+		root.querySelector("textarea").value = "typed";
+		next();
+		await settle();
+		equal(values(), ["typed", "def", ""]);
+	},
+
+	async "8. unchanged attributes are not written again"({ mount, root, equal, settle }) {
+		await mount(`${state}
+			function Counter() {
+				const [n, setN] = useState(0);
+				globalThis.next = () => setN(x => x + 1);
+				return <b>{n}</b>;
+			}
+			export default () => <object data="about:blank#1" title="a" style={{ width: 5 }}><Counter/></object>;`);
+		const records = [];
+		const observer = new MutationObserver(list => records.push(...list));
+		observer.observe(root, { attributes: true, subtree: true });
+		next();
+		await settle();
+		equal(root.textContent, "1");
+		equal(records.map(x => x.attributeName), []);
+	},
+
+	async "8. an iframe is not loaded again"({ mount, root, equal, settle }) {
+		await mount(`${state}
+			export default function App() {
+				const [n, setN] = useState(0);
+				globalThis.next = () => setN(x => x + 1);
+				return <div title={n}><iframe src="about:blank?x"/><Counter/></div>;
+			}
+			function Counter() {
+				const [n, setN] = useState(0);
+				globalThis.count = () => setN(x => x + 1);
+				return <b>{n}</b>;
+			}`);
+		root.querySelector("iframe").contentWindow.marker = 1;
+		next();
+		await settle();
+		count();
+		await settle();
+		equal(root.textContent, "1");
+		equal(root.querySelector("iframe").contentWindow.marker, 1);
+	},
+
+	async "9. runs after a failed run update the page"({ mount, run, root, equal, settle, errors }) {
+		const app = text => `export default function App() { return <p>${text}</p>; }`;
+		await mount(app("one"));
+		for (const bad of ["export default function App() { return <p>one</b>; }", "const a b;", app("x") + "\nnope();"]) {
+			equal((await errors(() => run(bad))).length, 1, "errors of: " + bad);
+			equal(root.innerHTML, "<p>one</p>", "after the failed run");
+		}
+		run(app("two"));
+		await settle();
+		equal(root.innerHTML, "<p>two</p>");
+	},
+
+	async "9. a run that crashes while rendering is recovered by the next one"({ run, root, equal, settle, errors, Lilact }) {
+		const app = body => `export function Item({ id }) { ${body} }
+			export default () => <ul><Item id="1"/><Item id="2"/></ul>;`;
+		const { default: App } = run(app("return <li>one{id}</li>"));
+		Lilact.render(Lilact.createComponent(App, {}), root);
+		await settle();
+		await errors(() => run(app("return <li>{nope}</li>")));
+		equal(root.innerHTML, "<ul><li>one1</li><li>one2</li></ul>");
+		run(app("return <li>two{id}</li>"));
+		await settle();
+		equal(root.innerHTML, "<ul><li>two1</li><li>two2</li></ul>");
+	},
+
+	async "10. a crash while rendering keeps the last good page"({ mount, root, equal, settle, errors }) {
+		await mount(`${state}
+			import { useEffect, Component } from "lilact";
+			globalThis.log = [];
+			function Bad({ n }) { if (n === 1) throw new Error("bad"); return <i>{n}</i>; }
+			class Old extends Component {
+				componentWillUnmount() { log.push("unmount"); }
+				render() { return <s>old</s>; }
+			}
+			export default function App() {
+				const [n, setN] = useState(0);
+				globalThis.next = () => setN(x => x + 1);
+				useEffect(() => { log.push("effect" + n); return () => log.push("cleanup" + n); }, [n]);
+				return <div title={n}>{n === 0 && <Old/>}{n > 0 && <u>new{n}</u>}<b>{n}</b><Bad n={n}/><em>end{n}</em></div>;
+			}`);
+		const good = `<div title="0"><s>old</s><b>0</b><i>0</i><em>end0</em></div>`;
+		equal(root.innerHTML, good);
+		equal((await errors(async () => { next(); await settle(); })).length, 1, "errors");
+		equal(root.innerHTML, good);
+		equal(log, ["effect0"]);
+		next();
+		await settle();
+		equal(root.innerHTML, `<div title="2"><u>new2</u><b>2</b><i>2</i><em>end2</em></div>`);
+		equal(log, ["effect0", "unmount", "cleanup0", "effect2"]);
+	},
+
+	async "10. what is changed in a crashed render is drawn by the next one"({ mount, root, equal, settle, errors }) {
+		await mount(`${state}
+			import { memo } from "lilact";
+			const A = memo(() => { const [n, setN] = useState(0); globalThis.setA = setN; return <>{n}</>; });
+			const B = () => { const [n, setN] = useState(0); globalThis.setB = setN; if (n === 1) throw new Error("bad"); return <b>{n}</b>; };
+			export default () => <p><A/><B/></p>;`);
+		equal((await errors(async () => { setA(5); setB(1); await settle(); })).length, 1, "errors");
+		equal(root.innerHTML, "<p>0<b>0</b></p>");
+		setB(2);
+		await settle();
+		equal(root.innerHTML, "<p>5<b>2</b></p>");
+	},
+
+	async "10. a new root that crashes leaves the page as it was"({ mount, root, equal, errors }) {
+		await mount(`export default () => <p>good</p>;`);
+		equal((await errors(() => mount(`export default () => <div><b/>{nope}</div>;`, "bad.jsx"))).length, 1, "errors");
+		equal(root.innerHTML, "<p>good</p>");
+	},
+
+	async "10. an error boundary shows its fallback only, and recovers"({ mount, root, equal, settle, errors }) {
+		await mount(`${state}
+			import { ErrorBoundary } from "lilact";
+			function Bad({ n }) { if (n === 1) throw new Error("bad"); return <i>{n}</i>; }
+			const Fallback = ({ error, reset }) => { globalThis.reset = reset; return <q>{error.message}</q>; };
+			export default function App() {
+				const [n, setN] = useState(1);
+				globalThis.next = () => setN(x => x + 1);
+				return <div><ErrorBoundary Fallback={Fallback}><u>before</u><Bad n={n}/><u>after</u></ErrorBoundary></div>;
+			}`);
+		equal(root.innerHTML, "<div><q>bad</q></div>");
+		equal(await errors(async () => { next(); await settle(); reset(); await settle(); }), [], "errors");
+		equal(root.innerHTML, "<div><u>before</u><i>2</i><u>after</u></div>");
+	},
+
+	async "10. a crash in one root does not stop the others"({ run, Lilact, root, equal, settle, errors }) {
+		const { Good, Bad } = run(`${state}
+			const make = (name, bad) => () => {
+				const [n, setN] = useState(0);
+				(globalThis.nexts ??= []).push(() => setN(1));
+				if (bad && n) throw new Error("bad");
+				return <b>{n}</b>;
+			};
+			export const Good = make("good"), Bad = make("bad", true);`);
+		root.innerHTML = "<p></p><p></p>";
+		Lilact.render(Lilact.createComponent(Bad, {}), root.children[0]);
+		Lilact.render(Lilact.createComponent(Good, {}), root.children[1]);
+		await settle();
+		equal((await errors(async () => { nexts.slice().forEach(f => f()); await settle(); })).length, 1, "errors");
+		equal(root.innerHTML, "<p><b>0</b></p><p><b>1</b></p>");
+	},
+
+	async "11. unmounting keeps the mount element"({ mount, root, equal }) {
+		const app = await mount(`export default () => <p>one</p>;`);
+		app.unmount();
+		equal([root.isConnected, root.innerHTML], [true, ""]);
+		await mount(`export default () => <p>two</p>;`, "two.jsx");
+		equal(root.innerHTML, "<p>two</p>");
+	},
+
+	async "13. a new key does not clear the ref"({ mount, root, equal, settle }) {
+		await mount(`${state}
+			import { useRef } from "lilact";
+			function Item({ id }) {
+				globalThis.object = useRef(null);
+				return <p key={id} ref={object}>{id}</p>;
+			}
+			const calls = globalThis.calls = [];
+			const callback = x => calls.push(x && x.textContent);
+			export default function App() {
+				const [n, setN] = useState(0);
+				globalThis.next = () => setN(x => x + 1);
+				return <div><Item id={"a" + n}/><b key={n} ref={callback}>{n}</b></div>;
+			}`);
+		equal(object.current === root.querySelector("p"), true, "first ref");
+		calls.length = 0;
+		next();
+		await settle();
+		equal(object.current === root.querySelector("p"), true, "ref after the key has changed");
+		equal(calls, [null, "1"]);
+	},
+
+	async "17. effects do not outlive their root"({ run, Lilact, root, equal, settle }) {
+		const { default: App } = run(`import { useEffect, useLayoutEffect, useRef } from "lilact";
+			globalThis.log = [];
+			export default function App() {
+				const ref = useRef(null);
+				useLayoutEffect(() => { log.push("layout"); });
+				useEffect(() => { log.push(ref.current ? "effect" : "effect without ref"); return () => log.push("cleanup"); });
+				return <p ref={ref}>x</p>;
+			}`);
+		const wait = check => new Promise(resolve => { const step = () => check() ? resolve() : queueMicrotask(step); step(); });
+		const drawn = new Promise(resolve => new MutationObserver((_, x) => { x.disconnect(); resolve(); }).observe(root, { childList: true }));
+		const app = Lilact.createRoot(root);
+		app.render(Lilact.createComponent(App, {}));
+		await drawn;
+		app.getCore().cleanup();
+		await settle();
+		equal(log, ["layout"]);
+
+		root.innerHTML = "";
+		const never = Lilact.createRoot(root);
+		never.render(Lilact.createComponent(App, {}));
+		never.unmount();
+		await settle();
+		equal([log, root.innerHTML], [["layout"], ""], "a root that is unmounted before it is drawn");
+	},
+
+	async "18. input events render at once"({ mount, root, equal, type, settle }) {
+		await mount(`${state}
+			import { Component } from "lilact";
+			class Shout extends Component {
+				state = { text: "" };
+				render() { return <textarea value={this.state.text} onInput={e => this.setState({ text: e.target.value.toUpperCase() })}/>; }
+			}
+			export default function App() {
+				const [text, setText] = useState("");
+				return <div><input value={text} onInput={e => setText(e.target.value)}/><b>{text}</b><Shout/></div>;
+			}`);
+		const input = root.querySelector("input");
+		type(input, "a");
+		equal([input.value, root.querySelector("b").textContent], ["a", "a"]);
+		type(input, "ab");
+		equal([input.value, root.querySelector("b").textContent], ["ab", "ab"]);
+		type(root.querySelector("textarea"), "x");
+		equal(root.querySelector("textarea").value, "X");
+		await settle();
+		equal([input.value, root.querySelector("textarea").value], ["ab", "X"]);
+	},
+
+	async "18. a sibling's update does not write an older value"({ mount, root, equal, settle }) {
+		await mount(`${state}
+			import { useEffect } from "lilact";
+			function Status() { const [n, setN] = useState(0); globalThis.setStatus = setN; return <b>{n}</b>; }
+			export default function App() {
+				const [text, setText] = useState("a");
+				globalThis.setText = setText;
+				return <div><Status/><input value={text}/></div>;
+			}`);
+		const input = root.querySelector("input");
+		const { set, get } = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+		const written = [];
+		Object.defineProperty(input, "value", { get, set(x) { written.push(x); set.call(this, x); } });
+		set.call(input, "ab");
+		setStatus(1);
+		setText("ab");
+		await settle();
+		equal(written, []);
+		equal(root.textContent, "1");
+	},
+
+	// Hot reload
+
+	async "hot reload keeps state, also of components that are not exported"({ mount, run, root, equal, settle }) {
+		const app = text => `${state}
+			function Inner() { const [n, setN] = useState(0); return <b onClick={() => setN(n + 1)}>${text}{n}</b>; }
+			export default function App() { return <div><Inner/></div>; }`;
+		await mount(app("one"));
+		root.querySelector("b").click();
+		await settle();
+		const element = root.querySelector("b");
+		run(app("two"));
+		await settle();
+		equal(root.innerHTML, "<div><b>two1</b></div>");
+		equal(root.querySelector("b") === element, true, "element is kept");
+		root.querySelector("b").click();
+		await settle();
+		equal(root.textContent, "two2");
+	},
+
+	async "hot reload of an imported module and of a class"({ mount, run, files, root, equal, settle }) {
+		const item = text => `import { Component } from "lilact";
+			export class Item extends Component { state = { n: 1 }; render() { return <b onClick={() => this.setState({ n: 2 })}>${text}{this.state.n}</b>; } }`;
+		files["item.jsx"] = item("one");
+		await mount(`import { Item } from "item.jsx"; export default () => <p><Item/></p>;`);
+		root.querySelector("b").click();
+		await settle();
+		run(item("two"), "item.jsx");
+		await settle();
+		equal(root.innerHTML, "<p><b>two2</b></p>");
+	},
+
+	// Error locations
+
+	async "errors: after imports that are longer or shorter than their output"({ run, equal, errors }) {
+		const heads = {
+			"default and star imports": `import A from "lilact";\nimport B, { useState } from "lilact"; import * as C from "lilact";\n`,
+			"multi-line import": `import {\n\tuseState,\n\tuseRef\n} from "lilact";\n`,
+			"multi-line text": `const x = <div>\n\t<p>\n\n\t\tone\n\n\t\t<b>x</b>\n\t</p>\n</div>;\n`,
+			"template": "const x = `\n${1}\n`, y = 1, z = 2;\n",
+		};
+		for (const [name, head] of Object.entries(heads)) {
+			const line = head.split("\n").length + 1;
+			const [error] = await errors(() => run(`${head}const a = 1\nconst b = nope\nconst c = 2\n`));
+			equal([error.file, error.line, error.current], ["main.jsx", line, "const b = nope"], name);
+		}
+	},
+
+	async "errors: inside JSX, and the column"({ run, equal, errors, Lilact }) {
+		const lines = [`const a = <div className="x" title={"y"}>`, `	<b>text</b> <i>{1}</i>`, `	<p id="z">{nope.x}</p>`, `</div>;`];
+		const [error] = await errors(() => run(lines.join("\n")));
+		equal([error.file, error.line], ["main.jsx", 3]);
+		equal(Lilact.error.columnNumber >= 12 && Lilact.error.columnNumber <= 18, true, "column " + Lilact.error.columnNumber);
+	},
+
+	async "errors: in the module that throws, not in the one that calls or imports it"({ run, files, equal, errors }) {
+		files["helper.jsx"] = `\n\nexport function helper() {\n\treturn nope;\n}`;
+		files["init.jsx"] = `const a = 1;\nnope();`;
+		files["parse.jsx"] = `\n\nconst a = <p>\n</b>;`;
+		files["syntax.jsx"] = `const a = 1;\n\nconst b c = 2;\n`;
+		files["middle.jsx"] = `\n\n\nimport "syntax.jsx";`;
+		for (const [code, file, line] of [
+			[`import { helper } from "helper.jsx";\nconst a = 1;\nhelper();`, "helper.jsx", 4],
+			[`import "init.jsx";`, "init.jsx", 2],
+			[`import "parse.jsx";`, "parse.jsx", 4],
+			[`import "syntax.jsx";`, "syntax.jsx", 3],
+			[`\n\nimport "middle.jsx";`, "syntax.jsx", 3],
+			[`\nconst a = 1;\nJSON.parse("{");`, "main.jsx", 3],
+			[`\nconst a = 1;\nfunction f() { return <p>x</p>; }\nlet a = 2;`, "main.jsx", 4],
+		]) {
+			const [error] = await errors(() => run(code));
+			equal([error?.file, error?.line], [file, line], code);
+		}
+	},
+
+	async "errors: in handlers, timers, promises and effects"({ mount, root, equal, errors }) {
+		await mount([
+			`import { useEffect, useState } from "lilact";`,
+			`export default function App() {`,
+			`	const [on, setOn] = useState(false);`,
+			`	useEffect(() => {`,
+			`		if (on) nope();`,
+			`	}, [on]);`,
+			`	return <div>`,
+			`		<a onClick={() => { nope(); }}/>`,
+			`		<a onClick={() => nope()}/>`,
+			`		<a onClick={() => setTimeout(() => { nope(); }, 0)}/>`,
+			`		<a onClick={async () => {`,
+			`			await null;`,
+			`			nope();`,
+			`		}}/>`,
+			`		<a onClick={() => setOn(true)}/>`,
+			`		<a onClick={() => [1].map(x =>`,
+			`			x.y.z)}/>`,
+			`	</div>;`,
+			`}`].join("\n"));
+		const lines = [];
+		for (const element of root.querySelectorAll("a")) {
+			for (const { file, line } of await errors(() => element.click())) lines.push([file, line]);
+		}
+		equal(lines, [8, 9, 10, 13, 5, 17].map(line => ["main.jsx", line]));
+	},
+
+	async "errors: while rendering, with the component stack"({ mount, equal, errors }) {
+		const [error, ...rest] = await errors(() => mount(
+			`function Leaf() {\n\tconst a = 1;\n\treturn <b>{a.b.c}</b>;\n}\nfunction Middle() { return <p><Leaf/></p>; }\nexport default () => <Middle/>;`));
+		equal(rest, []);
+		equal([error.file, error.line], ["main.jsx", 3]);
+		equal(/in\s+Leaf\s+in\s+p\s+in\s+Middle/.test(error.text), true, "component stack in: " + error.text);
+	},
+
+	async "errors: what the runtime itself throws is reported at the element"({ mount, equal, errors }) {
+		const [error] = await errors(() => mount(`export default () =>\n\t<div>\n\t\t<p {...{ "a b": 1 }}/>\n\t</div>;`));
+		equal([error.file, error.line], ["main.jsx", 3]);
+	},
+
+	async "errors: code that is still running after a run that failed, or a newer one"({ mount, run, root, equal, errors }) {
+		await mount(`export default () => <a onClick={() => {\n\n\tnope();\n}}/>;`);
+		const click = async () => { const [e] = await errors(() => root.querySelector("a").click()); return [e.file, e.line, e.current]; };
+		await errors(() => run(`import "lilact";\nimport A from "lilact";\nconst <;`));
+		equal(await click(), ["main.jsx", 3, "nope();"]);
+		run(`import A from "lilact";\n\n\n\n\nexport const other = 1;`);
+		equal(await click(), ["main.jsx", 3, "nope();"]);
+	},
+
+	async "errors: values that are not errors"({ run, equal, errors }) {
+		for (const value of [`"text"`, "null", "undefined", "Object.freeze({ message: 'frozen' })"]) {
+			const [error] = await errors(() => run(`const a = 1;\nfunction f() {\n\tthrow ${value};\n}\nf();`));
+			equal(error.file, "main.jsx", value);
+			equal(error.line >= 2 && error.line <= 3, true, `line ${error.line} of ${value}`);
+		}
+		equal(run(`let r; const f = () => { throw "text"; }; try { f(); } catch (e) { r = e; } export { r };`).r, "text", "caught by the user's code");
+	},
+
+	async "errors: run() throws the location, counted from zero"({ run, equal }) {
+		const thrown = code => { try { run(code); } catch (e) { return [e.fileName, e.lineNumber, e.message]; } };
+		equal(thrown(`const a = 1;\nthrow new Error("x");`), ["main.jsx", 1, "x"]);
+		equal(thrown(`const a = 1;\nconst b = <p>;`)?.slice(0, 2), ["main.jsx", 1]);
+	},
+
+	// The other fixes
+
+	async "a. all the forms of export"({ run, equal }) {
+		const names = code => Object.keys(run(code));
+		equal(run(`export default (x) => x + 1`).default(1), 2);
+		equal(run(`export default async function f() {}`).default.name, "f");
+		equal(run(`export default "text"`).default, "text");
+		equal(run(`export default <b/>`).default.entity, "b");
+		equal(run(`export default function App() { return 1; }\nexport const x = App();`).x, 1);
+		equal(run(`export default class A {}\nexport const x = new A().constructor.name;`).x, "A");
+		equal(names(`export async function f() {} export function* g() {} export class C {}`), ["f", "g", "C"]);
+		const { a, c, d, e, f } = run(`export const { a, b: { c, ...d } } = { a: 1, b: { c: 2, x: 3 } }, [e, , f = 5] = [4]`);
+		equal([a, c, d, e, f], [1, 2, { x: 3 }, 4, 5]);
+		equal(typeof run(`export * as all from "lilact"`).all.useState, "function");
+	},
+
+	async "b. setState with functions, and several times"({ mount, root, equal, settle }) {
+		await mount(`import { Component } from "lilact";
+			export default class App extends Component {
+				state = { a: 0, b: 0 };
+				componentDidUpdate(props, state) { globalThis.previous = state; }
+				render() { globalThis.app = this; return <p>{this.state.a}{this.state.b}</p>; }
+			}`);
+		app.setState({ b: 5 });
+		app.setState(s => ({ a: s.a + 1 }));
+		app.setState(s => ({ a: s.a + 1 }));
+		await settle();
+		equal(root.textContent, "25");
+		equal(previous, { a: 0, b: 0 });
+	},
+
+	async "c. another tag or component with the same key"({ mount, root, equal, settle }) {
+		await mount(`${state}
+			const X = () => { const [v] = useState("x"); return <b>{v}</b>; };
+			const Y = () => { const [v] = useState("y"); return <b>{v}</b>; };
+			export default function App() {
+				const [on, setOn] = useState(true);
+				globalThis.next = () => setOn(false);
+				return <p>{on ? <i key="k">1</i> : <u key="k">2</u>}{on ? <X id="k"/> : <Y id="k"/>}</p>;
+			}`);
+		next();
+		await settle();
+		equal(root.innerHTML, "<p><u>2</u><b>y</b></p>");
+	},
+
+	async "d, q. attributes, classes and styles"({ mount, root, equal, settle }) {
+		await mount(`${state}
+			export default function App() {
+				const [on, setOn] = useState(true);
+				globalThis.next = () => setOn(false);
+				return <p alt="" title={on ? "t" : undefined} lang={undefined} aria-hidden={false} className={on ? "btn" : "btn-primary"}
+					style={{ "--x": "1px", color: on ? "red" : undefined }}/>;
+			}`);
+		const get = () => [...root.firstChild.attributes].map(x => `${x.name}=${x.value}`).sort();
+		equal(get(), ["alt=", "aria-hidden=false", "class=btn", "style=--x: 1px; color: red;", "title=t"]);
+		next();
+		await settle();
+		equal(get(), ["alt=", "aria-hidden=false", "class=btn-primary", "style=--x: 1px;"]);
+	},
+
+	async "f, n. components that return primitives, and their removal"({ mount, root, equal, settle }) {
+		await mount(`${state}
+			import { cloneElement } from "lilact";
+			const A = () => "a", B = () => 1, C = () => ["c", <b/>, 2], D = () => <>d</>;
+			export default function App() {
+				const [on, setOn] = useState(true);
+				globalThis.next = () => setOn(false);
+				return <p>{on && <><A/><B/><C/><D/></>}{cloneElement(<i/>, {}, "e")}</p>;
+			}`);
+		equal(root.innerHTML, "<p>a1c<b></b>2d<i>e</i></p>");
+		next();
+		await settle();
+		equal(root.innerHTML, "<p><i>e</i></p>");
+	},
+
+	async "g. a component that waits, or a fallback that crashes, does not render forever"({ mount, equal, settle, errors }) {
+		await mount(`import { Suspense } from "lilact";
+			globalThis.count = 0;
+			const never = new Promise(() => {});
+			const Wait = () => { count++; throw never; };
+			export default () => <Suspense minDelay={5000}><Wait/></Suspense>;`);
+		equal(count, 1);
+		const list = await errors(() => mount(`import { ErrorBoundary } from "lilact";
+			globalThis.count = 0;
+			const Bad = () => { throw new Error("bad"); };
+			const Fallback = () => { count++; throw new Error("fallback"); };
+			export default () => <ErrorBoundary Fallback={Fallback}><Bad/></ErrorBoundary>;`, "b.jsx"));
+		equal(count, 1);
+		equal(list.map(x => x.line), [4]);
+	},
+
+	async "h, l. memo components reload and keep their own state"({ mount, run, root, equal, settle }) {
+		const app = text => `${state}
+			import { memo } from "lilact";
+			const Inner = () => { const [n, setN] = useState(0); globalThis.next = () => setN(n + 1); return <b>${text}{n}</b>; };
+			export default memo(function App() { return <Inner/>; });`;
+		await mount(app("one"));
+		next();
+		await settle();
+		equal(root.innerHTML, "<b>one1</b>");
+		run(app("two"));
+		await settle();
+		equal(root.innerHTML, "<b>two1</b>");
+	},
+
+	async "i, o, p. sources that could not be transpiled"({ mount, run, root, equal }) {
+		equal(run(`export const f = s => { return /[(<]/.test(s) };`).f("("), true);
+		equal(run(`const mix = x => x; class A {} export class B extends mix(A) { f() { return 1; } }`, "صفحه تازه.jsx").B.name, "B");
+		await mount(`const ui = { Box({ x }) { return x; } };\r\nexport default () => <p\r\n\ttitle="a"\r\n>\r\n\t<ui.Box {...{ x: <i/> }}/>\r\n</p>;`);
+		equal(root.innerHTML, `<p title="a"><i></i></p>`);
+	},
+
+	async "o. errors in a file with a space and non-latin letters in its name"({ run, equal, errors }) {
+		const [error] = await errors(() => run(`const a = 1;\nnope();`, "صفحه تازه.jsx"));
+		equal([error.file, error.line], ["صفحه تازه.jsx", 2]);
+	},
+
+	async "k. hot reload with another outermost tag"({ mount, run, root, equal, settle }) {
+		await mount(`export default () => <p>one</p>;`);
+		run(`export default () => <><h1/><div>two</div></>;`);
+		await settle();
+		equal(root.innerHTML, "<h1></h1><div>two</div>");
+	},
+
+	async "m. a new root replaces the old one"({ mount, root, equal, settle }) {
+		await mount(`${state}
+			import { useEffect } from "lilact";
+			globalThis.log = [];
+			export default function App() {
+				const [n, setN] = useState(0);
+				globalThis.next = () => setN(n + 1);
+				useEffect(() => () => log.push("cleanup"), []);
+				return <p>old{n}</p>;
+			}`);
+		await mount(`export default () => <p>new</p>;`, "new.jsx");
+		next();
+		await settle();
+		equal([root.innerHTML, log], ["<p>new</p>", ["cleanup"]]);
+	},
+
+	async "e, s. timers are not cancelled by the updates, and all their errors are reported"({ mount, Lilact, root, equal, errors }) {
+		Lilact.grabTimers();
+		globalThis.fired = 0;
+		for (let i = 0; i < 300; i++) setTimeout(() => fired++, 1500);
+		const list = await errors(() => {
+			setTimeout(() => { throw new Error("one"); }, 0);
+			setTimeout(() => { throw new Error("two"); }, 0);
+		});
+		equal(list.length, 2);
+		await mount(`${state}
+			import { useEffect } from "lilact";
+			export default function App() {
+				const [n, setN] = useState(0);
+				useEffect(() => { if (n < 60) setN(n + 1); });
+				return <p>{n}</p>;
+			}`);
+		await new Promise(resolve => setTimeout(resolve, 2500));
+		equal([fired, root.textContent], [300, "60"]);
+	},
+
+	async "j. selectors and isValidElement"({ Lilact, root, equal, settle }) {
+		Lilact.createRoot("#root").render(Lilact.createElement("b", {}));
+		await settle();
+		equal(root.innerHTML, "<b></b>");
+		equal([5, "x", null, {}, Lilact.createElement("b", {})].map(x => Lilact.isValidElement(x)), [false, false, false, false, true]);
+	},
+
+	async "r. an error boundary lets Suspense wait"({ mount, root, equal }) {
+		await mount(`import { Suspense, ErrorBoundary } from "lilact";
+			const never = new Promise(() => {});
+			const Wait = () => { throw never; };
+			export default () => <Suspense minDelay={0} fallback={<i/>}><ErrorBoundary Fallback={() => <b/>}><Wait/></ErrorBoundary></Suspense>;`);
+		equal(root.innerHTML, "<i></i>");
+	},
+
+	// The changes of behavior in 0.32
+
+	async "0.32: shouldComponentUpdate gets the props first, and is not called for a new component"({ mount, root, equal, settle }) {
+		await mount(`${state}
+			import { Component } from "lilact";
+			globalThis.log = [];
+			class Item extends Component {
+				state = { s: 0 };
+				shouldComponentUpdate(props, state) { log.push([this.props.n, props.n, this.state.s, state.s]); return props.n !== 1 && state.s !== 1; }
+				render() { globalThis.item = this; return <b>{this.props.n}{this.state.s}</b>; }
+			}
+			export default function App() { const [n, setN] = useState(0); globalThis.setN = setN; return <p><Item n={n}/></p>; }`);
+		equal([root.textContent, log], ["00", []]);
+		setN(1);
+		await settle();
+		equal([root.textContent, item.props.n], ["00", 1], "refused, but the props are set");
+		setN(2);
+		await settle();
+		item.setState({ s: 1 });
+		await settle();
+		equal([root.textContent, item.state.s], ["20", 1], "refused, but the state is set");
+		equal(log, [[0, 1, 0, 0], [1, 2, 0, 0], [2, 2, 0, 1]]);
+		item.forceUpdate();
+		await settle();
+		equal([root.textContent, log.length], ["21", 3], "forceUpdate doesn't ask");
+	},
+
+	async "0.32: the order of the spread attributes counts"({ mount, root, equal }) {
+		await mount(`const p = { title: "spread", lang: "en" };
+			export default () => <p title="before" {...p} lang="after"><b title="1" {...p} title="2"/></p>;`);
+		equal(root.innerHTML, `<p title="spread" lang="after"><b title="2" lang="en"></b></p>`);
+	},
+
+	async "0.32: a forwarded ref gets the element, and nothing else"({ mount, root, equal, settle }) {
+		await mount(`${state}
+			import { forwardRef, useRef, useEffect, useImperativeHandle, memo } from "lilact";
+			const Field = forwardRef((props, ref) => <input {...props} ref={ref}/>);
+			const Memo = memo(forwardRef((props, ref) => { globalThis.none = ref; return <i/>; }));
+			const Handle = forwardRef(({ n }, ref) => { useImperativeHandle(ref, () => ({ n }), [n]); return <u/>; });
+			const Plain = (props, ref) => { useImperativeHandle(ref, () => ({ plain: 1 })); return <s/>; };
+			globalThis.calls = [];
+			const callback = x => calls.push(x && x.n);
+			export default function App() {
+				const [n, setN] = useState(1);
+				globalThis.next = () => setN(x => x + 1);
+				const refs = globalThis.refs = [useRef(null), useRef(null), useRef(null)];
+				useEffect(() => { globalThis.seen = [refs[0].current?.tagName, refs[1].current?.n]; });
+				return <p>{n < 3 && <><Field ref={refs[0]} title="t"/><Handle n={n} ref={refs[1]}/><Handle n={n} ref={callback}/></>}<Memo/><Plain ref={refs[2]}/></p>;
+			}`);
+		equal([refs[0].current === root.querySelector("input"), none, seen, refs[2].current.plain], [true, null, ["INPUT", 1], 1]);
+		next();
+		await settle();
+		equal([refs[1].current, calls], [{ n: 2 }, [1, null, 2]]);
+		next();
+		await settle();
+		equal([refs[0].current, refs[1].current, calls], [null, null, [1, null, 2, null]]);
+	},
+
+	async "0.32: only the type, the place and the key decide what is kept"({ mount, root, equal, settle }) {
+		await mount(`${state}
+			let count = 0;
+			const Item = ({ id, name, path }) => { const [n] = useState(() => ++count); return <>{id}{name}{path}{n} </>; };
+			export default function App() {
+				const [x, setX] = useState("a");
+				globalThis.setX = setX;
+				return <p><Item id={x}/><Item name={x}/><Item path={x}/>{x === "a" && <Item id="first"/>}<Item id="last"/>{x !== "a" && [<Item id="list"/>]}</p>;
+			}`);
+		equal(root.textContent, "a1 a2 a3 first4 last5 ");
+		setX("b");
+		await settle();
+		equal(root.textContent, "b1 b2 b3 last5 list6 ", "the empty places count too");
+		setX("a");
+		await settle();
+		equal(root.textContent, "a1 a2 a3 first7 last5 ");
+	},
+
+	async "0.32: an element can be used in several places"({ mount, root, equal }) {
+		await mount(`const label = <b>x</b>; export default () => <p>{label}{label}</p>;`);
+		equal(root.innerHTML, "<p><b>x</b><b>x</b></p>");
+	},
+
+	async "0.32: a hot reload can move the components"({ mount, run, root, equal, settle }) {
+		const app = before => `${state}
+			const Item = ({ id }) => { const [n, setN] = useState(0); return <b onClick={() => setN(n + 1)}>{id}{n}</b>; };
+			export default () => <p>${before}<Item id="a"/><Item id="b"/></p>;`;
+		await mount(app(""));
+		root.querySelectorAll("b")[1].click();
+		await settle();
+		run(app("<i/>new"));
+		await settle();
+		equal(root.innerHTML, "<p><i></i>new<b>a0</b><b>b1</b></p>");
+	},
+
+	async "0.32: lineHeight has no unit"({ mount, root, equal }) {
+		await mount(`export default () => <p style={{ lineHeight: 1.5, width: 5 }}/>;`);
+		equal(root.innerHTML, `<p style="line-height: 1.5; width: 5px;"></p>`);
+	},
+
+	async "0.32: strings of the attributes"({ mount, root, equal }) {
+		await mount(String.raw`const Show = ({ text }) => JSON.stringify(text);
+			export default () => <p title="a &lt;b&gt; &amp; 'c'"><Show text="\d+\n"/><Show text='a "b"
+				c'/></p>`);
+		equal([root.firstChild.title, root.textContent], ["a <b> & 'c'", String.raw`"\\d+\\n""a \"b\" c"`]);
+	},
+
+	async "0.32: onChange follows the typing"({ mount, root, equal, type, settle }) {
+		await mount(`${state}
+			globalThis.log = [];
+			export default function App() {
+				const [text, setText] = useState("");
+				return <form onChange={e => log.push("form " + e.target.id)} onChangeCapture={e => log.push("capture")}>
+					<input id="text" value={text} onChange={e => { log.push(e.type); setText(e.target.value); }}/>
+					<input id="box" type="checkbox" onChange={() => log.push("box")}/>
+					<select id="select" onChange={() => log.push("select")}><option>1</option><option>2</option></select>
+					<b>{text}</b>
+				</form>;
+			}`);
+		const get = () => log.splice(0);
+		const text = document.getElementById("text");
+		type(text, "a");
+		equal([root.querySelector("b").textContent, get()], ["a", ["capture", "change", "form text"]]);
+		text.dispatchEvent(new Event("change", { bubbles: true }));
+		equal(get(), [], "when it loses the focus");
+		document.getElementById("box").click();
+		equal(get(), ["capture", "box", "form box"]);
+		const select = document.getElementById("select");
+		for (const name of ["input", "change"]) select.dispatchEvent(new Event(name, { bubbles: true }));
+		equal(get(), ["capture", "select", "form select"]);
+	},
+
+	async "0.32: getDerivedStateFromProps"({ mount, root, equal, settle }) {
+		await mount(`${state}
+			import { Component } from "lilact";
+			class Item extends Component {
+				state = { own: 1, twice: 0 };
+				static getDerivedStateFromProps(props, state) { return props.n < 0 ? null : { twice: props.n * 2 + state.own }; }
+				render() { globalThis.item = this; return <b>{this.state.twice}</b>; }
+			}
+			export default function App() { const [n, setN] = useState(1); globalThis.setN = setN; return <p><Item n={n}/></p>; }`);
+		const texts = [root.textContent];
+		for (const action of [() => setN(5), () => item.setState({ own: 0 }), () => setN(-1)]) {
+			action();
+			await settle();
+			texts.push(root.textContent);
+		}
+		equal(texts, ["3", "11", "10", "10"]);
+	},
+
+	async "0.32: svg names"({ mount, root, equal }) {
+		await mount(`export default () => <svg viewBox="0 0 9 9"><path strokeWidth={2} fillOpacity=".5"/><use xlinkHref="#a"/>
+			<foreignObject><p/></foreignObject></svg>;`);
+		const [path, use, object] = root.firstChild.children;
+		equal(path.outerHTML, `<path stroke-width="2" fill-opacity=".5"></path>`);
+		equal([use.href.baseVal, root.firstChild.getAttribute("viewBox"), object.firstChild instanceof HTMLElement], ["#a", "0 0 9 9", true]);
+	},
+
+	async "0.32: an error boundary catches the errors of the effects"({ mount, root, equal, errors }) {
+		const effect = name => `import { ${name}, ErrorBoundary } from "lilact";
+			function Bad() {
+				${name}(() => { throw new Error("bad"); }, []);
+				return <p/>;
+			}
+			export default () => <ErrorBoundary Fallback={({ error }) => <b>{error.message}{error.lineNumber}</b>}><Bad/></ErrorBoundary>;`;
+		for (const name of ["useEffect", "useLayoutEffect", "useInsertionEffect"]) {
+			equal(await errors(() => mount(effect(name), name + ".jsx")), [], name);
+			equal(root.innerHTML, "<b>bad2</b>", name);
+		}
+	},
+
+	async "0.32: the effects of the children run first"({ mount, run, equal, settle }) {
+		const hooks = "useEffect, useLayoutEffect";
+		await mount(`${state} import { ${hooks} } from "lilact";
+			globalThis.log = [];
+			const Item = ({ id, children }) => {
+				const [n, setN] = useState(0);
+				if (id === "a") globalThis.next = () => setN(1);
+				useEffect(() => { log.push(id + n); return () => log.push("-" + id + n); });
+				useLayoutEffect(() => { log.push(id + n + " layout"); }, []);
+				return <b>{children}</b>;
+			};
+			export default () => <Item id="a"><Item id="b"><Item id="c"/></Item><Item id="d"/></Item>;`);
+		equal(log.splice(0), ["c0 layout", "b0 layout", "d0 layout", "a0 layout", "c0", "b0", "d0", "a0"]);
+	},
+
+	async "0.32: the effects of a waiting component run when it is drawn"({ mount, root, equal, settle }) {
+		await mount(`import { Suspense, useEffect } from "lilact";
+			globalThis.log = [];
+			let done = false;
+			const promise = new Promise(resolve => { globalThis.finish = () => { done = true; resolve(); }; });
+			function Item() {
+				useEffect(() => { log.push(document.querySelector("i") !== null); }, []);
+				if (!done) throw promise;
+				return <i/>;
+			}
+			export default () => <Suspense minDelay={5000}><Item/></Suspense>;`);
+		equal(log, []);
+		finish();
+		await settle();
+		equal([log, root.innerHTML], [[true], "<i></i>"]);
+	},
+
+	async "0.32: useParams"({ mount, root, equal, settle }) {
+		location.hash = "#/users/7/posts/a%20b";
+		await mount(`import { HashRouter, Routes, Route, useParams } from "lilact";
+			const Show = () => JSON.stringify(useParams());
+			const Rest = () => <u>{useParams()["*"]}</u>;
+			export default () => <HashRouter><Show/><Routes>
+				<Route path="/users/:id" element={<b><Show/></b>}/>
+				<Route path="/users/:id/*"><Route path="/users/7/posts/:post" element={<i><Show/></i>}/></Route>
+				<Route path="*" element={<Rest/>}/>
+			</Routes></HashRouter>;`);
+		equal(root.textContent, `{}{"id":"7","*":"posts/a b","post":"a b"}`);
+		location.hash = "#/users/8";
+		await settle();
+		equal(root.innerHTML, `{}<b>{"id":"8"}</b>`);
+		location.hash = "#/nothing.here/x";
+		await settle();
+		equal(root.innerHTML, `{}<u>nothing.here/x</u>`);
+	},
+
+	// Styles in a hot reload
+
+	async "styles: a css file that is loaded again"({ Lilact, mount, run, files, root, equal }) {
+		const color = () => getComputedStyle(root.firstChild).color;
+		files["a.css"] = "p { color: rgb(1, 0, 0) } p.big { width: 50px }";
+		await mount(`import "a.css"; export default () => <p className="big"/>;`);
+		equal([color(), getComputedStyle(root.firstChild).width], ["rgb(1, 0, 0)", "50px"]);
+		files["a.css"] = "p { color: rgb(2, 0, 0) }";
+		Lilact.require("a.css", { forceReload: true });
+		equal([color(), getComputedStyle(root.firstChild).width === "50px"], ["rgb(2, 0, 0)", false], "the removed rules are gone");
+		run("p { color: rgb(1, 0, 0) }", "a.css");
+		equal(color(), "rgb(1, 0, 0)", "back to the first one");
+		run("", "a.css");
+		equal(color(), "rgb(0, 0, 0)", "empty");
+	},
+
+	async "styles: injectGlobal of a module that runs again"({ mount, run, root, equal, errors, settle }) {
+		const color = () => getComputedStyle(root.firstChild).color;
+		const app = (n, rest = "") => `import { injectGlobal } from "@emotion/css";
+			injectGlobal({ p: { color: "rgb(${n}, 0, 0)" } });
+			export default () => <p/>; ${rest}`;
+		await mount(app(1));
+		for (const n of [2, 3, 1, 2]) {
+			run(app(n));
+			equal(color(), `rgb(${n}, 0, 0)`);
+		}
+		await errors(() => run(app(9, "nope();")));
+		await errors(() => run(app(9).replace("<p/>", "<p>{nope}</p>")));
+		await settle();
+		equal(color(), "rgb(2, 0, 0)", "a failed run keeps the last good styles");
+		run(`export default () => <p/>;`);
+		equal(color(), "rgb(0, 0, 0)", "removed");
+	},
+
+	async "styles: imports that are removed and added again"({ mount, run, files, root, equal }) {
+		const color = () => getComputedStyle(root.firstChild).color;
+		const width = () => getComputedStyle(root.firstChild).width;
+		files["a.css"] = "p { color: rgb(1, 0, 0) }";
+		files["theme.jsx"] = `import { injectGlobal } from "@emotion/css"; import "b.css"; injectGlobal("p { color: rgb(2, 0, 0) }");`;
+		files["b.css"] = "p { width: 50px }";
+		const app = (...imports) => `${imports.map(x => `import "${x}";`).join("")} export default () => <p/>;`;
+		await mount(app("a.css"));
+		run(app("a.css", "theme.jsx"));
+		equal([color(), width()], ["rgb(2, 0, 0)", "50px"], "both");
+		run(app("a.css"));
+		equal([color(), width() === "50px"], ["rgb(1, 0, 0)", false], "without the theme");
+		run(app());
+		equal(color(), "rgb(0, 0, 0)", "without any");
+		run(app("theme.jsx"));
+		equal([color(), width()], ["rgb(2, 0, 0)", "50px"], "the theme again");
+		run(app("a.css"), "other.jsx");
+		run(app("theme.jsx", "a.css"));
+		run(app());
+		equal(color(), "rgb(1, 0, 0)", "another module still imports it");
+	},
+
+	async "styles: default imports of the libraries"({ run, equal }) {
+		equal(run(`import emotion from "@emotion/css"; import redux from "redux"; export const all = [emotion.css, redux.createStore].map(x => typeof x);`).all, ["function", "function"]);
+	},
+
+	async "styles: the order of the modules is kept, and the classes win"({ mount, run, files, root, equal }) {
+		const color = () => getComputedStyle(root.firstChild).color;
+		files["a.css"] = ".x { color: rgb(1, 0, 0); width: 10px }";
+		files["b.css"] = ".x { color: rgb(2, 0, 0) }";
+		await mount(`import "a.css"; import "b.css"; import { css, cx } from "@emotion/css";
+			export default () => <p className={cx("x", css({ width: 20 }))}/>;`);
+		run(".x { color: rgb(3, 0, 0); width: 30px }", "a.css");
+		equal([color(), getComputedStyle(root.firstChild).width], ["rgb(2, 0, 0)", "20px"]);
+	},
+
+	async "styles: injectGlobal in components, effects and through Lilact"({ mount, run, root, equal, settle }) {
+		const get = name => getComputedStyle(root.firstChild)[name];
+		const app = n => `import { injectGlobal } from "@emotion/css"; import { useEffect, emotion } from "lilact";
+			emotion.injectGlobal("p { height: ${n}px }");
+			export default function App() {
+				injectGlobal({ p: { width: ${n} } });
+				useEffect(() => { injectGlobal({ p: { opacity: "0.${n}" } }); }, []);
+				return <p/>;
+			}`;
+		await mount(app(1));
+		equal([get("width"), get("height"), get("opacity")], ["1px", "1px", "0.1"]);
+		run(app(2));
+		await settle();
+		equal([get("width"), get("height"), get("opacity")], ["2px", "2px", "0.1"], "the effect does not run again, so its style is kept");
+		run(app(3).replace("[]", "[3]"));
+		await settle();
+		equal([get("width"), get("opacity")], ["3px", "0.3"], "the effect runs again");
+		const count = document.querySelectorAll("style").length;
+		for (let i = 0; i < 20; i++) run(app(1 + i % 3));
+		await settle();
+		equal([get("width"), document.querySelectorAll("style").length], ["2px", count], "nothing is left behind");
+	},
+};

@@ -1,15 +1,22 @@
-import { Suspense, Spinner, lazy } from "lilact";
+import { Suspense, Spinner, lazy, useState } from "lilact";
 
-const StopWatch = lazy( () => require('./stopwatch.jsx') );
+const Stopwatch = lazy(() => require("./stopwatch.jsx"));
 
-function Demo({file}) 
-{
-	return 	<center>
-				<p>This is the stopwatch demo, but loaded using lazy wrapper.</p>
-				<Suspense minDelay="0" minShowTime="500" fallback={<Spinner/>}>
-		      		<StopWatch/>
-				</Suspense>
-			</center>
+export default function App() {
+  const [isOpen, setOpen] = useState(false);
+
+  return (
+    <div className="stack">
+      <button className={isOpen ? "" : "primary"} onClick={() => setOpen(!isOpen)}>
+        {isOpen ? "close" : "open"} the stopwatch
+      </button>
+      {isOpen && (
+        <div className="card">
+          <Suspense fallback={<Spinner size={28} />}>
+            <Stopwatch />
+          </Suspense>
+        </div>
+      )}
+    </div>
+  );
 }
-
-export default Demo;

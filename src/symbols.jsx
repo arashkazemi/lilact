@@ -40,6 +40,8 @@ export const [
 				MEMOIZED,
 				LAZY,
 				CLONED_STYLE,
+				SLOTS,
+				FORWARDED,
 
 				DUE,
 				REPEAT,
@@ -59,6 +61,8 @@ export const [
 				Symbol.for('LILACT:MEMOIZED'),
 				Symbol.for('LILACT:LAZY'),
 				Symbol.for('LILACT:CLONED_STYLE'),
+				Symbol.for('LILACT:SLOTS'),
+				Symbol.for('LILACT:FORWARDED'),
 
 				Symbol.for('LILACT:TIMERS:DUE'),
 				Symbol.for('LILACT:TIMERS:REPEAT'),

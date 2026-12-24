@@ -29,6 +29,8 @@
 */
 
 
+import { flushUpdates } from "./components.jsx";
+
 export class SyntheticEvent {
 	constructor(nativeEvent, currentTarget) {
 		this.nativeEvent = nativeEvent;
@@ -86,6 +88,14 @@ export function releaseSyntheticEvent(event) {
 	if (event) event.currentTarget = null;
 }
 
+// As in React, the updates that are requested by these events are made before the next key can be pressed.
+// Otherwise a field may get back an older value.
+const urgent_events = new Set(["input", "change"]);
+
+for (const type of urgent_events) {
+	window.addEventListener(type, () => flushUpdates());
+}
+
 export function wrapListener(fn, opts = {}) {
 	const { stopPropagationOnTrueReturn = false } = opts;
 
@@ -103,7 +113,35 @@ export function wrapListener(fn, opts = {}) {
 		} finally {
 			releaseSyntheticEvent(event);
 		}
+
+		// it doesn't reach the window
+		if (nativeEvent.cancelBubble && urgent_events.has(nativeEvent.type)) flushUpdates();
 	};
+}
+
+// The fields that a text is typed in, or a value is picked by moving something.
+function isTypedField(element) {
+	return element?.tagName === "TEXTAREA" ||
+		(element?.tagName === "INPUT" && !["checkbox", "radio", "file"].includes(element.type));
+}
+
+/**
+ * Adds a listener for `onChange`. As in React, it is called on every change of a field while it is being typed in, and
+ * not when it loses the focus. The other elements only have the `change` event of the browser.
+ * It also works for the elements that contain the fields.
+ *
+ * @ignore
+ */
+export function addChangeListener(target, fn, options = {}) {
+	const listener = event => {
+		if ((event.nativeEvent.type === "input") !== isTypedField(event.target)) return;
+		event.type = "change";
+		return fn(event);
+	};
+
+	const detachers = ["input", "change"].map(type => addWrappedEventListener(target, type, listener, options));
+
+	return () => detachers.forEach(detach => detach());
 }
 
 export function addWrappedEventListener(target, type, fn, options = {}) {

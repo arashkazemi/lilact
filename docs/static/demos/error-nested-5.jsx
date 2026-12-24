@@ -1,11 +1,10 @@
-import { Suspense, Spinner, lazy } from "lilact";
-import Demo from "./error-callback.jsx"
+import Imported from "./error-syntax.jsx";
 
-function dsfs NestedError({file}) 
-{
-	return 	<center>
-		      		<Demo/>
-			</center>
+export default function App() {
+  return (
+    <div className="stack">
+      <p className="soft">The part below is in error-syntax.jsx.</p>
+      <div className="card"><Imported /></div>
+    </div>
+  );
 }
-
-export default NestedError;

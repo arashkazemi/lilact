@@ -28,6 +28,7 @@
 */
 
 import esbuild from "esbuild";
+import path from "path";
 
 const mode = process.env.MODE === "production" ? "production" : "development";
 const minify = process.env.MINIFY === "true";
@@ -108,6 +109,15 @@ await esbuild.build({
   sourcemap: mode === "development",
 
   minify,
+
+  plugins: [{
+    name: "browser-entities",
+    setup(build) {
+      build.onResolve({ filter: /\/entities\.js$/ }, ({ resolveDir }) => ({
+        path: path.join(resolveDir, "entities.browser.js"),
+      }));
+    },
+  }],
 
   define: {
     DEBUG: JSON.stringify(DEBUG),

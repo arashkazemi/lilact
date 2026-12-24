@@ -31,6 +31,7 @@
 import Lilact, {isClass} from './lilact.jsx';
 
 import { IDX, MEMOIZED } from "./symbols.jsx"
+import { renderCores, throwAll } from "./core.jsx"
 
 
 function getComponentEntity(entity) {
@@ -40,7 +41,7 @@ function getComponentEntity(entity) {
 const hotEntityAliases = new Map();
 const hotEntityCacheTokens = new WeakMap();
 
-function getHotEntityCacheToken(entity) {
+export function getHotEntityCacheToken(entity) {
 	entity = getComponentEntity(entity);
 
 	if (typeof entity !== "function") {
@@ -171,56 +172,62 @@ function replaceComponentEntity(componentCore, nextEntity) {
 	}
 
 	componentCore.entity = newEntity;
+	componentCore.must_render = true;
 	moveComponentCore(componentCore, oldEntity, newEntity);
 
 	return true;
 }
 
-export function replaceAllComponentInstances(oldEntity, newEntity) 
+/** Replaces the old entities by the new ones, given as pairs, and renders their instances again. */
+export function replaceAllComponentInstances(replacements) 
 {
-	oldEntity = getComponentEntity(oldEntity);
-	newEntity = getComponentEntity(newEntity);
-
-	if (
-		typeof oldEntity !== "function" ||
-		typeof newEntity !== "function"
-	) {
-		return 0;
-	}
-
-	newEntity = resolveHotEntity(newEntity);
-
-	if (oldEntity === newEntity) {
-		return 0;
-	}
-
-	const cacheToken = hotEntityCacheTokens.get(oldEntity) || hotEntityCacheTokens.get(newEntity) || {};
-
-	hotEntityCacheTokens.set(oldEntity, cacheToken);
-	hotEntityCacheTokens.set(newEntity, cacheToken);
-
-	hotEntityAliases.set(oldEntity, newEntity);
-
-	const instances = componentInstances.get(oldEntity);
-
-	if (!instances) {
-		return 0;
-	}
-
+	const updated = new Set();
 	let count = 0;
 
-	for (const core of [...instances]) {
-		if (!replaceComponentEntity(core, newEntity)) {
+	for (let [oldEntity, newEntity] of replacements) {
+		oldEntity = getComponentEntity(oldEntity);
+		newEntity = resolveHotEntity(newEntity);
+
+		if (
+			typeof oldEntity !== "function" ||
+			typeof newEntity !== "function" ||
+			oldEntity === newEntity
+		) {
 			continue;
 		}
 
-		core.apply(core.props, core.state);
-		count++;
+		const cacheToken = hotEntityCacheTokens.get(oldEntity) || hotEntityCacheTokens.get(newEntity) || {};
+
+		hotEntityCacheTokens.set(oldEntity, cacheToken);
+		hotEntityCacheTokens.set(newEntity, cacheToken);
+
+		hotEntityAliases.set(oldEntity, newEntity);
+
+		for (const core of [...componentInstances.get(oldEntity) ?? []]) {
+			// what doesn't have an element of its own is arranged by its container
+			updated.add(core.container || core);
+
+			if (replaceComponentEntity(core, newEntity)) count++;
+		}
 	}
+
+	const errors = renderCores(updated, true);
+	if (errors.length) throwAll(errors);
 
 	return count;
 }
 
+
+function isCompatible(oldEntity, newEntity)
+{
+	if (oldEntity === newEntity) return true;
+
+	// When the code is reloaded, a component that is not exported is replaced by a new one with the same name.
+	return typeof oldEntity === "function" && 
+				typeof newEntity === "function" && 
+				isClass(oldEntity) === isClass(newEntity) &&
+				(oldEntity.name === newEntity.name || resolveHotEntity(oldEntity) === newEntity);
+}
 
 
 export class ComponentCache 
@@ -228,39 +235,50 @@ export class ComponentCache
 	owner;
 	current_map = new Map;
 	new_map = new Map;
-	pick_index = 0;
+	picked = new Set;
 
 	constructor(owner)
 	{
 		this.owner = owner;
 	}
 
-	pick(key, construct_func, nextEntity) {
-		let componentCore;
+	/** Begins a new round of picks. The previous one may not be committed, if a component has crashed. */
+	begin()
+	{
+		this.new_map = new Map;
+		this.picked = new Set;
+		for (const bucket of this.current_map.values()) bucket[IDX] = 0;
+	}
+
+	/**
+	 * Gives the core that was in the same place in the previous round, or makes a new one.
+	 *
+	 * @param {any} key - The key of the element, or its type if it has no key.
+	 * @param {number|string} [slot] - The place of an element that has no key. If it is not given, the elements of
+	 * the same type are matched by their order.
+	 */
+	pick(key, slot, construct_func, nextEntity) {
+		const newEntity = resolveHotEntity(nextEntity);
 		let bucket = this.current_map.get(key);
+		let componentCore;
 
-		if (bucket && bucket.length > bucket[IDX]) {
-			componentCore = bucket[bucket[IDX]];
-			bucket[IDX]++;
+		if (bucket) {
+			while (this.picked.has(bucket[bucket[IDX]])) bucket[IDX]++;
 
-			const oldEntity = getComponentEntity(componentCore.entity);
-			const newEntity = resolveHotEntity(nextEntity);
+			let candidate = bucket[bucket[IDX]];
 
-			const incompatible =
-			typeof oldEntity !== typeof newEntity ||
-			(
-				typeof oldEntity === "function" &&
-				isClass(oldEntity) !== isClass(newEntity)
-			);
-
-			if (incompatible) {
-				componentCore = construct_func();
-			} else if (newEntity) {
-				replaceComponentEntity(componentCore, newEntity);
+			if (slot !== undefined && candidate?.slot !== slot) {
+				candidate = bucket.find(x => x.slot === slot && !this.picked.has(x));
 			}
-		} else {
-			componentCore = construct_func();
+
+			if (candidate && isCompatible(getComponentEntity(candidate.entity), newEntity)) {
+				componentCore = candidate;
+				this.picked.add(candidate);
+				if (newEntity) replaceComponentEntity(componentCore, newEntity);
+			}
 		}
+
+		componentCore ??= construct_func();
 
 		bucket = this.new_map.get(key);
 
@@ -272,28 +290,20 @@ export class ComponentCache
 			bucket[IDX] = 0;
 		}
 
-		if (componentCore) {
-			componentCore.parent ??= this.owner;
-		}
+		componentCore.parent ??= this.owner;
 
 		return componentCore;
 	}
 
+	/** Ends the round, and returns the cores that are not picked. */
 	commit() 
 	{
-		this.current_map.forEach( (arr)=>{
-			arr.slice(arr[IDX]).forEach((ex)=>{
-				if(ex.cleanup) {
-					ex.cleanup();
-				}
-				if(ex.element && !ex.portal) {
-					ex.element?.remove?.();
-				}
-			});
-		});
+		const removed = [...this.current_map.values()].flatMap(bucket => bucket.filter(x => !this.picked.has(x)));
 
 		this.current_map = this.new_map; 
 		this.new_map = new Map;
+
+		return removed;
 	}
 
 }

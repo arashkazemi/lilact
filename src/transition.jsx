@@ -30,7 +30,7 @@
 import Lilact from './lilact.jsx';
 
 //import { setTimeout, clearTimeout } from "./timers.jsx"
-import { Children } from "./misc.jsx"
+import { Children, isKeyed } from "./misc.jsx"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "./hooks.jsx"
 
 import { CORE, COMPONENT, CHILD_CLASS_ADDENDUM } from "./symbols.jsx"
@@ -381,7 +381,7 @@ export function SwitchTransition({
   return (
     <div style={{ position: "relative" }}>
       {childArray.map((child, index) => {
-        const key = child?.props?.key || index;
+        const key = isKeyed(child) ? child.props.key : index;
 
         const isIncoming = key === activeKey;
         const isOutgoing = key === exitingKey;

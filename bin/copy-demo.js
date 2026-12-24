@@ -22,5 +22,6 @@ const typedocOut = process.env.TYPEDOC_OUT || 'docs';
 const from = path.resolve(__dirname, '..', 'examples');
 const to = path.resolve(__dirname, '..', typedocOut, 'static');
 
+fs.rmSync(to, { recursive: true, force: true }); // the files that don't exist anymore
 copyDirRecursive(from, to);
 console.log(`Copied ${from} -> ${to}`);

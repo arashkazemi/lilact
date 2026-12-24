@@ -1,12 +1,10 @@
-import { Suspense, Spinner, lazy } from "lilact";
-import Demo from "./error-component-stack.jsx"
+import Imported from "./error-component-stack.jsx";
 
-
-function NestedError({file}) 
-{
-	return 	<center>
-		      		<Demo/>
-			</center>
+export default function App() {
+  return (
+    <div className="stack">
+      <p className="soft">The part below is in error-component-stack.jsx.</p>
+      <div className="card"><Imported /></div>
+    </div>
+  );
 }
-
-export default NestedError;

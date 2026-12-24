@@ -1,0 +1,47 @@
+/* Runs the test page headless: node test/run.mjs [--lib <path>] [--only <text>] [--browser chromium|firefox|webkit] */
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import playwright from "playwright";
+
+const { values: options } = parseArgs({
+	options: {
+		lib: { type: "string", default: "../dist/lilact.development.js" },
+		only: { type: "string", default: "" },
+		browser: { type: "string", default: "chromium" },
+	},
+});
+
+const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const types = { ".html": "text/html", ".js": "text/javascript", ".png": "image/png" };
+
+const server = http.createServer((request, response) => {
+	const file = path.join(project, path.normalize(new URL(request.url, "http://localhost").pathname));
+
+	if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
+		response.writeHead(404).end();
+		return;
+	}
+	response.writeHead(200, { "Content-Type": types[path.extname(file)] || "text/plain" });
+	fs.createReadStream(file).pipe(response);
+});
+
+await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+
+const browser = await playwright[options.browser].launch();
+const page = await browser.newPage();
+const query = new URLSearchParams({ lib: options.lib, only: options.only });
+
+await page.goto(`http://127.0.0.1:${server.address().port}/test/index.html?${query}`);
+const results = await (await page.waitForFunction(() => window.results, null, { timeout: 0 })).jsonValue();
+
+for (const { name, error } of results) console.log(error ? `FAIL  ${name}\n      ${error}` : `pass  ${name}`);
+
+const failed = results.filter(x => x.error).length;
+console.log(`\n${results.length - failed} passed, ${failed} failed`);
+
+await browser.close();
+server.close();
+process.exitCode = failed ? 1 : 0;

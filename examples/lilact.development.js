@@ -875,48 +875,48 @@ function serialize(children, callback) {
     output += callback(children[i2], i2, children, callback) || "";
   return output;
 }
-function stringify(element, index2, children, callback) {
-  switch (element.type) {
+function stringify(element2, index2, children, callback) {
+  switch (element2.type) {
     case LAYER:
-      if (element.children.length) break;
+      if (element2.children.length) break;
     case IMPORT:
     case DECLARATION:
-      return element.return = element.return || element.value;
+      return element2.return = element2.return || element2.value;
     case COMMENT:
       return "";
     case KEYFRAMES:
-      return element.return = element.value + "{" + serialize(element.children, callback) + "}";
+      return element2.return = element2.value + "{" + serialize(element2.children, callback) + "}";
     case RULESET:
-      element.value = element.props.join(",");
+      element2.value = element2.props.join(",");
   }
-  return strlen(children = serialize(element.children, callback)) ? element.return = element.value + "{" + children + "}" : "";
+  return strlen(children = serialize(element2.children, callback)) ? element2.return = element2.value + "{" + children + "}" : "";
 }
 
 // node_modules/stylis/src/Middleware.js
 function middleware(collection) {
   var length2 = sizeof(collection);
-  return function(element, index2, children, callback) {
+  return function(element2, index2, children, callback) {
     var output = "";
     for (var i2 = 0; i2 < length2; i2++)
-      output += collection[i2](element, index2, children, callback) || "";
+      output += collection[i2](element2, index2, children, callback) || "";
     return output;
   };
 }
 function rulesheet(callback) {
-  return function(element) {
-    if (!element.root) {
-      if (element = element.return)
-        callback(element);
+  return function(element2) {
+    if (!element2.root) {
+      if (element2 = element2.return)
+        callback(element2);
     }
   };
 }
 
 // node_modules/@emotion/memoize/dist/emotion-memoize.esm.js
 function memoize(fn) {
-  var cache2 = /* @__PURE__ */ Object.create(null);
+  var cache3 = /* @__PURE__ */ Object.create(null);
   return function(arg) {
-    if (cache2[arg] === void 0) cache2[arg] = fn(arg);
-    return cache2[arg];
+    if (cache3[arg] === void 0) cache3[arg] = fn(arg);
+    return cache3[arg];
   };
 }
 
@@ -968,45 +968,45 @@ var getRules = function getRules2(value, points) {
   return dealloc(toRules(alloc(value), points));
 };
 var fixedElements = /* @__PURE__ */ new WeakMap();
-var compat = function compat2(element) {
-  if (element.type !== "rule" || !element.parent || // positive .length indicates that this rule contains pseudo
+var compat = function compat2(element2) {
+  if (element2.type !== "rule" || !element2.parent || // positive .length indicates that this rule contains pseudo
   // negative .length indicates that this rule has been already prefixed
-  element.length < 1) {
+  element2.length < 1) {
     return;
   }
-  var value = element.value;
-  var parent = element.parent;
-  var isImplicitRule = element.column === parent.column && element.line === parent.line;
+  var value = element2.value;
+  var parent = element2.parent;
+  var isImplicitRule = element2.column === parent.column && element2.line === parent.line;
   while (parent.type !== "rule") {
     parent = parent.parent;
     if (!parent) return;
   }
-  if (element.props.length === 1 && value.charCodeAt(0) !== 58 && !fixedElements.get(parent)) {
+  if (element2.props.length === 1 && value.charCodeAt(0) !== 58 && !fixedElements.get(parent)) {
     return;
   }
   if (isImplicitRule) {
     return;
   }
-  fixedElements.set(element, true);
+  fixedElements.set(element2, true);
   var points = [];
   var rules = getRules(value, points);
   var parentRules = parent.props;
   for (var i2 = 0, k = 0; i2 < rules.length; i2++) {
     for (var j = 0; j < parentRules.length; j++, k++) {
-      element.props[k] = points[i2] ? rules[i2].replace(/&\f/g, parentRules[j]) : parentRules[j] + " " + rules[i2];
+      element2.props[k] = points[i2] ? rules[i2].replace(/&\f/g, parentRules[j]) : parentRules[j] + " " + rules[i2];
     }
   }
 };
-var removeLabel = function removeLabel2(element) {
-  if (element.type === "decl") {
-    var value = element.value;
+var removeLabel = function removeLabel2(element2) {
+  if (element2.type === "decl") {
+    var value = element2.value;
     if (
       // charcode for l
       value.charCodeAt(0) === 108 && // charcode for b
       value.charCodeAt(2) === 98
     ) {
-      element["return"] = "";
-      element.value = "";
+      element2["return"] = "";
+      element2.value = "";
     }
   }
 };
@@ -1152,32 +1152,32 @@ function prefix(value, length2) {
   }
   return value;
 }
-var prefixer = function prefixer2(element, index2, children, callback) {
-  if (element.length > -1) {
-    if (!element["return"]) switch (element.type) {
+var prefixer = function prefixer2(element2, index2, children, callback) {
+  if (element2.length > -1) {
+    if (!element2["return"]) switch (element2.type) {
       case DECLARATION:
-        element["return"] = prefix(element.value, element.length);
+        element2["return"] = prefix(element2.value, element2.length);
         break;
       case KEYFRAMES:
-        return serialize([copy(element, {
-          value: replace(element.value, "@", "@" + WEBKIT)
+        return serialize([copy(element2, {
+          value: replace(element2.value, "@", "@" + WEBKIT)
         })], callback);
       case RULESET:
-        if (element.length) return combine(element.props, function(value) {
+        if (element2.length) return combine(element2.props, function(value) {
           switch (match(value, /(::plac\w+|:read-\w+)/)) {
             // :read-(only|write)
             case ":read-only":
             case ":read-write":
-              return serialize([copy(element, {
+              return serialize([copy(element2, {
                 props: [replace(value, /:(read-\w+)/, ":" + MOZ + "$1")]
               })], callback);
             // :placeholder
             case "::placeholder":
-              return serialize([copy(element, {
+              return serialize([copy(element2, {
                 props: [replace(value, /:(plac\w+)/, ":" + WEBKIT + "input-$1")]
-              }), copy(element, {
+              }), copy(element2, {
                 props: [replace(value, /:(plac\w+)/, ":" + MOZ + "$1")]
-              }), copy(element, {
+              }), copy(element2, {
                 props: [replace(value, /:(plac\w+)/, MS + "input-$1")]
               })], callback);
           }
@@ -1234,11 +1234,11 @@ var createCache = function createCache2(options2) {
       currentSheet = sheet2;
       stylis(selector ? selector + "{" + serialized.styles + "}" : serialized.styles);
       if (shouldCache) {
-        cache2.inserted[serialized.name] = true;
+        cache3.inserted[serialized.name] = true;
       }
     };
   }
-  var cache2 = {
+  var cache3 = {
     key,
     sheet: new StyleSheet({
       key,
@@ -1253,8 +1253,8 @@ var createCache = function createCache2(options2) {
     registered: {},
     insert: _insert
   };
-  cache2.sheet.hydrate(nodesToHydrate);
-  return cache2;
+  cache3.sheet.hydrate(nodesToHydrate);
+  return cache3;
 };
 
 // node_modules/@emotion/hash/dist/emotion-hash.esm.js
@@ -1526,8 +1526,8 @@ function getRegisteredStyles(registered, registeredStyles, classNames) {
   });
   return rawClassName;
 }
-var registerStyles = function registerStyles2(cache2, serialized, isStringTag) {
-  var className = cache2.key + "-" + serialized.name;
+var registerStyles = function registerStyles2(cache3, serialized, isStringTag) {
+  var className = cache3.key + "-" + serialized.name;
   if (
     // we only need to add the styles to the registered cache if the
     // class name could be used further down
@@ -1538,27 +1538,27 @@ var registerStyles = function registerStyles2(cache2, serialized, isStringTag) {
     // in node since emotion-server relies on whether a style is in
     // the registered cache to know whether a style is global or not
     // also, note that this check will be dead code eliminated in the browser
-    isBrowser === false) && cache2.registered[className] === void 0
+    isBrowser === false) && cache3.registered[className] === void 0
   ) {
-    cache2.registered[className] = serialized.styles;
+    cache3.registered[className] = serialized.styles;
   }
 };
-var insertStyles = function insertStyles2(cache2, serialized, isStringTag) {
-  registerStyles(cache2, serialized, isStringTag);
-  var className = cache2.key + "-" + serialized.name;
-  if (cache2.inserted[serialized.name] === void 0) {
+var insertStyles = function insertStyles2(cache3, serialized, isStringTag) {
+  registerStyles(cache3, serialized, isStringTag);
+  var className = cache3.key + "-" + serialized.name;
+  if (cache3.inserted[serialized.name] === void 0) {
     var current = serialized;
     do {
-      cache2.insert(serialized === current ? "." + className : "", current, cache2.sheet, true);
+      cache3.insert(serialized === current ? "." + className : "", current, cache3.sheet, true);
       current = current.next;
     } while (current !== void 0);
   }
 };
 
 // node_modules/@emotion/css/create-instance/dist/emotion-css-create-instance.esm.js
-function insertWithoutScoping(cache2, serialized) {
-  if (cache2.inserted[serialized.name] === void 0) {
-    return cache2.insert("", serialized, cache2.sheet, true);
+function insertWithoutScoping(cache3, serialized) {
+  if (cache3.inserted[serialized.name] === void 0) {
+    return cache3.insert("", serialized, cache3.sheet, true);
   }
 }
 function merge(registered, css2, className) {
@@ -1570,26 +1570,26 @@ function merge(registered, css2, className) {
   return rawClassName + css2(registeredStyles);
 }
 var createEmotion = function createEmotion2(options2) {
-  var cache2 = createCache(options2);
-  cache2.sheet.speedy = function(value) {
+  var cache3 = createCache(options2);
+  cache3.sheet.speedy = function(value) {
     this.isSpeedy = value;
   };
-  cache2.compat = true;
+  cache3.compat = true;
   var css2 = function css3() {
     for (var _len = arguments.length, args = new Array(_len), _key = 0; _key < _len; _key++) {
       args[_key] = arguments[_key];
     }
-    var serialized = serializeStyles(args, cache2.registered, void 0);
-    insertStyles(cache2, serialized, false);
-    return cache2.key + "-" + serialized.name;
+    var serialized = serializeStyles(args, cache3.registered, void 0);
+    insertStyles(cache3, serialized, false);
+    return cache3.key + "-" + serialized.name;
   };
   var keyframes2 = function keyframes3() {
     for (var _len2 = arguments.length, args = new Array(_len2), _key2 = 0; _key2 < _len2; _key2++) {
       args[_key2] = arguments[_key2];
     }
-    var serialized = serializeStyles(args, cache2.registered);
+    var serialized = serializeStyles(args, cache3.registered);
     var animation = "animation-" + serialized.name;
-    insertWithoutScoping(cache2, {
+    insertWithoutScoping(cache3, {
       name: serialized.name,
       styles: "@keyframes " + animation + "{" + serialized.styles + "}"
     });
@@ -1599,14 +1599,14 @@ var createEmotion = function createEmotion2(options2) {
     for (var _len3 = arguments.length, args = new Array(_len3), _key3 = 0; _key3 < _len3; _key3++) {
       args[_key3] = arguments[_key3];
     }
-    var serialized = serializeStyles(args, cache2.registered);
-    insertWithoutScoping(cache2, serialized);
+    var serialized = serializeStyles(args, cache3.registered);
+    insertWithoutScoping(cache3, serialized);
   };
   var cx2 = function cx3() {
     for (var _len4 = arguments.length, args = new Array(_len4), _key4 = 0; _key4 < _len4; _key4++) {
       args[_key4] = arguments[_key4];
     }
-    return merge(cache2.registered, css2, classnames(args));
+    return merge(cache3.registered, css2, classnames(args));
   };
   return {
     css: css2,
@@ -1615,18 +1615,18 @@ var createEmotion = function createEmotion2(options2) {
     keyframes: keyframes2,
     hydrate: function hydrate2(ids) {
       ids.forEach(function(key) {
-        cache2.inserted[key] = true;
+        cache3.inserted[key] = true;
       });
     },
     flush: function flush2() {
-      cache2.registered = {};
-      cache2.inserted = {};
-      cache2.sheet.flush();
+      cache3.registered = {};
+      cache3.inserted = {};
+      cache3.sheet.flush();
     },
-    sheet: cache2.sheet,
-    cache: cache2,
-    getRegisteredStyles: getRegisteredStyles.bind(null, cache2.registered),
-    merge: merge.bind(null, cache2.registered, css2)
+    sheet: cache3.sheet,
+    cache: cache3,
+    getRegisteredStyles: getRegisteredStyles.bind(null, cache3.registered),
+    merge: merge.bind(null, cache3.registered, css2)
   };
 };
 var classnames = function classnames2(args) {
@@ -1679,29 +1679,6 @@ var css = _createEmotion.css;
 var sheet = _createEmotion.sheet;
 var cache = _createEmotion.cache;
 
-// .tmp/src/misc.jsx
-var misc_exports = {};
-__export(misc_exports, {
-  Children: () => Children,
-  Fragment: () => Fragment2,
-  Portal: () => Portal,
-  deepEqual: () => deepEqual,
-  eval_num: () => eval_num,
-  findDOMNode: () => findDOMNode,
-  forwardRef: () => forwardRef,
-  getComponentUnderPointer: () => getComponentUnderPointer,
-  id_num: () => id_num,
-  isAsync: () => isAsync,
-  isClass: () => isClass,
-  isEmpty: () => isEmpty,
-  isError: () => isError2,
-  isThenable: () => isThenable,
-  isValidComponent: () => isValidComponent,
-  isValidElement: () => isValidElement,
-  shallowEqual: () => shallowEqual,
-  toBool: () => toBool
-});
-
 // .tmp/src/symbols.jsx
 var symbols_exports = {};
 __export(symbols_exports, {
@@ -1713,24 +1690,28 @@ __export(symbols_exports, {
   COMPONENT: () => COMPONENT,
   CORE: () => CORE,
   DUE: () => DUE,
+  FORWARDED: () => FORWARDED,
   IDX: () => IDX,
   INTERVAL: () => INTERVAL,
   LAZY: () => LAZY,
   LOCATION: () => LOCATION,
   MEMOIZED: () => MEMOIZED,
   REPEAT: () => REPEAT,
-  TEXT: () => TEXT2
+  SLOTS: () => SLOTS,
+  TEXT: () => TEXT
 });
 var [
   LOCATION,
   CORE,
   COMPONENT,
-  TEXT2,
+  TEXT,
   IDX,
   CHILD_CLASS_ADDENDUM,
   MEMOIZED,
   LAZY,
   CLONED_STYLE,
+  SLOTS,
+  FORWARDED,
   DUE,
   REPEAT,
   CLEARED,
@@ -1747,6 +1728,8 @@ var [
   /* @__PURE__ */ Symbol.for("LILACT:MEMOIZED"),
   /* @__PURE__ */ Symbol.for("LILACT:LAZY"),
   /* @__PURE__ */ Symbol.for("LILACT:CLONED_STYLE"),
+  /* @__PURE__ */ Symbol.for("LILACT:SLOTS"),
+  /* @__PURE__ */ Symbol.for("LILACT:FORWARDED"),
   /* @__PURE__ */ Symbol.for("LILACT:TIMERS:DUE"),
   /* @__PURE__ */ Symbol.for("LILACT:TIMERS:REPEAT"),
   /* @__PURE__ */ Symbol.for("LILACT:TIMERS:CLEARED"),
@@ -1755,7 +1738,213 @@ var [
   /* @__PURE__ */ Symbol.for("LILACT:TIMERS:ARGS")
 ];
 
+// .tmp/src/cache.jsx
+function getComponentEntity(entity) {
+  return (entity == null ? void 0 : entity[MEMOIZED]) ? entity.component : entity;
+}
+var hotEntityAliases = /* @__PURE__ */ new Map();
+var hotEntityCacheTokens = /* @__PURE__ */ new WeakMap();
+function getHotEntityCacheToken(entity) {
+  entity = getComponentEntity(entity);
+  if (typeof entity !== "function") {
+    return entity;
+  }
+  let token2 = hotEntityCacheTokens.get(entity);
+  if (!token2) {
+    const resolved = resolveHotEntity(entity);
+    token2 = hotEntityCacheTokens.get(resolved) || {};
+    hotEntityCacheTokens.set(entity, token2);
+    hotEntityCacheTokens.set(resolved, token2);
+  }
+  return token2;
+}
+function resolveHotEntity(entity) {
+  entity = getComponentEntity(entity);
+  const visited = /* @__PURE__ */ new Set();
+  while (typeof entity === "function" && hotEntityAliases.has(entity) && !visited.has(entity)) {
+    visited.add(entity);
+    entity = hotEntityAliases.get(entity);
+  }
+  return entity;
+}
+var componentInstances = /* @__PURE__ */ new Map();
+function registerComponentCore(core) {
+  const entity = getComponentEntity(core.entity);
+  if (typeof entity !== "function") return;
+  let instances = componentInstances.get(entity);
+  if (!instances) {
+    instances = /* @__PURE__ */ new Set();
+    componentInstances.set(entity, instances);
+  }
+  instances.add(core);
+  core.registered_entity = entity;
+}
+function unregisterComponentCore(core) {
+  const entity = core.registered_entity;
+  if (!entity) return;
+  const instances = componentInstances.get(entity);
+  if (instances) {
+    instances.delete(core);
+    if (instances.size === 0) {
+      componentInstances.delete(entity);
+    }
+  }
+  delete core.registered_entity;
+}
+function moveComponentCore(core, oldEntity, newEntity) {
+  const oldInstances = componentInstances.get(oldEntity);
+  if (oldInstances) {
+    oldInstances.delete(core);
+    if (oldInstances.size === 0) {
+      componentInstances.delete(oldEntity);
+    }
+  }
+  let newInstances = componentInstances.get(newEntity);
+  if (!newInstances) {
+    newInstances = /* @__PURE__ */ new Set();
+    componentInstances.set(newEntity, newInstances);
+  }
+  newInstances.add(core);
+  core.registered_entity = newEntity;
+}
+function replaceComponentEntity(componentCore, nextEntity) {
+  if (!componentCore || typeof nextEntity !== "function") {
+    return false;
+  }
+  const oldEntity = getComponentEntity(componentCore.entity);
+  const newEntity = resolveHotEntity(nextEntity);
+  const cacheToken = hotEntityCacheTokens.get(oldEntity) || hotEntityCacheTokens.get(newEntity) || {};
+  hotEntityCacheTokens.set(oldEntity, cacheToken);
+  hotEntityCacheTokens.set(newEntity, cacheToken);
+  if (oldEntity === newEntity) {
+    return true;
+  }
+  const component = componentCore.component;
+  if (!component) {
+    return false;
+  }
+  if (typeof oldEntity !== "function" || typeof newEntity !== "function" || isClass(oldEntity) !== isClass(newEntity)) {
+    return false;
+  }
+  if (isClass(newEntity)) {
+    Object.setPrototypeOf(component, newEntity.prototype);
+  } else {
+    component.render = newEntity.bind(component);
+  }
+  componentCore.entity = newEntity;
+  componentCore.must_render = true;
+  moveComponentCore(componentCore, oldEntity, newEntity);
+  return true;
+}
+function replaceAllComponentInstances(replacements) {
+  var _a6;
+  const updated = /* @__PURE__ */ new Set();
+  let count = 0;
+  for (let [oldEntity, newEntity] of replacements) {
+    oldEntity = getComponentEntity(oldEntity);
+    newEntity = resolveHotEntity(newEntity);
+    if (typeof oldEntity !== "function" || typeof newEntity !== "function" || oldEntity === newEntity) {
+      continue;
+    }
+    const cacheToken = hotEntityCacheTokens.get(oldEntity) || hotEntityCacheTokens.get(newEntity) || {};
+    hotEntityCacheTokens.set(oldEntity, cacheToken);
+    hotEntityCacheTokens.set(newEntity, cacheToken);
+    hotEntityAliases.set(oldEntity, newEntity);
+    for (const core of [...(_a6 = componentInstances.get(oldEntity)) != null ? _a6 : []]) {
+      updated.add(core.container || core);
+      if (replaceComponentEntity(core, newEntity)) count++;
+    }
+  }
+  const errors = renderCores(updated, true);
+  if (errors.length) throwAll(errors);
+  return count;
+}
+function isCompatible(oldEntity, newEntity) {
+  if (oldEntity === newEntity) return true;
+  return typeof oldEntity === "function" && typeof newEntity === "function" && isClass(oldEntity) === isClass(newEntity) && (oldEntity.name === newEntity.name || resolveHotEntity(oldEntity) === newEntity);
+}
+var ComponentCache = class {
+  constructor(owner) {
+    __publicField(this, "owner");
+    __publicField(this, "current_map", /* @__PURE__ */ new Map());
+    __publicField(this, "new_map", /* @__PURE__ */ new Map());
+    __publicField(this, "picked", /* @__PURE__ */ new Set());
+    this.owner = owner;
+  }
+  /** Begins a new round of picks. The previous one may not be committed, if a component has crashed. */
+  begin() {
+    this.new_map = /* @__PURE__ */ new Map();
+    this.picked = /* @__PURE__ */ new Set();
+    for (const bucket of this.current_map.values()) bucket[IDX] = 0;
+  }
+  /**
+   * Gives the core that was in the same place in the previous round, or makes a new one.
+   *
+   * @param {any} key - The key of the element, or its type if it has no key.
+   * @param {number|string} [slot] - The place of an element that has no key. If it is not given, the elements of
+   * the same type are matched by their order.
+   */
+  pick(key, slot, construct_func, nextEntity) {
+    var _a6;
+    const newEntity = resolveHotEntity(nextEntity);
+    let bucket = this.current_map.get(key);
+    let componentCore;
+    if (bucket) {
+      while (this.picked.has(bucket[bucket[IDX]])) bucket[IDX]++;
+      let candidate = bucket[bucket[IDX]];
+      if (slot !== void 0 && (candidate == null ? void 0 : candidate.slot) !== slot) {
+        candidate = bucket.find((x) => x.slot === slot && !this.picked.has(x));
+      }
+      if (candidate && isCompatible(getComponentEntity(candidate.entity), newEntity)) {
+        componentCore = candidate;
+        this.picked.add(candidate);
+        if (newEntity) replaceComponentEntity(componentCore, newEntity);
+      }
+    }
+    componentCore != null ? componentCore : componentCore = construct_func();
+    bucket = this.new_map.get(key);
+    if (bucket) {
+      bucket.push(componentCore);
+    } else {
+      bucket = [componentCore];
+      this.new_map.set(key, bucket);
+      bucket[IDX] = 0;
+    }
+    (_a6 = componentCore.parent) != null ? _a6 : componentCore.parent = this.owner;
+    return componentCore;
+  }
+  /** Ends the round, and returns the cores that are not picked. */
+  commit() {
+    const removed = [...this.current_map.values()].flatMap((bucket) => bucket.filter((x) => !this.picked.has(x)));
+    this.current_map = this.new_map;
+    this.new_map = /* @__PURE__ */ new Map();
+    return removed;
+  }
+};
+
 // .tmp/src/misc.jsx
+var misc_exports = {};
+__export(misc_exports, {
+  Children: () => Children,
+  Fragment: () => Fragment2,
+  Portal: () => Portal,
+  deepEqual: () => deepEqual,
+  eval_num: () => eval_num,
+  findDOMNode: () => findDOMNode,
+  forwardRef: () => forwardRef,
+  getComponentUnderPointer: () => getComponentUnderPointer,
+  id_num: () => id_num,
+  isAsync: () => isAsync,
+  isClass: () => isClass,
+  isEmpty: () => isEmpty,
+  isError: () => isError2,
+  isKeyed: () => isKeyed,
+  isThenable: () => isThenable,
+  isValidComponent: () => isValidComponent,
+  isValidElement: () => isValidElement,
+  shallowEqual: () => shallowEqual,
+  toBool: () => toBool
+});
 var typeOf = (input) => {
   const rawObject = Object.prototype.toString.call(input).toLowerCase();
   const typeOfRegex = /\[object (.*)]/g;
@@ -1927,7 +2116,9 @@ var forwardRef = (render2) => {
   const forwarded = function(props, ref) {
     return render2({ ...props, ref: void 0 }, ref);
   };
-  forwarded.displayName = "Forwarded " + render2.displayName;
+  forwarded[FORWARDED] = true;
+  forwarded.displayName = "Forwarded " + (render2.displayName || render2.name || "Component");
+  Object.defineProperty(forwarded, "name", { value: render2.name });
   return forwarded;
 };
 function getComponentUnderPointer() {
@@ -2036,8 +2227,1099 @@ function toBool(value) {
   }
   return Boolean(value);
 }
+function isKeyed(element2) {
+  var _a6;
+  const key = (_a6 = element2 == null ? void 0 : element2.props) == null ? void 0 : _a6.key;
+  return key !== void 0 && key !== null && !String(key).startsWith("::");
+}
 var id_num = Math.floor(Math.random() * 1e4);
 var eval_num = 0;
+
+// .tmp/src/errors.jsx
+var errors_exports = {};
+__export(errors_exports, {
+  asError: () => asError,
+  blocksInfo: () => blocksInfo,
+  error: () => error,
+  forgetScript: () => forgetScript,
+  globalErrorHandler: () => globalErrorHandler,
+  isTracedByBlock: () => isTracedByBlock,
+  locateSyntaxError: () => locateSyntaxError,
+  registerScript: () => registerScript,
+  scanBlockLabels: () => scanBlockLabels,
+  traceBlock: () => traceBlock,
+  traceError: () => traceError
+});
+
+// .tmp/src/run.jsx
+var run_exports = {};
+__export(run_exports, {
+  lazy: () => lazy,
+  require: () => require2,
+  required_scripts: () => required_scripts,
+  run: () => run,
+  runScripts: () => runScripts
+});
+function joinPaths(basePath, relativePath) {
+  const absolute = relativePath.startsWith("/");
+  const parts = (absolute ? "" : basePath).split("/").filter(Boolean);
+  if (!absolute && !basePath.endsWith("/")) {
+    parts.pop();
+  }
+  for (const part of relativePath.split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") {
+      parts.pop();
+    } else {
+      parts.push(part);
+    }
+  }
+  return `${absolute ? "/" : ""}${parts.join("/")}`;
+}
+function report(value, path2) {
+  return traceError(value, path2);
+}
+var required_scripts = {};
+function createModule(path2, {
+  code: code2 = ""
+} = {}) {
+  const module2 = {
+    path: path2,
+    code: String(code2),
+    mappings: [],
+    meta: {},
+    exports: {},
+    loaded: false,
+    request: void 0,
+    error: void 0
+  };
+  required_scripts[path2] = module2;
+  return module2;
+}
+function loadModule(path2, options2 = {}) {
+  var _a6, _b, _c, _d;
+  const object = (_a6 = lilact_default.importObjectPaths) == null ? void 0 : _a6[path2];
+  if (object) {
+    return object === lilact_default.emotion ? emotionOf(options2.requirer) : object;
+  }
+  if ((_b = options2.requirer) == null ? void 0 : _b.path) {
+    path2 = joinPaths(options2.requirer.path, path2);
+  }
+  const loadAsync = Boolean(lilact_default[LAZY]) || Boolean(options2.isLazy);
+  const module2 = getOrCreateModule(path2, {});
+  const isImported = true;
+  addImport(module2, options2.requirer);
+  if (module2.loaded && !options2.forceReload) {
+    return module2.exports;
+  }
+  if (path2.startsWith("#")) {
+    const element2 = document.getElementById(path2.slice(1));
+    if (!element2) {
+      throw report(
+        new Error(`Required element not found (${path2})`),
+        path2
+      );
+    }
+    return run(
+      element2.textContent || "",
+      path2,
+      { forceReload: options2.forceReload, isImported }
+    );
+  }
+  if (loadAsync) {
+    lilact_default[LAZY] = false;
+    if (module2.request && !options2.forceReload) {
+      return module2.request;
+    }
+    return loadAsyncResource(path2, module2, options2);
+  }
+  const resolved = (_d = (_c = lilact_default).resolver) == null ? void 0 : _d.call(_c, path2);
+  if (resolved != null) {
+    return run(
+      String(resolved),
+      path2,
+      { forceReload: options2.forceReload, isImported }
+    );
+  }
+  const request = new XMLHttpRequest();
+  try {
+    request.open("GET", path2, false);
+    request.send(null);
+  } catch (value) {
+    throw report(value, path2);
+  }
+  if (request.status >= 200 && request.status < 300) {
+    return run(
+      request.responseText,
+      path2,
+      { forceReload: true, isImported }
+    );
+  }
+  throw report(
+    new Error(
+      `Unable to load ${path2}: HTTP ${request.status || 0}`
+    ),
+    path2
+  );
+}
+function require2(path2) {
+  let options2 = {};
+  if (arguments.length === 2 && arguments[1] && typeof arguments[1] === "object") {
+    options2 = arguments[1];
+  }
+  return loadModule(path2, options2);
+}
+function makeImportsObject(mod, options2 = {}) {
+  var _a6;
+  (_a6 = mod.importsObject) != null ? _a6 : mod.importsObject = {};
+  for (const key of Object.keys(mod.importsObject)) {
+    delete mod.importsObject[key];
+  }
+  for (const path2 in mod.meta.imports) {
+    const imps = mod.meta.imports[path2];
+    const exps = loadModule(path2, {
+      requirer: mod,
+      forceReload: options2.forceReload
+    });
+    for (const i2 in imps.named_imports) {
+      if (i2 === "") continue;
+      const exportedName = imps.named_imports[i2];
+      if (!Object.prototype.hasOwnProperty.call(exps, exportedName)) {
+        throw new Error(
+          `Imported module does not export any "${i2}".`
+        );
+      }
+      mod.importsObject[i2] = exps[exportedName];
+    }
+    for (const i2 of imps.import_defaults) {
+      if (!Object.prototype.hasOwnProperty.call(exps, "default")) {
+        throw new Error(
+          "Imported module does not export a default."
+        );
+      }
+      mod.importsObject[i2] = exps.default;
+    }
+    for (const i2 of imps.import_stars) {
+      mod.importsObject[i2] = { ...exps };
+    }
+  }
+  return mod.importsObject;
+}
+function exportEntries(value) {
+  return value && typeof value === "object" ? value : { default: value };
+}
+function isComponentEntity(value) {
+  return typeof value === "function" || Boolean(value == null ? void 0 : value[MEMOIZED]);
+}
+function replaceReloadedExports(previousExports2, nextExports2) {
+  if (!previousExports2) return;
+  const oldExports = exportEntries(previousExports2);
+  const newExports = exportEntries(nextExports2);
+  const replacements = [];
+  for (const name of Object.keys(oldExports)) {
+    if (isComponentEntity(oldExports[name]) && isComponentEntity(newExports[name])) {
+      replacements.push([oldExports[name], newExports[name]]);
+    }
+  }
+  replaceAllComponentInstances(replacements);
+}
+function run(jsx, path = `InlineJSX-${++lilact_default.eval_num}`, options = {}) {
+  var _a6, _b, _c;
+  let module = required_scripts[path];
+  if (isStylesheet(path)) {
+    module != null ? module : module = createModule(path);
+    if (!options.isImported) addImport(module);
+    setStylesheet(module, jsx);
+    return void 0;
+  }
+  if (!module) {
+    module = createModule(path, {
+      code: jsx
+    });
+  } else {
+    module.path = path;
+    module.code = String(jsx);
+    module.mappings = [];
+    module.exports = {};
+    module.loaded = false;
+    module.error = void 0;
+    module.meta = {};
+  }
+  if (!options.isImported) addImport(module);
+  const script = registerScript({
+    path,
+    code: module.code,
+    mappings: module.mappings
+  });
+  let processed;
+  try {
+    processed = lilact_default.transpileJSX(module.code, {
+      path,
+      sourceURL: script.name,
+      mappings: module.mappings,
+      meta: module.meta,
+      factory: "createComponent",
+      appendSourcemap: true,
+      injectTraceLabels: true,
+      produceCJS: true,
+      addLocationProp: true,
+      blocksInfo: lilact_default.blocksInfo
+    });
+  } catch (value) {
+    forgetScript(script);
+    throw transpileError(value, module);
+  }
+  scanBlockLabels(processed, path, script);
+  beginModule(module);
+  let isSuccessful = false;
+  try {
+    globalThis.Lilact = lilact_default;
+    globalThis.createComponent = lilact_default.createComponent;
+    globalThis.Fragment = lilact_default.Fragment;
+    const result = eval(processed);
+    module.loaded = true;
+    endEvaluation(module);
+    const nextExports = isEmpty(module.exports) ? result : module.exports;
+    const previousExports = module.last_exports;
+    if (!isEmpty(module.exports)) module.last_exports = module.exports;
+    replaceReloadedExports(previousExports, nextExports);
+    isSuccessful = true;
+    return nextExports;
+  } catch (value) {
+    if (value instanceof SyntaxError && !isTracedByBlock(value)) {
+      forgetScript(script);
+      try {
+        (_b = (_a6 = module.meta).raiseUnclosed) == null ? void 0 : _b.call(_a6);
+      } catch (error3) {
+        throw transpileError(error3, module);
+      }
+      value.lilact_position = locateSyntaxError(processed, script);
+    }
+    const error2 = report(value, path);
+    (_c = error2.sourcePhase) != null ? _c : error2.sourcePhase = "runtime";
+    module.error = error2;
+    throw error2;
+  } finally {
+    endModule(module, isSuccessful);
+  }
+}
+function transpileError(value, module2) {
+  var _a6, _b;
+  const error2 = asError(value);
+  (_a6 = error2.fileName) != null ? _a6 : error2.fileName = module2.path;
+  (_b = error2.lilact_source) != null ? _b : error2.lilact_source = { path: module2.path, code: module2.code };
+  error2.sourcePhase = "transpile";
+  module2.error = error2;
+  lilact_default.error = error2;
+  return error2;
+}
+function getOrCreateModule(path2, options2 = {}) {
+  return required_scripts[path2] || createModule(path2, options2);
+}
+function loadAsyncResource(path2, module2, options2 = {}) {
+  var _a6, _b;
+  let source;
+  try {
+    const resolved = (_b = (_a6 = lilact_default).resolver) == null ? void 0 : _b.call(_a6, path2);
+    if (resolved == null) {
+      if (module2.code && !module2.loaded) {
+        source = Promise.resolve(module2.code);
+      } else {
+        source = fetch(path2).then((response) => {
+          if (!response.ok) {
+            throw report(
+              new Error(
+                `Unable to load ${path2}: HTTP ${response.status}`
+              ),
+              path2
+            );
+          }
+          return response.text();
+        });
+      }
+    } else {
+      source = Promise.resolve(resolved);
+    }
+  } catch (value) {
+    source = Promise.reject(report(value, path2));
+  }
+  let request;
+  request = Promise.resolve(source).then((sourceText) => {
+    module2.code = String(sourceText);
+    return run(module2.code, path2, { ...options2, isImported: true });
+  }).then((result2) => {
+    var _a7;
+    return (_a7 = result2 == null ? void 0 : result2.default) != null ? _a7 : result2;
+  }).catch((error2) => {
+    module2.error = report(error2, path2);
+    throw module2.error;
+  }).finally(() => {
+    if (module2.request === request) {
+      module2.request = void 0;
+    }
+  });
+  module2.request = request;
+  return request;
+}
+function lazy(factory) {
+  let status = "pending";
+  let result2;
+  lilact_default[LAZY] = true;
+  try {
+    result2 = factory();
+  } catch (error2) {
+    status = "error";
+    result2 = error2;
+  } finally {
+    lilact_default[LAZY] = false;
+  }
+  if (lilact_default.isThenable(result2)) {
+    result2.then(
+      (value) => {
+        status = "success";
+        result2 = value;
+      },
+      (error2) => {
+        status = "error";
+        result2 = error2;
+      }
+    );
+  } else if (status !== "error") {
+    status = "success";
+  }
+  function LazyComponent(props) {
+    var _a6;
+    if (status === "pending" || status === "error") {
+      throw result2;
+    }
+    const Component2 = (_a6 = result2 == null ? void 0 : result2.default) != null ? _a6 : result2;
+    return createComponent(Component2, { ...props });
+  }
+  return LazyComponent;
+}
+function scriptTags() {
+  return Array.from(
+    document.querySelectorAll('script[type="text/jsx"]')
+  ).map((element2) => ({
+    src: element2.getAttribute("src"),
+    content: element2.textContent || ""
+  }));
+}
+async function runScripts() {
+  for (const script2 of scriptTags()) {
+    if (script2.src) {
+      await require2(script2.src);
+    } else if (script2.content) {
+      run(script2.content);
+    }
+  }
+}
+
+// .tmp/src/errors.jsx
+function number(value) {
+  const result2 = value == null ? NaN : Number(value);
+  return Number.isFinite(result2) ? result2 : null;
+}
+function isObject(value) {
+  return Object(value) === value;
+}
+function asError(value) {
+  if (value instanceof Error) return value;
+  if ((value == null ? void 0 : value.error) instanceof Error) return value.error;
+  const error2 = new Error(
+    (value == null ? void 0 : value.message) == null ? String(value) : String(value.message)
+  );
+  if (isObject(value)) {
+    if (value.name) error2.name = value.name;
+    if (value.stack) error2.stack = value.stack;
+    for (const key of Object.keys(value)) {
+      if (!(key in error2)) error2[key] = value[key];
+    }
+  }
+  return error2;
+}
+var MAX_VERSIONS = 10;
+var scripts = /* @__PURE__ */ new Map();
+function registerScript(script2) {
+  var _a6, _b;
+  const versions = [...scripts.values()].filter((x) => x.path === script2.path);
+  const version = ((_b = (_a6 = versions.at(-1)) == null ? void 0 : _a6.version) != null ? _b : 0) + 1;
+  if (versions.length > MAX_VERSIONS) forgetScript(versions[0]);
+  script2.version = version;
+  script2.name = version === 1 ? script2.path : `${script2.path}?version=${version}`;
+  scripts.set(script2.name, script2);
+  return script2;
+}
+function forgetScript(script2) {
+  const { labels } = lilact_default.blocksInfo;
+  scripts.delete(script2.name);
+  for (const id of Object.keys(labels)) {
+    if (labels[id].script === script2) delete labels[id];
+  }
+}
+function scanBlockLabels(code2, path2, script2) {
+  for (const match2 of String(code2).matchAll(
+    /LILACTBLOCK(\d+):(\d+),(\d+):([^*]+)\*\//gm
+  )) {
+    lilact_default.blocksInfo.labels[match2[1]] = {
+      path: path2,
+      line: Number(match2[2]),
+      column: Number(match2[3]),
+      desc: match2[4],
+      script: script2
+    };
+  }
+}
+var blocksInfo = {
+  counter: 0,
+  labels: {}
+};
+var traces = /* @__PURE__ */ new WeakMap();
+var thrown_primitive = null;
+function traceBlock(value, id) {
+  if (!isObject(value)) {
+    if (!thrown_primitive || thrown_primitive.value !== value) {
+      thrown_primitive = { value, id };
+      NATIVE_TIMERS.setTimeout(() => {
+        thrown_primitive = null;
+      }, 0);
+    }
+    return value;
+  }
+  if (!traces.has(value)) traces.set(value, id);
+  if (Object.isExtensible(value)) {
+    value.lilact_trace = lilact_default.transpilerConfig.enableLabelStack ? [id, value.lilact_trace] : traces.get(value);
+  }
+  return value;
+}
+function isTracedByBlock(value) {
+  return isObject(value) ? traces.has(value) : (thrown_primitive == null ? void 0 : thrown_primitive.value) === value;
+}
+function blockOf(value) {
+  const id = isObject(value) ? traces.get(value) : (thrown_primitive == null ? void 0 : thrown_primitive.value) === value ? thrown_primitive.id : void 0;
+  return lilact_default.blocksInfo.labels[id];
+}
+function mapLocation(script2, line2, column2) {
+  const { mappings, path: path2, code: code2 } = script2;
+  let low = 0;
+  let high = mappings.length;
+  while (low < high) {
+    const mid = low + high >> 1;
+    const [l, c] = mappings[mid];
+    if (l < line2 || l === line2 && c <= column2) low = mid + 1;
+    else high = mid;
+  }
+  const mapping = mappings[Math.max(0, low - 1)];
+  if (!mapping) return { path: path2, line: line2, column: column2, code: code2 };
+  const [generatedLine, generatedColumn, sourceLine, sourceColumn, exact] = mapping;
+  return {
+    path: path2,
+    line: sourceLine,
+    column: exact && line2 === generatedLine ? sourceColumn + Math.max(0, column2 - generatedColumn) : sourceColumn,
+    code: code2
+  };
+}
+function stackLocation(stack) {
+  var _a6;
+  for (const text of String(stack != null ? stack : "").split(/\r?\n/)) {
+    const match2 = text.match(/eval:\/(.*):(\d+):(\d+)\)?$/);
+    if (!match2) continue;
+    let name = match2[1];
+    try {
+      name = decodeURI(name);
+    } catch (e) {
+    }
+    const script2 = (_a6 = scripts.get(name)) != null ? _a6 : { path: name.replace(/\?version=\d+$/, ""), mappings: [] };
+    return mapLocation(script2, match2[2] - 1, match2[3] - 1);
+  }
+  return null;
+}
+function anonymousLocation(error2, block) {
+  var _a6, _b, _c, _d;
+  const frame = String((_a6 = error2.stack) != null ? _a6 : "").split("\n").find((text) => !text.endsWith("[native code]"));
+  const line2 = number((_b = error2.line) != null ? _b : error2.lineNumber);
+  if (line2 === null || !/^[^@]*@(.* > (eval|Function).*)?$/.test(frame != null ? frame : "")) return null;
+  const position2 = [line2 - 1, Math.max(0, ((_d = number((_c = error2.column) != null ? _c : error2.columnNumber)) != null ? _d : 1) - 1)];
+  return (block == null ? void 0 : block.script) ? mapLocation(block.script, ...position2) : { path: null, line: position2[0], column: position2[1] };
+}
+function findLocation(value, error2, runPath, elementLocation) {
+  var _a6, _b, _c, _d, _e, _f, _g;
+  const { fileName, lineNumber, columnNumber, lilact_source, lilact_position } = error2;
+  if (error2.name === "JSXParserError") {
+    return { path: fileName, line: lineNumber, column: columnNumber, code: lilact_source == null ? void 0 : lilact_source.code };
+  }
+  if (lilact_position) return lilact_position;
+  const block = blockOf(value);
+  return (_g = (_e = (_c = (_a6 = stackLocation(error2.stack)) != null ? _a6 : anonymousLocation(error2, block)) != null ? _c : block && { ...block, code: (_b = block.script) == null ? void 0 : _b.code }) != null ? _e : elementLocation && {
+    path: elementLocation[0],
+    line: elementLocation[1],
+    column: elementLocation[2],
+    code: (_d = required_scripts[elementLocation[0]]) == null ? void 0 : _d.code
+  }) != null ? _g : { path: (_f = lilact_source == null ? void 0 : lilact_source.path) != null ? _f : runPath };
+}
+function locateSyntaxError(code2, script2) {
+  const prefix2 = "function _(){";
+  const frame = document.createElement("iframe");
+  let location = null;
+  const listener = (event) => {
+    var _a6;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const line2 = event.lineno - 1;
+    if (line2 < 0) return;
+    const text = (_a6 = code2.split("\n")[line2]) != null ? _a6 : "";
+    const column2 = event.colno - 1 - (line2 === 0 ? prefix2.length : 0);
+    location = mapLocation(script2, line2, column2 >= 0 && column2 <= text.length ? column2 : text.search(/\S|$/));
+  };
+  frame.hidden = true;
+  document.documentElement.append(frame);
+  for (const target of [frame.contentWindow, window]) {
+    if (location) break;
+    const element2 = target.document.createElement("script");
+    element2.textContent = `${prefix2}${code2}
+}`;
+    target.addEventListener("error", listener, true);
+    target.document.documentElement.append(element2);
+    target.removeEventListener("error", listener, true);
+    element2.remove();
+  }
+  frame.remove();
+  return location;
+}
+var traced_errors = /* @__PURE__ */ new WeakMap();
+function traceError(value, runPath, elementLocation) {
+  if (value == null ? void 0 : value.isTraced) return value;
+  const error2 = asError(value);
+  if (traced_errors.has(error2)) {
+    return lilact_default.error = traced_errors.get(error2);
+  }
+  const { path: path2, line: line2, column: column2, code: code2, desc } = findLocation(value, error2, runPath, elementLocation);
+  const result2 = {
+    fileName: path2 || null,
+    lineNumber: line2 != null ? line2 : null,
+    columnNumber: column2 != null ? column2 : null,
+    message: error2.message == null ? String(error2) : String(error2.message),
+    name: error2.name || "Error",
+    stack: error2.stack || null,
+    lilact_source: path2 ? { path: path2, code: code2 } : null,
+    _error: error2,
+    isTraced: true
+  };
+  if (desc) result2.label = desc;
+  traced_errors.set(error2, result2);
+  return lilact_default.error = result2;
+}
+function escapeHtml(value) {
+  return String(value != null ? value : "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+}
+function sourceExcerpt(code2, line2) {
+  var _a6, _b, _c;
+  if (code2 == null || !Number.isFinite(line2)) return null;
+  const lines = String(code2).split(/\r?\n/);
+  return {
+    before: (_a6 = lines[line2 - 1]) != null ? _a6 : "",
+    current: (_b = lines[line2]) != null ? _b : "",
+    after: (_c = lines[line2 + 1]) != null ? _c : ""
+  };
+}
+function globalErrorHandler(eventOrError) {
+  var _a6, _b, _c, _d;
+  let value = eventOrError;
+  if (value instanceof PromiseRejectionEvent) value = value.reason;
+  else if (value instanceof ErrorEvent && (value.error != null || isTracedByBlock(value.error))) value = value.error;
+  const error2 = traceError(
+    value,
+    (eventOrError == null ? void 0 : eventOrError.fileName) || (eventOrError == null ? void 0 : eventOrError.filename) || null
+  );
+  const excerpt = sourceExcerpt(
+    (_c = (_a6 = error2.lilact_source) == null ? void 0 : _a6.code) != null ? _c : (_b = required_scripts[error2.fileName]) == null ? void 0 : _b.code,
+    error2.lineNumber
+  );
+  const className = css(`
+		background: #fff;
+		text-shadow: 0 0 3px #fff;
+		-backdrop-filter: blur(20px);
+		border: 1px solid rgba(255,255,255,.25);
+		border-radius: 5px;
+		box-shadow: 0 10px 30px rgba(0,0,0,.35);
+		overflow: hidden;
+		min-width: 400px;
+		width: 66%;
+
+		red {
+			color: #d00;
+		}
+
+		code {
+			background: #0001;
+			overflow: auto;
+			padding: 10px;
+			display: block;
+			border-radius: 3px;
+		}
+	`);
+  const dialog = document.createElement("dialog");
+  dialog.className = className;
+  const location = error2.fileName ? `At ${escapeHtml(error2.fileName)}` : "";
+  const line2 = Number.isFinite(error2.lineNumber) ? `: Line ${error2.lineNumber + 1}` : "";
+  const componentStack = error2.componentStackLog || ((_d = error2._error) == null ? void 0 : _d.componentStackLog) || "";
+  dialog.innerHTML = `
+		<h3><red>Error!</red></h3>
+		<b>${location}${line2}</b><br><br>
+		<b>${escapeHtml(error2.name)}</b>:
+		<span>${escapeHtml(error2.message)}</span>
+		<br><br>
+
+		${excerpt ? "<code><pre></pre><red><pre></pre></red><pre></pre></code>" : ""}
+
+		${componentStack ? `
+					<br>
+					Component Stack:
+					<br>
+					<code><pre>${escapeHtml(componentStack)}</pre></code>
+				` : ""}
+	`;
+  if (excerpt) {
+    const pre = dialog.querySelectorAll("pre");
+    pre[0].innerText = excerpt.before;
+    pre[1].innerText = excerpt.current;
+    pre[2].innerText = excerpt.after;
+  }
+  document.body.appendChild(dialog);
+  if (typeof dialog.showModal === "function") {
+    dialog.showModal();
+  } else {
+    dialog.setAttribute("open", "");
+  }
+  return error2;
+}
+var error = null;
+
+// .tmp/src/events.jsx
+var events_exports = {};
+__export(events_exports, {
+  SyntheticEvent: () => SyntheticEvent,
+  addChangeListener: () => addChangeListener,
+  addWrappedEventListener: () => addWrappedEventListener,
+  createSyntheticEvent: () => createSyntheticEvent,
+  releaseSyntheticEvent: () => releaseSyntheticEvent,
+  wrapListener: () => wrapListener
+});
+
+// .tmp/src/components.jsx
+var components_exports = {};
+__export(components_exports, {
+  Component: () => Component,
+  HTMLComponent: () => HTMLComponent,
+  RootComponent: () => RootComponent,
+  cloneComponent: () => cloneComponent,
+  cloneElement: () => cloneElement,
+  createComponent: () => createComponent2,
+  createElement: () => createElement,
+  createPortal: () => createPortal,
+  createRoot: () => createRoot,
+  current_component: () => current_component,
+  effect_timeout: () => effect_timeout,
+  flushUpdates: () => flushUpdates,
+  insertion_effects: () => insertion_effects,
+  layout_effects: () => layout_effects,
+  memo: () => memo,
+  passive_effects: () => passive_effects,
+  processEffects: () => processEffects,
+  render: () => render,
+  roots: () => roots,
+  update_cbs: () => update_cbs,
+  update_interval_margin: () => update_interval_margin,
+  update_set: () => update_set,
+  update_timeout: () => update_timeout
+});
+function doUpdates() {
+  NATIVE_TIMERS.clearTimeout(lilact_default.effect_timeout);
+  const _update_set = lilact_default.update_set;
+  const _update_cbs = lilact_default.update_cbs;
+  lilact_default.update_set = /* @__PURE__ */ new Set();
+  lilact_default.update_cbs = /* @__PURE__ */ new Set();
+  const errors = renderCores(_update_set);
+  for (const cb of _update_cbs) {
+    try {
+      cb();
+    } catch (e) {
+      errors.push(e);
+    }
+  }
+  processEffects();
+  throwAll(errors);
+}
+function flushUpdates() {
+  if (lilact_default.update_set.size === 0) return;
+  NATIVE_TIMERS.clearTimeout(lilact_default.update_timeout);
+  doUpdates();
+}
+function processEffects() {
+  const _insertion_effects = lilact_default.insertion_effects;
+  const _layout_effects = lilact_default.layout_effects;
+  const _passive_effects = lilact_default.passive_effects;
+  lilact_default.insertion_effects = /* @__PURE__ */ new Set();
+  lilact_default.layout_effects = /* @__PURE__ */ new Set();
+  lilact_default.passive_effects = /* @__PURE__ */ new Set();
+  runEffects(_insertion_effects);
+  runEffects(_layout_effects);
+  if (_passive_effects.size) requestAnimationFrame(() => runEffects(_passive_effects));
+}
+function runEffects(effects) {
+  for (const effect of effects) effect.cleanup();
+  for (const effect of effects) effect.run();
+}
+function prepareChildren(children) {
+  const prepared = [];
+  const slots = [];
+  children.forEach((ch2, i2) => {
+    if (ch2 === void 0 || ch2 === null || typeof ch2 === "boolean") return;
+    slots.push(i2);
+    prepared.push(["string", "number", "bigint"].includes(typeof ch2) ? { [TEXT]: String(ch2) } : ch2);
+  });
+  if (prepared.length !== children.length) prepared[SLOTS] = slots;
+  return prepared;
+}
+function generateComponentKey(entity) {
+  var _a6;
+  if (entity == null ? void 0 : entity[MEMOIZED]) entity = entity.component;
+  return "::" + (typeof entity === "string" ? entity : ":" + ((_a6 = entity == null ? void 0 : entity.name) != null ? _a6 : ""));
+}
+var Component = class {
+  /**
+  * Component state used to drive rendering.
+  * Update it with `setState()` to trigger a re-render.
+  * @type {object}
+  */
+  get state() {
+    return this[CORE].state;
+  }
+  set state(v) {
+    if (this[CORE].state === void 0) {
+      this[CORE].state = v;
+    } else {
+      throw new Error("Assigning component state this way is not allowed.");
+    }
+  }
+  /**
+  * Component context.
+  * @type {any}
+  * @protected
+  */
+  get context() {
+    return this[CORE].context;
+  }
+  set context(v) {
+    throw new Error("Assigning component context this way is not allowed.");
+  }
+  /**
+  * What the component is made of: the HTML tag, the function, or the class.
+  * @type {string|Function}
+  */
+  get type() {
+    return this[CORE].entity;
+  }
+  set type(v) {
+    throw new Error("Component type is immutable.");
+  }
+  /**
+  * Props passed into the component instance.
+  * Use it as read-only input when rendering.
+  * @type {any}
+  */
+  get props() {
+    return this[CORE].props;
+  }
+  set props(v) {
+    throw new Error("Assigning component props this way is not allowed.");
+  }
+  /**
+  * A reference associated with the component to be used with useRef.
+  * Can be used to expose the component instance or an underlying DOM node.
+  * @type {any}
+  */
+  get ref() {
+    return this[CORE].ref;
+  }
+  set ref(v) {
+    throw new Error("Component ref is immutable.");
+  }
+  /**
+  * A unique identifier for the component instance. 
+  * The key is immutable and can only be set when the component is declared.
+  * @type {string|number}
+  */
+  get key() {
+    return this[CORE].props.key;
+  }
+  set key(v) {
+    throw new Error("Component key is immutable.");
+  }
+  /**
+  * The displayed name for the component. It is overridable.
+  * It can also be set for function components.
+  * @type {string}
+  */
+  get displayName() {
+    const entity = this[CORE].entity;
+    if (entity == null ? void 0 : entity.displayName) {
+      return entity.displayName;
+    }
+    if (typeof entity === "string") {
+      return entity;
+    }
+    if (typeof entity === "function") {
+      return entity.name || "Component";
+    }
+    return "Component";
+  }
+  constructor(props) {
+    this[CORE] = new ComponentCore(this, props);
+  }
+  /**
+  * Renders the component again, even if its state and props are not changed. `shouldComponentUpdate` is not asked.
+  * @param {Function} [callback] - It is called after the update.
+  * @returns {void}
+  */
+  forceUpdate(callback) {
+    this[CORE].must_render = true;
+    this.scheduleUpdate(callback);
+  }
+  /** @ignore */
+  scheduleUpdate(callback) {
+    const core = this[CORE];
+    if (core.is_unmounted) return;
+    NATIVE_TIMERS.clearTimeout(lilact_default.update_timeout);
+    core.is_updated = true;
+    for (let c = core.parent; core.container && c && c !== core.container; c = c.parent) c.must_render = true;
+    lilact_default.update_set.add(core.container || core);
+    if (callback) lilact_default.update_cbs.add(callback.bind(this));
+    lilact_default.update_timeout = NATIVE_TIMERS.setTimeout(doUpdates, lilact_default.update_interval_margin);
+  }
+  /**
+  * Changes the state and schedules a render. It can be called several times before the render.
+  * @param {object|Function} next_state - The members of the state that are changed, or a function that receives the latest
+  * state and the props, and returns them.
+  * @param {Function} [callback] - It is called after the update.
+  * @returns {void}
+  */
+  setState(next_state, callback) {
+    if (this.getSnapshotBeforeUpdate !== void 0) {
+      this[CORE].last_snapshot = this.getSnapshotBeforeUpdate(this[CORE].props, this.state);
+    }
+    const core = this[CORE];
+    if (typeof next_state === "function") next_state = next_state({ ...core.state, ...core.next_state }, core.props);
+    if (next_state !== void 0 && typeof next_state !== "object") {
+      throw new Error("Component.setState only accepts objects or functions as new state.");
+    }
+    if (next_state) core.next_state = { ...core.next_state, ...next_state };
+    this.scheduleUpdate(callback);
+  }
+  /* User Functions
+  	
+  	static defaultProps
+  
+  	render							 () {}
+  
+  	componentWillReceiveProps		 (next_props)
+  	componentWillUpdate				 (next_props, next_state)
+  	componentDidCatch				 (error, info) 	{}
+  	componentDidMount				 () 			{}
+  	componentDidUpdate				 (prevProps, prevState, last_snapshot) {}
+  	componentWillUnmount			 () {}
+  	getSnapshotBeforeUpdate			 (prevProps, prevState) {}
+  	shouldComponentUpdate			 (nextProps, nextState) {}
+  	getChildContext					 ()
+  
+  	static getDerivedStateFromError	 (error) {}
+  	static getDerivedStateFromProps	 (props, state) {}
+  	static contextType
+  	*/
+};
+var HTMLComponent = class extends Component {
+  constructor(entity, props) {
+    super(props);
+    this[CORE].entity = entity;
+    if (entity === "svg") {
+      this[CORE].is_svg = true;
+    }
+  }
+  render() {
+    return this[CORE].props.children;
+  }
+};
+var RootComponent = class extends HTMLComponent {
+  constructor(element2, props) {
+    super(ROOT_ENTITY, props);
+    __publicField(this, "displayName", "Root");
+    if (typeof element2 === "string") {
+      element2 = document.querySelector(element2);
+    }
+    this[CORE].element = element2;
+  }
+};
+function createComponent2(entity, props = {}, ...children) {
+  var _a6;
+  if (typeof entity !== "string" && typeof entity !== "function") {
+    if (typeof entity !== "object" || !entity[MEMOIZED]) {
+      throw new Error("Invalid entity for createComponent.");
+    }
+  }
+  (_a6 = props.key) != null ? _a6 : props.key = generateComponentKey(entity);
+  props.children = prepareChildren(children);
+  return { entity, props, [CORE]: null };
+}
+function createRoot(element2) {
+  let root;
+  return {
+    render(component) {
+      const props = { children: [component] };
+      if (!root) {
+        root = new RootComponent(element2, props);
+        lilact_default.roots.add(root[CORE]);
+      } else {
+        root[CORE].next_props = props;
+      }
+      root.forceUpdate();
+      return root;
+    },
+    unmount() {
+      if (root) {
+        lilact_default.roots.delete(root[CORE]);
+        root[CORE].cleanup();
+        root[CORE].element.innerHTML = "";
+        root = void 0;
+      }
+    },
+    getCore() {
+      return root[CORE];
+    }
+  };
+}
+function createPortal(children, element2) {
+  return createComponent2(lilact_default.Portal, { "view": element2 }, children);
+}
+function cloneComponent(component, propsPatch, ...children) {
+  const cc = { entity: component.entity, props: { ...component.props, ...propsPatch }, [CORE]: null };
+  if (children == null ? void 0 : children.length) {
+    cc.props.children = prepareChildren(children);
+  }
+  return cc;
+}
+var cloneElement = cloneComponent;
+function render(component, element2) {
+  if (component[CORE] && (component[CORE].container || component[CORE].parent)) {
+    throw new Error("Component is already in use");
+  }
+  return createRoot(element2).render(component);
+}
+function memo(component) {
+  if (typeof component === "object") {
+    component[MEMOIZED] = true;
+  } else {
+    component = { component, [MEMOIZED]: true, [CORE]: null };
+  }
+  return component;
+}
+var createElement = createComponent2;
+var current_component = [];
+var update_set = /* @__PURE__ */ new Set();
+var update_cbs = /* @__PURE__ */ new Set();
+var roots = /* @__PURE__ */ new Set();
+var layout_effects = /* @__PURE__ */ new Set();
+var insertion_effects = /* @__PURE__ */ new Set();
+var passive_effects = /* @__PURE__ */ new Set();
+var update_timeout = void 0;
+var effect_timeout = void 0;
+var update_interval_margin = 0;
+
+// .tmp/src/events.jsx
+var SyntheticEvent = class {
+  constructor(nativeEvent, currentTarget) {
+    var _a6;
+    this.nativeEvent = nativeEvent;
+    this.type = nativeEvent.type;
+    this.target = nativeEvent.target || nativeEvent.srcElement || null;
+    this.currentTarget = currentTarget || nativeEvent.currentTarget || null;
+    this.timeStamp = (_a6 = nativeEvent.timeStamp) != null ? _a6 : Date.now();
+    this.defaultPrevented = !!nativeEvent.defaultPrevented;
+    let propagationStopped = false;
+    this.isDefaultPrevented = () => this.defaultPrevented;
+    this.isPropagationStopped = () => propagationStopped;
+    this.preventDefault = () => {
+      var _a7;
+      (_a7 = nativeEvent.preventDefault) == null ? void 0 : _a7.call(nativeEvent);
+      this.defaultPrevented = true;
+    };
+    this.stopPropagation = () => {
+      var _a7;
+      (_a7 = nativeEvent.stopPropagation) == null ? void 0 : _a7.call(nativeEvent);
+      propagationStopped = true;
+    };
+    this.persist = () => {
+    };
+    this.isPersistent = () => true;
+    for (let source = nativeEvent; source && source !== Object.prototype; source = Object.getPrototypeOf(source)) {
+      for (const key of Object.getOwnPropertyNames(source)) {
+        if (key === "constructor" || key in this) continue;
+        Object.defineProperty(this, key, {
+          configurable: true,
+          enumerable: true,
+          get() {
+            const value = nativeEvent[key];
+            return typeof value === "function" ? value.bind(nativeEvent) : value;
+          }
+        });
+      }
+    }
+  }
+};
+function createSyntheticEvent(nativeEvent, currentTarget) {
+  return new SyntheticEvent(nativeEvent, currentTarget);
+}
+function releaseSyntheticEvent(event) {
+  if (event) event.currentTarget = null;
+}
+var urgent_events = /* @__PURE__ */ new Set(["input", "change"]);
+for (const type of urgent_events) {
+  window.addEventListener(type, () => flushUpdates());
+}
+function wrapListener(fn, opts = {}) {
+  const { stopPropagationOnTrueReturn = false } = opts;
+  return function handler(nativeEvent) {
+    const event = createSyntheticEvent(
+      nativeEvent,
+      this || nativeEvent.currentTarget || null
+    );
+    try {
+      const result2 = fn(event);
+      if (stopPropagationOnTrueReturn && result2 === true) {
+        event.stopPropagation();
+      }
+    } finally {
+      releaseSyntheticEvent(event);
+    }
+    if (nativeEvent.cancelBubble && urgent_events.has(nativeEvent.type)) flushUpdates();
+  };
+}
+function isTypedField(element2) {
+  return (element2 == null ? void 0 : element2.tagName) === "TEXTAREA" || (element2 == null ? void 0 : element2.tagName) === "INPUT" && !["checkbox", "radio", "file"].includes(element2.type);
+}
+function addChangeListener(target, fn, options2 = {}) {
+  const listener = (event) => {
+    if (event.nativeEvent.type === "input" !== isTypedField(event.target)) return;
+    event.type = "change";
+    return fn(event);
+  };
+  const detachers = ["input", "change"].map((type) => addWrappedEventListener(target, type, listener, options2));
+  return () => detachers.forEach((detach) => detach());
+}
+function addWrappedEventListener(target, type, fn, options2 = {}) {
+  const handler = wrapListener(fn, options2);
+  target.addEventListener(type, handler, options2);
+  return () => target.removeEventListener(type, handler, options2);
+}
 
 // .tmp/src/proptypes.jsx
 function isNullOrUndefined(v) {
@@ -2344,226 +3626,108 @@ function createPropTypes() {
 }
 var PropTypes = createPropTypes();
 
-// .tmp/src/components.jsx
-var components_exports = {};
-__export(components_exports, {
-  Component: () => Component,
-  HTMLComponent: () => HTMLComponent,
-  RootComponent: () => RootComponent,
-  cloneComponent: () => cloneComponent,
-  cloneElement: () => cloneElement,
-  createComponent: () => createComponent2,
-  createElement: () => createElement,
-  createPortal: () => createPortal,
-  createRoot: () => createRoot,
-  current_component: () => current_component,
-  effect_timeout: () => effect_timeout,
-  insertion_effects: () => insertion_effects,
-  layout_effects: () => layout_effects,
-  memo: () => memo,
-  passive_effects: () => passive_effects,
-  processEffects: () => processEffects,
-  render: () => render,
-  roots: () => roots,
-  update_cbs: () => update_cbs,
-  update_interval_margin: () => update_interval_margin,
-  update_set: () => update_set,
-  update_timeout: () => update_timeout
-});
-
-// .tmp/src/cache.jsx
-function getComponentEntity(entity) {
-  return (entity == null ? void 0 : entity[MEMOIZED]) ? entity.component : entity;
-}
-var hotEntityAliases = /* @__PURE__ */ new Map();
-var hotEntityCacheTokens = /* @__PURE__ */ new WeakMap();
-function resolveHotEntity(entity) {
-  entity = getComponentEntity(entity);
-  const visited = /* @__PURE__ */ new Set();
-  while (typeof entity === "function" && hotEntityAliases.has(entity) && !visited.has(entity)) {
-    visited.add(entity);
-    entity = hotEntityAliases.get(entity);
-  }
-  return entity;
-}
-var componentInstances = /* @__PURE__ */ new Map();
-function registerComponentCore(core) {
-  const entity = getComponentEntity(core.entity);
-  if (typeof entity !== "function") return;
-  let instances = componentInstances.get(entity);
-  if (!instances) {
-    instances = /* @__PURE__ */ new Set();
-    componentInstances.set(entity, instances);
-  }
-  instances.add(core);
-  core.registered_entity = entity;
-}
-function unregisterComponentCore(core) {
-  const entity = core.registered_entity;
-  if (!entity) return;
-  const instances = componentInstances.get(entity);
-  if (instances) {
-    instances.delete(core);
-    if (instances.size === 0) {
-      componentInstances.delete(entity);
-    }
-  }
-  delete core.registered_entity;
-}
-function moveComponentCore(core, oldEntity, newEntity) {
-  const oldInstances = componentInstances.get(oldEntity);
-  if (oldInstances) {
-    oldInstances.delete(core);
-    if (oldInstances.size === 0) {
-      componentInstances.delete(oldEntity);
-    }
-  }
-  let newInstances = componentInstances.get(newEntity);
-  if (!newInstances) {
-    newInstances = /* @__PURE__ */ new Set();
-    componentInstances.set(newEntity, newInstances);
-  }
-  newInstances.add(core);
-  core.registered_entity = newEntity;
-}
-function replaceComponentEntity(componentCore, nextEntity) {
-  if (!componentCore || typeof nextEntity !== "function") {
-    return false;
-  }
-  const oldEntity = getComponentEntity(componentCore.entity);
-  const newEntity = resolveHotEntity(nextEntity);
-  const cacheToken = hotEntityCacheTokens.get(oldEntity) || hotEntityCacheTokens.get(newEntity) || {};
-  hotEntityCacheTokens.set(oldEntity, cacheToken);
-  hotEntityCacheTokens.set(newEntity, cacheToken);
-  if (oldEntity === newEntity) {
-    return true;
-  }
-  const component = componentCore.component;
-  if (!component) {
-    return false;
-  }
-  if (typeof oldEntity !== "function" || typeof newEntity !== "function" || isClass(oldEntity) !== isClass(newEntity)) {
-    return false;
-  }
-  if (isClass(newEntity)) {
-    Object.setPrototypeOf(component, newEntity.prototype);
-  } else {
-    component.render = newEntity.bind(component);
-  }
-  componentCore.entity = newEntity;
-  moveComponentCore(componentCore, oldEntity, newEntity);
-  return true;
-}
-function replaceAllComponentInstances(oldEntity, newEntity) {
-  oldEntity = getComponentEntity(oldEntity);
-  newEntity = getComponentEntity(newEntity);
-  if (typeof oldEntity !== "function" || typeof newEntity !== "function") {
-    return 0;
-  }
-  newEntity = resolveHotEntity(newEntity);
-  if (oldEntity === newEntity) {
-    return 0;
-  }
-  const cacheToken = hotEntityCacheTokens.get(oldEntity) || hotEntityCacheTokens.get(newEntity) || {};
-  hotEntityCacheTokens.set(oldEntity, cacheToken);
-  hotEntityCacheTokens.set(newEntity, cacheToken);
-  hotEntityAliases.set(oldEntity, newEntity);
-  const instances = componentInstances.get(oldEntity);
-  if (!instances) {
-    return 0;
-  }
-  let count = 0;
-  for (const core of [...instances]) {
-    if (!replaceComponentEntity(core, newEntity)) {
-      continue;
-    }
-    core.apply(core.props, core.state);
-    count++;
-  }
-  return count;
-}
-var ComponentCache = class {
-  constructor(owner) {
-    __publicField(this, "owner");
-    __publicField(this, "current_map", /* @__PURE__ */ new Map());
-    __publicField(this, "new_map", /* @__PURE__ */ new Map());
-    __publicField(this, "pick_index", 0);
-    this.owner = owner;
-  }
-  pick(key, construct_func, nextEntity) {
-    var _a6;
-    let componentCore;
-    let bucket = this.current_map.get(key);
-    if (bucket && bucket.length > bucket[IDX]) {
-      componentCore = bucket[bucket[IDX]];
-      bucket[IDX]++;
-      const oldEntity = getComponentEntity(componentCore.entity);
-      const newEntity = resolveHotEntity(nextEntity);
-      const incompatible = typeof oldEntity !== typeof newEntity || typeof oldEntity === "function" && isClass(oldEntity) !== isClass(newEntity);
-      if (incompatible) {
-        componentCore = construct_func();
-      } else if (newEntity) {
-        replaceComponentEntity(componentCore, newEntity);
-      }
-    } else {
-      componentCore = construct_func();
-    }
-    bucket = this.new_map.get(key);
-    if (bucket) {
-      bucket.push(componentCore);
-    } else {
-      bucket = [componentCore];
-      this.new_map.set(key, bucket);
-      bucket[IDX] = 0;
-    }
-    if (componentCore) {
-      (_a6 = componentCore.parent) != null ? _a6 : componentCore.parent = this.owner;
-    }
-    return componentCore;
-  }
-  commit() {
-    this.current_map.forEach((arr) => {
-      arr.slice(arr[IDX]).forEach((ex) => {
-        var _a6, _b;
-        if (ex.cleanup) {
-          ex.cleanup();
-        }
-        if (ex.element && !ex.portal) {
-          (_b = (_a6 = ex.element) == null ? void 0 : _a6.remove) == null ? void 0 : _b.call(_a6);
-        }
-      });
-    });
-    this.current_map = this.new_map;
-    this.new_map = /* @__PURE__ */ new Map();
-  }
-};
-
 // .tmp/src/core.jsx
 var SVG_NS = "http://www.w3.org/2000/svg";
-var renderErrorHandler = (c, e) => {
-  var _a6, _b, _c, _d;
-  const value = (e == null ? void 0 : e.error) instanceof Error ? e.error : (e == null ? void 0 : e.reason) !== void 0 ? e.reason : e;
-  const error2 = lilact_default.isThenable(e) ? e : lilact_default.traceError(
-    value,
-    (e == null ? void 0 : e.fileName) || null
-  );
-  const stack = [c];
-  while (c && !((_a6 = c.component) == null ? void 0 : _a6.componentDidCatch)) {
-    c = c.parent;
-    if (c) stack.push(c);
-  }
-  if ((_b = c == null ? void 0 : c.component) == null ? void 0 : _b.componentDidCatch) {
-    if ((_c = c.entity) == null ? void 0 : _c.getDerivedStateFromError) {
-      c.component.setState(c.entity.getDerivedStateFromError.call(c, error2));
+var XLINK_NS = "http://www.w3.org/1999/xlink";
+var ROOT_ENTITY = ":root:";
+var root_cores = /* @__PURE__ */ new WeakMap();
+var pass = null;
+var committing = null;
+var is_reloading = false;
+var beginPass = () => ({
+  undos: [],
+  // functions that restore the cores
+  removals: [],
+  // changes of the document that should be made before the others
+  changes: [],
+  // the other ones, and the calls that should be made after them
+  rendered: /* @__PURE__ */ new Set()
+  // the cores that are rendered
+});
+var savePoint = () => [pass.undos.length, pass.removals.length, pass.changes.length];
+function rollBack([undos, removals, changes]) {
+  while (pass.undos.length > undos) pass.undos.pop()();
+  pass.removals.length = removals;
+  pass.changes.length = changes;
+}
+function isRendering() {
+  return pass !== null;
+}
+function onRollBack(undo) {
+  pass == null ? void 0 : pass.undos.push(undo);
+}
+function commitPass(current) {
+  const errors = [];
+  const outer = committing;
+  committing = current;
+  for (const list of [current.removals, current.changes]) {
+    for (const [core, change] of list) {
+      try {
+        change();
+      } catch (e) {
+        if (!catchLateError(core, e)) errors.push(e);
+      }
     }
   }
-  let stack_log = Array.prototype.map.call(stack, (x) => `in  ${typeof x.component.displayName === "function" ? x.component.displayName() : x.component.displayName}`).join("\n");
-  error2.componentStack = stack;
-  error2.componentStackLog = stack_log;
-  if ((_d = c == null ? void 0 : c.component) == null ? void 0 : _d.componentDidCatch) {
-    c.component.componentDidCatch(error2, { componentStack: stack, componentStackLog: stack_log });
-  } else throw e;
-};
+  committing = outer;
+  return errors;
+}
+function depthOf(core) {
+  let depth = 0;
+  while (core = core.parent) depth++;
+  return depth;
+}
+function renderCores(cores, is_reload = false) {
+  const errors = [];
+  const was_reloading = is_reloading;
+  const rendered = /* @__PURE__ */ new Set();
+  const outer_pass = pass;
+  for (const core of [...cores].sort((a, b2) => depthOf(a) - depthOf(b2))) {
+    if (core.is_unmounted || rendered.has(core)) continue;
+    const current = pass = beginPass();
+    is_reloading = is_reload;
+    try {
+      core.apply();
+      pass = null;
+      errors.push(...commitPass(current));
+      for (const x of current.rendered) rendered.add(x);
+    } catch (e) {
+      errors.push(e);
+    } finally {
+      pass = outer_pass;
+      is_reloading = was_reloading;
+    }
+  }
+  return errors;
+}
+function throwAll(errors) {
+  for (const e of errors.slice(1)) {
+    NATIVE_TIMERS.setTimeout(() => {
+      throw e;
+    }, 0);
+  }
+  if (errors.length) throw errors[0];
+}
+function describeError(core, e) {
+  var _a6;
+  const stack = [];
+  for (let c = core; c; c = c.parent) stack.push(c);
+  const error2 = isThenable(e) ? e : traceError(e, null, (_a6 = stack.find((c) => c.location)) == null ? void 0 : _a6.location);
+  if (error2.componentStack === void 0 || isThenable(e)) {
+    error2.componentStack = stack;
+    error2.componentStackLog = stack.map(({ component: { displayName } }) => `in  ${typeof displayName === "function" ? displayName() : displayName}`).join("\n");
+  }
+  return error2;
+}
+function catchLateError(core, e) {
+  return catchError(core.parent, describeError(core, e), e);
+}
+function catchError(core, error2, e) {
+  for (; core; core = core.parent) {
+    if (core.handleError(error2, e)) return true;
+  }
+  return false;
+}
 var ComponentCore = class {
   constructor(comp, props) {
     /* 
@@ -2585,7 +3749,7 @@ var ComponentCore = class {
     	element = undefined;
     	mount_state
     
-    	insert_index
+    	next_node
     	loader_args
     
     	is_svg
@@ -2596,331 +3760,377 @@ var ComponentCore = class {
     this.component = comp;
     this.props = props || {};
   }
+  // Adds a function that is called when the changes are made to the document.
+  change(func) {
+    (pass != null ? pass : committing).changes.push([this, func]);
+  }
   // TODO: should componentDidUpdate be called after arranging/appending the outlet or before?
-  apply(next_props = this.props, next_state = this.next_state || this.state) {
-    var _a6, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n;
+  apply(next_props = ((_a6) => (_a6 = this.next_props) != null ? _a6 : this.props)()) {
+    var _a7, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o;
+    if (!pass) {
+      this.next_props = next_props;
+      return throwAll(renderCores([this]));
+    }
+    const start = savePoint();
+    const { is_updated, must_render, is_recovering, props, state, context: context2, element: element2, outlet } = this;
+    if (outlet) {
+      onRollBack(() => Object.assign(this, { is_updated, must_render, props, state, context: context2, element: element2, outlet }));
+    }
+    this.is_updated = this.must_render = this.is_recovering = false;
+    const { next_state: state_patch } = this;
+    delete this.next_props;
+    delete this.next_state;
+    let next_state = state_patch ? { ...this.state, ...state_patch } : this.state;
     try {
-      let do_rerender = true;
-      if (this.outlet && (this == null ? void 0 : this[MEMOIZED])) {
-        if (shallowEqual(this.props, next_props, "children") && shallowEqual((_a6 = this.props) == null ? void 0 : _a6.children, next_props == null ? void 0 : next_props.children)) {
-          do_rerender = false;
+      if (this.outlet && this[MEMOIZED] && !is_updated && !must_render) {
+        if (shallowEqual(this.props, next_props, "children") && shallowEqual((_a7 = this.props) == null ? void 0 : _a7.children, next_props == null ? void 0 : next_props.children)) return;
+      }
+      if (true) {
+        if ((_b = this.entity) == null ? void 0 : _b.propTypes) {
+          PropTypes.checkPropTypes(this.entity.propTypes, next_props, "prop", this.entity.name);
+        } else if ((_c = this.component) == null ? void 0 : _c.propTypes) {
+          PropTypes.checkPropTypes(this.component.propTypes, next_props, "prop", this.component.name);
         }
       }
-      if (do_rerender) {
-        if (true) {
-          if ((_b = this.entity) == null ? void 0 : _b.propTypes) {
-            PropTypes.checkPropTypes(this.entity.propTypes, next_props, "prop", this.entity.name);
-          } else if ((_c = this.component) == null ? void 0 : _c.propTypes) {
-            PropTypes.checkPropTypes(this.component.propTypes, next_props, "prop", this.component.name);
+      const defaultProps = ((_d = this.entity) == null ? void 0 : _d.defaultProps) || ((_f = (_e = this.component) == null ? void 0 : _e.constructor) == null ? void 0 : _f.defaultProps);
+      if (defaultProps) {
+        next_props = {
+          ...defaultProps,
+          ...next_props || {}
+        };
+      }
+      if ((next_props == null ? void 0 : next_props.style) && typeof next_props.style === "object" && !next_props.style[CLONED_STYLE]) {
+        next_props.style = { ...next_props.style, [CLONED_STYLE]: true };
+      }
+      if (((_h = (_g = this == null ? void 0 : this.parent) == null ? void 0 : _g.component) == null ? void 0 : _h.context) || ((_j = (_i = this == null ? void 0 : this.parent) == null ? void 0 : _i.component) == null ? void 0 : _j.getChildContext)) {
+        this.context = { ...this.parent.component.context, ...(_l = (_k = this.parent.component).getChildContext) == null ? void 0 : _l.call(_k) };
+        if (this.component.constructor.contextTypes) {
+          PropTypes.checkPropTypes(this.component.constructor.contextTypes, this.context, "context", this.entity.name);
+        }
+      }
+      if ((_m = this.entity) == null ? void 0 : _m.getDerivedStateFromProps) {
+        const derived_state = this.entity.getDerivedStateFromProps(next_props, next_state != null ? next_state : {});
+        if (derived_state) next_state = { ...next_state, ...derived_state };
+      }
+      if (this.component.shouldComponentUpdate && this.outlet && !must_render && !this.component.shouldComponentUpdate(next_props, next_state, this.context)) {
+        this.props = next_props;
+        this.state = next_state;
+        return;
+      }
+      pass.rendered.add(this);
+      if (this.entity === ROOT_ENTITY) {
+        if (root_cores.get(this.element) !== this) this.change(() => this.takeElement());
+      } else if (typeof this.entity === "string") {
+        checkInnerHTML(next_props);
+        if (!(this.element instanceof Element)) {
+          if (this.is_svg || this.container.is_svg && this.container.entity !== "foreignObject") {
+            this.is_svg = true;
+            this.element = document.createElementNS(SVG_NS, this.entity);
+          } else {
+            this.element = document.createElement(this.entity);
           }
-        }
-        if (typeof next_state === "function") next_state = next_state(this.state);
-        const defaultProps = ((_d = this.entity) == null ? void 0 : _d.defaultProps) || ((_f = (_e = this.component) == null ? void 0 : _e.constructor) == null ? void 0 : _f.defaultProps);
-        if (defaultProps) {
-          next_props = {
-            ...defaultProps,
-            ...next_props || {}
-          };
-        }
-        if ((next_props == null ? void 0 : next_props.style) && typeof next_props.style === "object" && !next_props.style[CLONED_STYLE]) {
-          next_props.style = { ...next_props.style, [CLONED_STYLE]: true };
-        }
-        if (((_h = (_g = this == null ? void 0 : this.parent) == null ? void 0 : _g.component) == null ? void 0 : _h.context) || ((_j = (_i = this == null ? void 0 : this.parent) == null ? void 0 : _i.component) == null ? void 0 : _j.getChildContext)) {
-          this.context = { ...this.parent.component.context, ...(_l = (_k = this.parent.component).getChildContext) == null ? void 0 : _l.call(_k) };
-          if (this.component.constructor.contextTypes) {
-            PropTypes.checkPropTypes(this.component.constructor.contextTypes, this.context, "context", this.entity.name);
-          }
-        }
-        if (this.component.shouldComponentUpdate && !this.component.shouldComponentUpdate(next_state, next_props, this.context)) return;
-        if (typeof this.entity === "string") {
-          if (!(this.element instanceof Element)) {
-            if (this.is_svg || this.container.is_svg) {
-              this.is_svg = true;
-              this.element = document.createElementNS(SVG_NS, this.entity);
-            } else {
-              this.element = document.createElement(this.entity);
-            }
-            if (next_props == null ? void 0 : next_props.defaultValue) this.element.value = String(next_props.defaultValue).slice(0, next_props == null ? void 0 : next_props.maxLength);
-            if (next_props == null ? void 0 : next_props.defaultChecked) this.element.checked = next_props.defaultChecked;
-          }
+          if (next_props == null ? void 0 : next_props.defaultValue) this.element.value = String(next_props.defaultValue).slice(0, next_props == null ? void 0 : next_props.maxLength);
+          if (next_props == null ? void 0 : next_props.defaultChecked) this.element.checked = next_props.defaultChecked;
           this.element[COMPONENT] = this.component;
         }
-        if (next_props.ref) {
-          if (typeof next_props.ref === "function") {
-            next_props.ref(this.element || this.component);
-          } else {
-            next_props.ref.current = this.element || this.component;
-          }
-        }
-        if (next_props !== void 0 && this.component.componentWillReceiveProps) {
-          this.component.componentWillReceiveProps(next_props);
-        }
-        if (this.component.componentWillUpdate) {
-          this.component.componentWillUpdate(next_props, next_state);
-        }
-        const prev_state = this.state, prev_props = this.props;
-        if (this.element && !((this == null ? void 0 : this.component) instanceof lilact_default.RootComponent)) {
-          this.updateElementProps(next_props);
-        }
-        this.props = next_props;
-        if (typeof this.next_state === "object") {
-          if (!this.state) this.state = { ...next_state };
-          else Object.assign(this.state, next_state);
-        } else if (this.next_state !== void 0) throw new Error("Component.setState only accepts objects or functions is new state.");
-        if (this.next_state) delete this.next_state;
-        if (this.hooks !== void 0) {
-          this.hook_index = 0;
-          lilact_default.current_component = [this, lilact_default.current_component];
-          this.outlet = this.component.render(next_props, { current: this.element || this.component });
-          lilact_default.current_component = lilact_default.current_component[1];
-        } else {
-          this.outlet = this.component.render({ current: this.element || this.component });
-        }
-        if (this == null ? void 0 : this.portal) {
-          this.element = this.portal;
-        }
-        if (((_n = (_m = this.outlet) == null ? void 0 : _m.constructor) == null ? void 0 : _n.name) !== "Array") {
-          this.outlet = [this.outlet];
-        } else {
-          this.outlet = [...this.outlet];
-        }
-        for (let i2 = 0; i2 < this.outlet.length; i2++) {
-          let item = this.outlet[i2];
-          if (item === void 0 || item === null || typeof item === "boolean") {
-            this.outlet.splice(i2, 1);
-            i2--;
-          } else if (typeof item === "function") {
-            const res = this.childFunctionHandler(item);
-            this.outlet.splice(i2, 1, res);
-            i2--;
-          } else if (item.constructor.name === "Array") {
-            this.outlet.splice(i2, 1, ...item);
-            i2--;
-          } else {
-            const core = prepareCore(this, item);
-            this.outlet[i2] = core;
-            if (core[TEXT2] === void 0) {
-              core.container = this.element ? this : this.container;
-              core.apply(item.props);
-            } else {
-              if (!core.element) {
-                core.element = document.createTextNode(item[TEXT2]);
-              } else if (core[TEXT2] !== item[TEXT2]) {
-                core.element.textContent = item[TEXT2];
-              }
-              core[TEXT2] = item[TEXT2];
-            }
-          }
-        }
-        if (this.cache) this.cache.commit();
-        if (this.element) this.arrangeOutlet();
-        if (this.component.componentDidUpdate) {
-          this.component.componentDidUpdate(prev_props, prev_state, this.last_snapshot);
-        }
-        if (this.last_snapshot) delete this.last_snapshot;
+        this.change(() => this.updateElementProps(next_props));
       }
+      if (this.component.componentWillReceiveProps) {
+        this.component.componentWillReceiveProps(next_props);
+      }
+      if (this.component.componentWillUpdate) {
+        this.component.componentWillUpdate(next_props, next_state);
+      }
+      this.props = next_props;
+      this.state = next_state;
+      this.outlet = this.renderChildren(next_props);
+      (_n = this.scheduled_effects) == null ? void 0 : _n.forEach((x) => x.add());
+      this.scheduled_effects = void 0;
+      if (this.element) this.change(() => this.arrangeOutlet());
+      if (this.handles) {
+        for (const handle of this.handles) this.change(handle);
+        delete this.handles;
+      }
+      const { ref } = next_props;
+      if (ref && !this.entity[FORWARDED]) {
+        this.change(() => {
+          if (typeof ref === "function") ref(this.element || this.component);
+          else ref.current = this.element || this.component;
+        });
+      }
+      if (this.component.componentDidUpdate) {
+        const { last_snapshot } = this;
+        this.change(() => this.component.componentDidUpdate(props, state, last_snapshot));
+      }
+      delete this.last_snapshot;
     } catch (e) {
-      renderErrorHandler(this, e);
+      const error2 = describeError(this, e);
+      (_o = this.scheduled_effects) == null ? void 0 : _o.forEach((x) => x.cancel());
+      this.scheduled_effects = void 0;
+      if (isThenable(e)) {
+        if (catchError(this, error2, e)) return;
+        throw e;
+      }
+      rollBack(start);
+      if (is_recovering || !this.handleError(error2, e)) throw e;
     }
+  }
+  // Renders the component and what is in it, and returns the cores of its children.
+  renderChildren(props) {
+    var _a6, _b;
+    const ref = this.entity[FORWARDED] ? (_a6 = props.ref) != null ? _a6 : null : { current: this.element || this.component };
+    let outlet;
+    if (this.hooks !== void 0) {
+      this.hook_index = 0;
+      lilact_default.current_component = [this, lilact_default.current_component];
+      try {
+        outlet = this.component.render(props, ref);
+      } finally {
+        lilact_default.current_component = lilact_default.current_component[1];
+      }
+    } else {
+      outlet = this.component.render(ref);
+    }
+    if (this.portal) this.element = this.portal;
+    (_b = this.cache) == null ? void 0 : _b.begin();
+    const cores = [];
+    const renderItem = (item, slot) => {
+      if (item === void 0 || item === null || typeof item === "boolean") return;
+      if (typeof item === "function") {
+        renderItem(this.childFunctionHandler(item), slot);
+      } else if (item.constructor.name === "Array") {
+        item.forEach((x, i2) => {
+          var _a7, _b2;
+          return renderItem(x, `${slot}.${(_b2 = (_a7 = item[SLOTS]) == null ? void 0 : _a7[i2]) != null ? _b2 : i2}`);
+        });
+      } else {
+        if (typeof item !== "object") item = { [TEXT]: String(item) };
+        const core = prepareCore(this, item, slot);
+        cores.push(core);
+        if (item[TEXT] === void 0) {
+          core.container = this.element ? this : this.container;
+          core.apply(item.props);
+        } else if (!core.element) {
+          core.element = document.createTextNode(item[TEXT]);
+        } else if (core[TEXT] !== item[TEXT]) {
+          const text = core[TEXT];
+          onRollBack(() => {
+            core[TEXT] = text;
+          });
+          core[TEXT] = item[TEXT];
+          this.change(() => {
+            core.element.textContent = item[TEXT];
+          });
+        }
+      }
+    };
+    renderItem(outlet, "");
+    const { cache: cache3 } = this;
+    if (cache3) {
+      const { current_map } = cache3;
+      if (current_map.size) onRollBack(() => {
+        cache3.current_map = current_map;
+      });
+      for (const core of cache3.commit()) {
+        pass.removals.push([this, () => removeCore(core)]);
+      }
+    }
+    return cores;
+  }
+  // Returns true if the component catches the error of its children.
+  handleError(error2, e) {
+    var _a6;
+    if (!this.component.componentDidCatch || this.is_unmounted) return false;
+    const { is_updated } = this;
+    this.is_updated = false;
+    if ((_a6 = this.entity) == null ? void 0 : _a6.getDerivedStateFromError) {
+      let state;
+      try {
+        state = this.entity.getDerivedStateFromError.call(this, error2);
+      } catch (x) {
+        if (x === error2 || x === e) return false;
+        throw x;
+      }
+      if (state) this.component.setState(state);
+    }
+    this.component.componentDidCatch(error2, { componentStack: error2.componentStack, componentStackLog: error2.componentStackLog });
+    this.is_recovering = this.is_updated;
+    this.is_updated || (this.is_updated = is_updated);
+    return true;
+  }
+  // A root clears its element when it has something to put in it.
+  takeElement() {
+    var _a6;
+    (_a6 = root_cores.get(this.element)) == null ? void 0 : _a6.cleanup();
+    root_cores.set(this.element, this);
+    this.element.innerHTML = "";
   }
   async cleanup() {
-    var _a6, _b, _c;
+    var _a6, _b, _c, _d, _e, _f, _g;
+    if (this.is_unmounted) return;
+    this.is_unmounted = true;
     unregisterComponentCore(this);
-    try {
-      const promises = [];
-      if ((_a6 = this.props) == null ? void 0 : _a6.ref) {
-        if (typeof this.props.ref === "function") {
-          this.props.ref(null);
-        } else {
-          this.props.ref.current = null;
-        }
+    const promises = [];
+    const errors = [];
+    const attempt = (func) => {
+      try {
+        promises.push(func());
+      } catch (e) {
+        errors.push(e);
       }
-      if (this.component.componentWillUnmount) {
-        this.component.componentWillUnmount();
-      }
-      if (((_b = this == null ? void 0 : this.element) == null ? void 0 : _b.parentElement) && !this.portal) {
-        this.element.remove();
-      }
-      if (this.outlet !== void 0) {
-        for (let c of this.outlet) {
-          if (c.cleanup) {
-            promises.push(c.cleanup());
-          }
-        }
-      }
-      if (((_c = this.props) == null ? void 0 : _c.children) !== void 0) {
-        for (let c of this.props.children) {
-          if (c.cleanup) {
-            promises.push(c.cleanup());
-          }
-        }
-      }
-      if (this.hooks !== void 0) {
-        for (let h of this.hooks) {
-          if (h.cleanup) {
-            promises.push(h.cleanup());
-          }
-        }
-      }
-      await Promise.all(promises);
-    } catch (e) {
-      throw e;
+    };
+    const ref = ((_a6 = this.entity) == null ? void 0 : _a6[FORWARDED]) ? null : (_b = this.props) == null ? void 0 : _b.ref;
+    attempt(() => {
+      if (typeof ref === "function") ref(null);
+      else if (ref && ref.current === (this.element || this.component)) ref.current = null;
+    });
+    attempt(() => {
+      var _a7, _b2;
+      return (_b2 = (_a7 = this.component).componentWillUnmount) == null ? void 0 : _b2.call(_a7);
+    });
+    if (!this.portal && this.entity !== ROOT_ENTITY) (_c = this.element) == null ? void 0 : _c.remove();
+    for (const core of (_d = this.outlet) != null ? _d : []) attempt(() => removeCore(core));
+    for (const c of (_f = (_e = this.props) == null ? void 0 : _e.children) != null ? _f : []) {
+      if (c == null ? void 0 : c.cleanup) attempt(() => c.cleanup());
     }
+    for (const h of (_g = this.hooks) != null ? _g : []) {
+      if (typeof h.cleanup === "function") attempt(() => h.cleanup());
+    }
+    await Promise.all(promises);
+    throwAll(errors);
   }
   updateElementProps(patch, force = false) {
-    var _a6, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o;
+    var _a6, _b, _c, _d, _e, _f, _g;
+    const element2 = this.element;
+    const previous = (_a6 = this.applied_props) != null ? _a6 : {};
     if (this.entity === "input") {
       if (!(patch == null ? void 0 : patch.type)) patch.type = "text";
-      if (patch.type !== this.element.type) {
-        this.element.type = patch.type;
-      }
-      if ((patch == null ? void 0 : patch.value) !== void 0 && (patch == null ? void 0 : patch.value) !== this.element.value) {
-        if (patch.value === void 0) patch.value = "";
-        this.element.value = String(patch.value).slice(0, patch == null ? void 0 : patch.maxLength);
-      }
-    } else if (this.entity === "textarea") {
-      if ((patch == null ? void 0 : patch.value) !== this.element.value) {
-        this.element.value = String(patch.value).slice(0, patch == null ? void 0 : patch.maxLength);
+      if (patch.type !== element2.type) {
+        element2.type = patch.type;
       }
     } else if (this.entity === "select") {
-      if (typeof patch.value === "string") {
-        if (patch.value !== this.element.value) {
-          this.element.value = patch.value;
-        }
+      if (typeof patch.value === "string" && patch.value !== element2.value) {
+        element2.value = patch.value;
       }
     } else if (this.entity === "option") {
-      if (((_d = (_c = (_b = (_a6 = this.container) == null ? void 0 : _a6.props) == null ? void 0 : _b.value) == null ? void 0 : _c.constructor) == null ? void 0 : _d.name) === "Array") {
+      if (((_e = (_d = (_c = (_b = this.container) == null ? void 0 : _b.props) == null ? void 0 : _c.value) == null ? void 0 : _d.constructor) == null ? void 0 : _e.name) === "Array") {
         patch.selected = this.container.props.value.indexOf(patch.value) !== -1;
-      } else if (typeof ((_f = (_e = this.container) == null ? void 0 : _e.props) == null ? void 0 : _f.value) === "string") {
+      } else if (typeof ((_g = (_f = this.container) == null ? void 0 : _f.props) == null ? void 0 : _g.value) === "string") {
         patch.selected = this.container.props.value === patch.value;
       }
     }
-    for (let a in this.props) {
+    for (const a in { ...previous, ...patch }) {
       const al = a.toLowerCase();
-      if (!patch.hasOwnProperty(a) || !a.startsWith("data-") && !a.startsWith("aria-") && (patch[a] === void 0 || patch[a] === null || patch[a] === "" || patch[a] === false)) {
-        if (events_set.has(al)) {
-          this.event_detachers[al]();
-        } else {
-          this.element.removeAttribute(a);
-        }
-      }
+      if (special_attributes.has(al) || !force && lilact_default.defaultIsEqual(patch[a], previous[a])) continue;
+      this.updateElementProp(a, al, patch[a], previous[a]);
     }
-    for (let a in patch) {
-      const al = a.toLowerCase();
-      if (special_attributes.has(al)) continue;
-      if (patch === this.props || !lilact_default.defaultIsEqual(patch[a], this.props[a]) || force) {
-        if (events_set.has(al)) {
-          (_g = this.event_detachers) != null ? _g : this.event_detachers = {};
-          (_i = (_h = this.event_detachers)[al]) == null ? void 0 : _i.call(_h);
-          this.event_detachers[al] = lilact_default.addWrappedEventListener(this.element, al.substring(2), patch[a]);
-        } else if (capture_events_set.hasOwnProperty(al)) {
-          const alc = capture_events_set[al];
-          (_j = this.event_detachers) != null ? _j : this.event_detachers = {};
-          (_l = (_k = this.event_detachers)[al]) == null ? void 0 : _l.call(_k);
-          this.event_detachers[al] = lilact_default.addWrappedEventListener(this.element, alc.substring(2), patch[a], { capture: true });
-        } else if (a === "style") {
-          if (typeof patch.style === "string") {
-            this.element.style = patch.style;
-          } else {
-            if ((_m = this.props) == null ? void 0 : _m.style) {
-              if (typeof this.props.style === "string") {
-                this.element.style = "";
-              } else {
-                for (let p in this.props.style) {
-                  if (p !== CLONED_STYLE && !((_o = (_n = patch == null ? void 0 : patch.style) == null ? void 0 : _n.hasOwnProperty) == null ? void 0 : _o.call(_n, p))) {
-                    this.element.style[p] = "";
-                  }
-                }
-              }
-            }
-            for (const x in patch.style) {
-              if (length_css_attributes_set.has(x)) {
-                if (isFinite(patch.style[x])) {
-                  patch.style[x] += "px";
-                }
-              }
-            }
-            Object.assign(this.element.style, patch.style);
-          }
-        } else if (boolean_html_attributes_set.has(a)) {
-          const v = toBool(patch[a]);
-          if (v !== this.element[a]) {
-            this.element[a] = v;
-          }
-        } else if (a === "autoFocus") {
-          this.element["autofocus"] = toBool(patch[a]);
-        } else if (a === "htmlFor" || a === "for") {
-          this.element.setAttribute("for", patch[a]);
-        } else if (al !== "value" || ["input", "textarea", "select"].indexOf(this.entity) === -1) {
-          this.element.setAttribute(a, patch[a]);
-        }
-      }
+    if ((this.entity === "input" || this.entity === "textarea") && patch.value !== void 0 && patch.value !== null) {
+      const value = String(patch.value).slice(0, patch.maxLength);
+      if (value !== element2.value) element2.value = value;
     }
     if (patch == null ? void 0 : patch.action) {
-      this.element.onsubmit = patch.action;
+      element2.onsubmit = patch.action;
     } else {
-      this.element.onsubmit = void 0;
+      element2.onsubmit = void 0;
     }
     this.updateElementClass(patch);
+    this.applied_props = patch;
+  }
+  updateElementProp(a, al, value, previous) {
+    var _a6, _b, _c, _d, _e;
+    const element2 = this.element;
+    const event = events_set.has(al) ? al : capture_events_set[al];
+    const is_empty = value === void 0 || value === null;
+    if (event) {
+      (_a6 = this.event_detachers) != null ? _a6 : this.event_detachers = {};
+      (_c = (_b = this.event_detachers)[al]) == null ? void 0 : _c.call(_b);
+      delete this.event_detachers[al];
+      if (typeof value === "function") {
+        const options2 = event === al ? {} : { capture: true };
+        this.event_detachers[al] = event === "onchange" ? addChangeListener(element2, value, options2) : lilact_default.addWrappedEventListener(element2, event.substring(2), value, options2);
+      }
+    } else if (a === "dangerouslySetInnerHTML") {
+      if ((value == null ? void 0 : value.__html) !== (previous == null ? void 0 : previous.__html)) element2.innerHTML = (_d = value == null ? void 0 : value.__html) != null ? _d : "";
+    } else if (a === "style") {
+      if (is_empty) {
+        element2.removeAttribute("style");
+      } else if (typeof value === "string") {
+        element2.style = value;
+      } else {
+        if (typeof previous === "string") element2.style = "";
+        this.updateElementStyle(value, typeof previous === "object" ? previous : {});
+      }
+    } else if (boolean_html_attributes_set.has(a)) {
+      const v = toBool(value);
+      if (v !== element2[a]) {
+        element2[a] = v;
+      }
+    } else if (a === "autoFocus") {
+      element2["autofocus"] = toBool(value);
+    } else if (al !== "value" || ["input", "textarea", "select"].indexOf(this.entity) === -1) {
+      const name = (_e = attribute_names[a]) != null ? _e : a;
+      if (is_empty || value === false && !a.startsWith("data-") && !a.startsWith("aria-")) {
+        element2.removeAttribute(name);
+      } else {
+        if (name.startsWith("xlink:")) element2.setAttributeNS(XLINK_NS, name, value);
+        else element2.setAttribute(name, value);
+      }
+    }
+  }
+  updateElementStyle(patch, previous) {
+    var _a6;
+    const { style } = this.element;
+    for (const x in { ...previous, ...patch }) {
+      let value = (_a6 = patch[x]) != null ? _a6 : "";
+      if (value !== "" && length_css_attributes_set.has(x) && isFinite(value)) value += "px";
+      if (x.startsWith("--")) style.setProperty(x, value);
+      else style[x] = value;
+    }
   }
   updateElementClass(patch = this.props) {
-    var _a6, _b, _c;
-    let cn = (_b = (_a6 = patch == null ? void 0 : patch.className) != null ? _a6 : patch == null ? void 0 : patch.class) != null ? _b : "";
-    if ((_c = this == null ? void 0 : this.parent) == null ? void 0 : _c[CHILD_CLASS_ADDENDUM]) {
-      cn += " " + this.parent[CHILD_CLASS_ADDENDUM];
+    var _a6, _b, _c, _d, _e;
+    const text = `${(_b = (_a6 = patch == null ? void 0 : patch.className) != null ? _a6 : patch == null ? void 0 : patch.class) != null ? _b : ""} ${(_d = (_c = this.parent) == null ? void 0 : _c[CHILD_CLASS_ADDENDUM]) != null ? _d : ""}`.trim();
+    if (text === ((_e = this.applied_class) != null ? _e : "")) return;
+    this.applied_class = text;
+    const names = new Set(text.split(/\s+/g).filter(Boolean));
+    const { classList } = this.element;
+    for (const n of Array.from(classList)) {
+      if (!names.has(n)) classList.remove(n);
     }
-    cn = cn.trim();
-    for (const n of Array.from(this.element.classList)) {
-      if (cn.indexOf(n) === -1) {
-        this.element.classList.remove(n);
-      }
-    }
-    if (cn.length > 0) {
-      cn = cn.split(/\s+/g);
-      for (const n of cn) {
-        if (n.length > 0) {
-          this.element.classList.add(n);
-        }
-      }
+    for (const n of names) {
+      if (!classList.contains(n)) classList.add(n);
     }
   }
   appendElement(core) {
-    var _a6;
     if (core.portal) return;
-    if ((core == null ? void 0 : core.element.parentNode) === null) {
-      core.container.element.insertBefore(
-        core.element,
-        core.container.element.childNodes[core.container.insert_index] || null
-      );
-      if ((_a6 = core == null ? void 0 : core.component) == null ? void 0 : _a6.componentDidMount) {
-        core.component.componentDidMount();
-      }
+    const is_new = core.element.parentNode === null;
+    if (core.element === this.next_node) {
+      this.next_node = core.element.nextSibling;
     } else {
-      if (core.container.element.childNodes[core.container.insert_index] !== core.element) {
-        core.container.element.insertBefore(
-          core.element,
-          core.container.element.childNodes[core.container.insert_index] || null
-        );
-      }
+      this.element.insertBefore(core.element, this.next_node);
     }
-    core.container.insert_index++;
+    if (is_new) this.callDidMount(core);
+  }
+  // it is called after all the changes are made.
+  callDidMount(core) {
+    var _a6;
+    if ((_a6 = core.component) == null ? void 0 : _a6.componentDidMount) core.change(() => core.component.componentDidMount());
   }
   arrangeOutlet() {
-    var _a6;
-    this.insert_index = 0;
-    for (const core of this.outlet) {
-      if (core) {
-        if (core.element) {
-          core.container = this.element ? this : this.container;
-          core.container.appendElement(core);
-        } else {
-          if (core.arrangeOutlet && core.outlet) core.arrangeOutlet();
-          if (!(core == null ? void 0 : core.mounted)) {
-            core.mounted = true;
-            if ((_a6 = core == null ? void 0 : core.component) == null ? void 0 : _a6.componentDidMount) {
-              core.component.componentDidMount();
-            }
-          }
+    this.next_node = this.element.firstChild;
+    this.arrangeCores(this.outlet);
+    this.next_node = null;
+  }
+  arrangeCores(cores) {
+    for (const core of cores) {
+      if (core.element) {
+        core.container = this;
+        this.appendElement(core);
+      } else {
+        if (core.outlet) this.arrangeCores(core.outlet);
+        if (!core.mounted) {
+          core.mounted = true;
+          this.callDidMount(core);
         }
       }
     }
@@ -2930,17 +4140,32 @@ var ComponentCore = class {
     return func(this.state);
   }
 };
-function prepareCore(parent, core) {
-  var _a6, _b;
+function removeCore(core) {
+  var _a6;
+  if (core.cleanup) return core.cleanup();
+  (_a6 = core.element) == null ? void 0 : _a6.remove();
+}
+function checkInnerHTML({ dangerouslySetInnerHTML: value, children }) {
+  if (value === void 0 || value === null) return;
+  if (typeof value !== "object" || !("__html" in value)) {
+    throw new Error("dangerouslySetInnerHTML should be in the form of {__html: ...}.");
+  }
+  if (children == null ? void 0 : children.length) {
+    throw new Error("dangerouslySetInnerHTML can not be used on an element that has children.");
+  }
+}
+function prepareCore(parent, core, slot) {
+  var _a6, _b, _c;
   try {
     (_a6 = parent.cache) != null ? _a6 : parent.cache = new ComponentCache(parent);
-    const isText = core[TEXT2] !== void 0;
+    const isText = core[TEXT] !== void 0;
     const isExistingCore = core instanceof ComponentCore;
-    const entity = isText || isExistingCore ? void 0 : resolveHotEntity(core.entity);
+    const entity = isText ? void 0 : resolveHotEntity(core.entity);
+    const loc = (_b = core.props) == null ? void 0 : _b[LOCATION];
     const hasExplicitKey = !isText && core.props && core.props.key !== void 0 && core.props.key !== null;
     let key;
     if (isText) {
-      key = ":text:";
+      key = "::text";
     } else if (hasExplicitKey) {
       key = core.props.key;
     } else if (typeof entity === "function") {
@@ -2948,13 +4173,18 @@ function prepareCore(parent, core) {
     } else {
       key = entity;
     }
-    return parent.cache.pick(
+    const isMatchedByOrder = is_reloading || isKeyed(core);
+    const picked = parent.cache.pick(
       key,
-      () => isText || isExistingCore ? core : constructFunc(core, parent)[CORE],
+      isMatchedByOrder ? void 0 : slot,
+      () => isText ? { [TEXT]: core[TEXT] } : isExistingCore ? core : constructFunc(core, parent)[CORE],
       entity
     );
+    picked.slot = slot;
+    if (loc) picked.location = loc;
+    return picked;
   } catch (e) {
-    if ((_b = core == null ? void 0 : core.component) == null ? void 0 : _b.componentDidCatch) {
+    if ((_c = core == null ? void 0 : core.component) == null ? void 0 : _c.componentDidCatch) {
       core.component.componentDidCatch(e);
     } else {
       throw e;
@@ -2962,13 +4192,10 @@ function prepareCore(parent, core) {
   }
 }
 function constructFunc(core, parent) {
-  var _a6;
   let comp = core;
-  if (core[TEXT2] === void 0) {
+  if (core[TEXT] === void 0) {
     let entity = core.entity;
     let memoized = false;
-    const loc = (_a6 = core == null ? void 0 : core.props) == null ? void 0 : _a6[LOCATION];
-    if (loc) delete core.props[LOCATION];
     if (typeof entity === "object") {
       if (entity[MEMOIZED]) {
         memoized = entity[MEMOIZED];
@@ -3022,9 +4249,9 @@ function constructFunc(core, parent) {
     } else {
       throw new Error(`Error in constructing component (${String(core.entity)}).`);
     }
-    if (loc) comp[CORE].location = loc;
     comp[CORE].entity = entity;
     registerComponentCore(comp[CORE]);
+    if (typeof entity === "function") onRollBack(() => unregisterComponentCore(comp[CORE]));
     if (core.container) {
       comp[CORE].container = core.container;
     }
@@ -3162,7 +4389,6 @@ var length_css_attributes_set = /* @__PURE__ */ new Set([
   "borderLeftWidth",
   "outlineWidth",
   "fontSize",
-  "lineHeight",
   "letterSpacing",
   "wordSpacing",
   "textIndent",
@@ -3190,309 +4416,242 @@ var boolean_html_attributes_set = /* @__PURE__ */ new Set([
   "playsInline",
   "allowFullScreen"
 ]);
+var attribute_names = {
+  htmlFor: "for",
+  acceptCharset: "accept-charset",
+  httpEquiv: "http-equiv",
+  xlinkHref: "xlink:href",
+  xlinkTitle: "xlink:title",
+  xmlLang: "xml:lang",
+  xmlSpace: "xml:space",
+  xmlnsXlink: "xmlns:xlink"
+};
+for (const name of [
+  "accent-height",
+  "alignment-baseline",
+  "arabic-form",
+  "baseline-shift",
+  "cap-height",
+  "clip-path",
+  "clip-rule",
+  "color-interpolation",
+  "color-interpolation-filters",
+  "color-profile",
+  "color-rendering",
+  "dominant-baseline",
+  "enable-background",
+  "fill-opacity",
+  "fill-rule",
+  "flood-color",
+  "flood-opacity",
+  "font-family",
+  "font-size",
+  "font-size-adjust",
+  "font-stretch",
+  "font-style",
+  "font-variant",
+  "font-weight",
+  "glyph-name",
+  "glyph-orientation-horizontal",
+  "glyph-orientation-vertical",
+  "horiz-adv-x",
+  "horiz-origin-x",
+  "image-rendering",
+  "letter-spacing",
+  "lighting-color",
+  "marker-end",
+  "marker-mid",
+  "marker-start",
+  "overline-position",
+  "overline-thickness",
+  "paint-order",
+  "panose-1",
+  "pointer-events",
+  "rendering-intent",
+  "shape-rendering",
+  "stop-color",
+  "stop-opacity",
+  "strikethrough-position",
+  "strikethrough-thickness",
+  "stroke-dasharray",
+  "stroke-dashoffset",
+  "stroke-linecap",
+  "stroke-linejoin",
+  "stroke-miterlimit",
+  "stroke-opacity",
+  "stroke-width",
+  "text-anchor",
+  "text-decoration",
+  "text-rendering",
+  "transform-origin",
+  "underline-position",
+  "underline-thickness",
+  "unicode-bidi",
+  "unicode-range",
+  "units-per-em",
+  "v-alphabetic",
+  "v-hanging",
+  "v-ideographic",
+  "v-mathematical",
+  "vector-effect",
+  "vert-adv-y",
+  "vert-origin-x",
+  "vert-origin-y",
+  "word-spacing",
+  "writing-mode",
+  "x-height"
+]) {
+  attribute_names[name.replace(/-(.)/g, (_, x) => x.toUpperCase())] = name;
+}
 
-// .tmp/src/components.jsx
-function doUpdates() {
-  clearTimeout(lilact_default.effect_timeout);
-  const _update_set = lilact_default.update_set;
-  const _update_cbs = lilact_default.update_cbs;
-  lilact_default.update_set = /* @__PURE__ */ new Set();
-  lilact_default.update_cbs = /* @__PURE__ */ new Set();
-  for (const u of _update_set) u.apply();
-  for (const cb of _update_cbs) cb();
-  processEffects();
+// .tmp/src/styles.jsx
+var STAGES = ["evaluate", "render", "later"];
+var evaluating = [];
+var { cache: cache2 } = emotion_css_esm_exports;
+function stageOf(module2) {
+  return evaluating.includes(module2) ? "evaluate" : isRendering() ? "render" : "later";
 }
-function processEffects() {
-  const _insertion_effects = lilact_default.insertion_effects;
-  const _layout_effects = lilact_default.layout_effects;
-  const _passive_effects = lilact_default.passive_effects;
-  lilact_default.insertion_effects = /* @__PURE__ */ new Set();
-  lilact_default.layout_effects = /* @__PURE__ */ new Set();
-  lilact_default.passive_effects = /* @__PURE__ */ new Set();
-  for (const ie of _insertion_effects) ie();
-  for (const le of _layout_effects) le();
-  requestAnimationFrame(() => {
-    for (const pe of _passive_effects) pe();
+function createGroup(replaced) {
+  var _a6, _b;
+  const sheet2 = new cache2.sheet.constructor({
+    key: `${cache2.key}-global`,
+    nonce: cache2.sheet.nonce,
+    container: cache2.sheet.container,
+    speedy: cache2.sheet.isSpeedy
   });
+  sheet2.before = (_b = (_a6 = replaced == null ? void 0 : replaced.sheet.tags[replaced.sheet.tags.length - 1]) == null ? void 0 : _a6.nextSibling) != null ? _b : null;
+  return { sheet: sheet2, inserted: {}, imports: /* @__PURE__ */ new Set() };
 }
-var generateComponentKey = (entity, props) => {
-  let key;
-  if (props.key !== void 0) {
-    key = /*':k:'+*/
-    props.key;
-  } else if (props.id !== void 0) {
-    key = ":i:" + props.id;
-  } else if (props.path !== void 0) {
-    key = ":p:" + props.path;
-  } else if (props[TEXT2] !== void 0) {
-    key = ":text:";
-  } else {
-    if (typeof entity === "string") {
-      key = ":t:" + entity;
-    } else if (entity == null ? void 0 : entity.name) {
-      key = entity.name;
-    } else {
-      key = "::";
-    }
-    if (props.name !== void 0) {
-      key = key + ":" + props.name;
-    } else if (props.path !== void 0) {
-      key = key + ":" + props.path;
-    }
+function currentGroup(module2) {
+  var _a6, _b, _c;
+  const groups = (_a6 = module2.groups) != null ? _a6 : module2.groups = {};
+  const stage = stageOf(module2);
+  const previous = (_b = module2.previous_groups) == null ? void 0 : _b[stage];
+  if (!groups[stage] || groups[stage].is_old) {
+    const old = (_c = groups[stage]) != null ? _c : previous;
+    groups[stage] = createGroup(old);
+    if (old && !module2.previous_groups) old.sheet.flush();
   }
-  return key;
-};
-var Component = class {
-  /**
-  * Component state used to drive rendering.
-  * Update it with `setState()` to trigger a re-render.
-  * @type {object}
-  */
-  get state() {
-    return this[CORE].state;
-  }
-  set state(v) {
-    if (this[CORE].state === void 0) {
-      this[CORE].state = v;
-    } else {
-      throw new Error("Assigning component state this way is not allowed.");
-    }
-  }
-  /**
-  * Component context.
-  * @type {any}
-  * @protected
-  */
-  get context() {
-    return this[CORE].context;
-  }
-  set context(v) {
-    throw new Error("Assigning component context this way is not allowed.");
-  }
-  /**
-  * Component context value.
-  * Use it to access shared data provided by an outer component/system.
-  * @type {any}
-  */
-  get type() {
-    return this[CORE].entity;
-  }
-  set type(v) {
-    throw new Error("Component type is immutable.");
-  }
-  /**
-  * Props passed into the component instance.
-  * Use it as read-only input when rendering.
-  * @type {any}
-  */
-  get props() {
-    return this[CORE].props;
-  }
-  set props(v) {
-    throw new Error("Assigning component props this way is not allowed.");
-  }
-  /**
-  * A reference associated with the component to be used with useRef.
-  * Can be used to expose the component instance or an underlying DOM node.
-  * @type {any}
-  */
-  get ref() {
-    return this[CORE].ref;
-  }
-  set ref(v) {
-    throw new Error("Component ref is immutable.");
-  }
-  /**
-  * A unique identifier for the component instance. 
-  * The key is immutable and can only be set when the component is declared.
-  * @type {string|number}
-  */
-  get key() {
-    return this[CORE].props.key;
-  }
-  set key(v) {
-    throw new Error("Component key is immutable.");
-  }
-  /**
-  * The displayed name for the component. It is overridable.
-  * It can also be set for function components.
-  * @type {string}
-  */
-  get displayName() {
-    const entity = this[CORE].entity;
-    if (entity == null ? void 0 : entity.displayName) {
-      return entity.displayName;
-    }
-    if (typeof entity === "string") {
-      return entity;
-    }
-    if (typeof entity === "function") {
-      return entity.name || "Component";
-    }
-    return "Component";
-  }
-  constructor(props) {
-    this[CORE] = new ComponentCore(this, props);
-  }
-  /**
-  * Force the component to re-render even if no state/props change.
-  * Useful for imperative updates.
-  * @returns {void}
-  */
-  forceUpdate(callback) {
-    NATIVE_TIMERS.clearTimeout(lilact_default.update_timeout);
-    lilact_default.update_set.add(this[CORE].container || this[CORE]);
-    if (callback) lilact_default.update_cbs.add(callback.bind(this));
-    lilact_default.update_timeout = NATIVE_TIMERS.setTimeout(doUpdates, lilact_default.update_interval_margin);
-  }
-  /**
-  * Update component state.
-  * Accepts a partial state (or a function returning partial state) and schedules a re-render.
-  * @param {any} new state
-  * @param {any} callback to called after updates.
-  * @returns {void}
-  */
-  setState(next_state, callback) {
-    if (this.getSnapshotBeforeUpdate !== void 0) {
-      this[CORE].last_snapshot = this.getSnapshotBeforeUpdate(this[CORE].props, this.state);
-    }
-    this[CORE].next_state = next_state;
-    this.forceUpdate(callback ? callback.bind(this) : void 0);
-  }
-  /* User Functions
-  	
-  	static defaultProps
-  
-  	render							 () {}
-  
-  	componentWillReceiveProps		 (next_props)
-  	componentWillUpdate				 (next_props, next_state)
-  	componentDidCatch				 (error, info) 	{}
-  	componentDidMount				 () 			{}
-  	componentDidUpdate				 (prevProps, prevState, last_snapshot) {}
-  	componentWillUnmount			 () {}
-  	getSnapshotBeforeUpdate			 (prevProps, prevState) {}
-  	shouldComponentUpdate			 (nextProps, nextState) {}
-  	getChildContext					 ()
-  
-  	static getDerivedStateFromError	 (error) {}
-  	static getDerivedStateFromProps	 (props, state) {}
-  	static contextType
-  	*/
-};
-var HTMLComponent = class extends Component {
-  constructor(entity, props) {
-    super(props);
-    this[CORE].entity = entity;
-    if (entity === "svg") {
-      this[CORE].is_svg = true;
-    }
-  }
-  render() {
-    return this[CORE].props.children;
-  }
-};
-var RootComponent = class extends HTMLComponent {
-  constructor(element, props) {
-    super(":root:", props);
-    __publicField(this, "displayName", "Root");
-    if (typeof this.element === "string") {
-      element = document.querySelector(element);
-    }
-    element.innerHTML = "";
-    this[CORE].element = element;
-    for (const ch2 of props.children) {
-      if (ch2[CORE]) ch2[CORE].container = this[CORE];
-      else ch2.container = this[CORE];
-    }
-  }
-};
-function createComponent2(entity, props = {}, ...children) {
-  if (typeof entity !== "string" && typeof entity !== "function") {
-    if (typeof entity !== "object" || !entity[MEMOIZED]) {
-      throw new Error("Invalid entity for createComponent.");
-    }
-  }
-  for (let i2 = 0; i2 < children.length; i2++) {
-    let ch2 = children[i2];
-    if (ch2 === void 0 || ch2 === null || typeof ch2 === "boolean") {
-      children.splice(i2, 1);
-      i2--;
-      continue;
-    }
-    if (["number", "bigint"].indexOf(typeof ch2) !== -1) {
-      ch2 = ch2.toString();
-    }
-    if (typeof ch2 === "string") {
-      children[i2] = { [TEXT2]: ch2 };
-    } else {
-      children[i2] = ch2;
-    }
-  }
-  props.key = generateComponentKey(entity, props);
-  props.children = children;
-  return { entity, props, [CORE]: null };
+  return groups[stage];
 }
-function createRoot(element) {
-  let root;
-  return {
-    render(component) {
-      if (!root) {
-        root = new RootComponent(element, { children: [component] });
-        lilact_default.roots.add(root[CORE]);
-        root.forceUpdate();
-        return root;
-      } else {
-        throw new Error("root already rendered!");
-      }
-    },
-    unmount() {
-      if (root) {
-        root[CORE].cleanup();
-        element.innerHTML = "";
-      }
-    },
-    getCore() {
-      return root[CORE];
+function addStyles(module2, args) {
+  var _a6, _b;
+  const { sheet: sheet2, inserted } = currentGroup(module2);
+  const { sheet: main_sheet, inserted: main_inserted } = cache2;
+  if (!((_a6 = sheet2.before) == null ? void 0 : _a6.isConnected)) sheet2.before = (_b = main_sheet.tags[0]) != null ? _b : null;
+  cache2.sheet = sheet2;
+  cache2.inserted = inserted;
+  try {
+    injectGlobal(...args);
+  } finally {
+    cache2.sheet = main_sheet;
+    cache2.inserted = main_inserted;
+  }
+  setActive(module2, !module2.is_inactive);
+}
+function setActive(module2, is_active) {
+  var _a6, _b, _c;
+  module2.is_inactive = !is_active;
+  for (const stage of STAGES) {
+    for (const tag of (_c = (_b = (_a6 = module2.groups) == null ? void 0 : _a6[stage]) == null ? void 0 : _b.sheet.tags) != null ? _c : []) {
+      if (is_active) tag.removeAttribute("media");
+      else tag.setAttribute("media", "not all");
     }
+  }
+}
+function refresh() {
+  if (evaluating.length) return;
+  const used = /* @__PURE__ */ new Set();
+  const visit = (module2) => {
+    var _a6, _b;
+    if (used.has(module2)) return;
+    used.add(module2);
+    for (const stage of STAGES) (_b = (_a6 = module2.groups) == null ? void 0 : _a6[stage]) == null ? void 0 : _b.imports.forEach(visit);
   };
-}
-function createPortal(children, element) {
-  return createComponent2(lilact_default.Portal, { "view": element }, children);
-}
-function cloneComponent(component, propsPatch, ...children) {
-  const cc = { entity: component.entity, props: { ...component.props, ...propsPatch }, [CORE]: null };
-  if (children == null ? void 0 : children.length) {
-    cc.props.children = children;
+  const modules = Object.values(required_scripts);
+  for (const module2 of modules) if (module2.is_root) visit(module2);
+  for (const module2 of modules) {
+    if (used.has(module2) === Boolean(module2.is_inactive)) setActive(module2, used.has(module2));
   }
-  return cc;
 }
-var cloneElement = cloneComponent;
-function render(component, element) {
-  if (component[CORE] && (component[CORE].container || component[CORE].parent)) {
-    throw new Error("Component is already in use");
+function addImport(module2, importer) {
+  if (importer) {
+    currentGroup(importer).imports.add(module2);
+  } else if (!module2.is_root) {
+    module2.is_root = !Object.values(required_scripts).some((x) => STAGES.some((stage) => {
+      var _a6, _b;
+      return (_b = (_a6 = x.groups) == null ? void 0 : _a6[stage]) == null ? void 0 : _b.imports.has(module2);
+    }));
   }
-  return createRoot(element).render(component);
+  refresh();
 }
-function memo(component) {
-  if (typeof component === "object") {
-    component[MEMOIZED] = true;
-  } else {
-    component = { component, [MEMOIZED]: true, [CORE]: null };
+function beginModule(module2) {
+  var _a6;
+  module2.previous_groups = (_a6 = module2.groups) != null ? _a6 : {};
+  module2.groups = {};
+  evaluating.push(module2);
+}
+function endEvaluation(module2) {
+  const index2 = evaluating.lastIndexOf(module2);
+  if (index2 !== -1) evaluating.splice(index2, 1);
+}
+function endModule(module2, is_successful) {
+  endEvaluation(module2);
+  const { groups, previous_groups } = module2;
+  const removed = is_successful ? previous_groups : groups;
+  module2.previous_groups = void 0;
+  if (!is_successful) module2.groups = previous_groups;
+  for (const stage of STAGES) {
+    if (!removed[stage]) continue;
+    if (is_successful && stage !== "evaluate" && !groups[stage]) {
+      groups[stage] = previous_groups[stage];
+      groups[stage].is_old = true;
+    } else {
+      removed[stage].sheet.flush();
+    }
   }
-  return component;
+  refresh();
 }
-var createElement = createComponent2;
-var current_component = [];
-var update_set = /* @__PURE__ */ new Set();
-var update_cbs = /* @__PURE__ */ new Set();
-var roots = /* @__PURE__ */ new Set();
-var layout_effects = /* @__PURE__ */ new Set();
-var insertion_effects = /* @__PURE__ */ new Set();
-var passive_effects = /* @__PURE__ */ new Set();
-var update_timeout = void 0;
-var effect_timeout = void 0;
-var update_interval_margin = 0;
+function setStylesheet(module2, css2) {
+  module2.code = String(css2);
+  module2.loaded = true;
+  beginModule(module2);
+  addStyles(module2, [module2.code]);
+  endModule(module2, true);
+}
+function isStylesheet(path2) {
+  return /\.css(\?.*)?$/.test(path2);
+}
+var emotions = /* @__PURE__ */ new WeakMap();
+function emotionOf(module2) {
+  if (!module2) return emotion;
+  if (!emotions.has(module2)) {
+    const scoped = { ...emotion, injectGlobal: (...args) => addStyles(module2, args) };
+    scoped.default = scoped;
+    emotions.set(module2, scoped);
+  }
+  return emotions.get(module2);
+}
+var emotion = {
+  ...emotion_css_esm_exports,
+  injectGlobal(...args) {
+    const module2 = evaluating[evaluating.length - 1];
+    if (module2) addStyles(module2, args);
+    else injectGlobal(...args);
+  },
+  flush() {
+    var _a6;
+    flush();
+    for (const module2 of Object.values(required_scripts)) {
+      for (const stage of STAGES) {
+        const group = (_a6 = module2.groups) == null ? void 0 : _a6[stage];
+        group == null ? void 0 : group.sheet.flush();
+        if (group) group.inserted = {};
+      }
+    }
+  }
+};
+emotion.default = emotion;
 
 // .tmp/src/hooks.jsx
 var hooks_exports = {};
@@ -3631,62 +4790,60 @@ function useRef(initialValue = null) {
   }
   return hk;
 }
-async function useLayoutEffect(effect, deps) {
+function checkDeps(name, deps) {
   if (deps !== void 0 && !Array.isArray(deps) && deps !== null && typeof deps !== "object") {
-    throw new Error("Layout effect dependencies must be an array, object or omitted.");
+    throw new Error(`${name} dependencies must be an array, object or omitted.`);
   }
+}
+function scheduleEffect(name, effects, effect, deps) {
+  var _a6;
+  checkDeps(name, deps);
   const hk = useHook();
+  const core = lilact_default.current_component[0];
   if (!isEmpty(hk)) {
-    if (deps !== void 0 && (hk == null ? void 0 : hk.deps) !== void 0 && shallowEqual(deps, hk.deps)) return;
+    if (deps !== void 0 && hk.deps !== void 0 && shallowEqual(deps, hk.deps)) return;
   }
-  if (hk == null ? void 0 : hk.cleanup) {
-    await hk.cleanup();
+  const attempt = async (func) => {
+    try {
+      await func();
+    } catch (e) {
+      if (!catchLateError(core, e)) throw e;
+    }
+  };
+  const cleanup = () => attempt(() => {
+    const func = hk.cleanup;
     hk.cleanup = void 0;
-  }
-  hk.deps = deps;
-  lilact_default.layout_effects.add(async () => {
-    hk.cleanup = await effect();
+    if (typeof func === "function") return func();
   });
+  const run2 = () => attempt(async () => {
+    if (core.is_unmounted) return;
+    if (hk.cleanup) cleanup();
+    let result2 = effect();
+    if (isThenable(result2)) result2 = await result2;
+    hk.cleanup = result2;
+    if (core.is_unmounted) cleanup();
+  });
+  const scheduled = { cleanup, run: run2 };
+  const previous_deps = hk.deps;
+  hk.deps = deps;
+  const cancel = () => {
+    hk.deps = previous_deps;
+    effects.delete(scheduled);
+  };
+  onRollBack(cancel);
+  (_a6 = core.scheduled_effects) != null ? _a6 : core.scheduled_effects = [];
+  core.scheduled_effects.push({ add: () => effects.add(scheduled), cancel });
   NATIVE_TIMERS.clearTimeout(lilact_default.effect_timeout);
   lilact_default.effect_timeout = NATIVE_TIMERS.setTimeout(lilact_default.processEffects, 0);
 }
-async function useEffect(effect, deps) {
-  if (deps !== void 0 && !Array.isArray(deps) && deps !== null && typeof deps !== "object") {
-    throw new Error("Effect dependencies must be an array, object or omitted.");
-  }
-  const hk = useHook();
-  if (!isEmpty(hk)) {
-    if (deps !== void 0 && (hk == null ? void 0 : hk.deps) !== void 0 && shallowEqual(deps, hk.deps)) return;
-  }
-  if (hk == null ? void 0 : hk.cleanup) {
-    await hk.cleanup();
-    hk.cleanup = void 0;
-  }
-  hk.deps = deps;
-  lilact_default.passive_effects.add(async () => {
-    hk.cleanup = await effect();
-  });
-  NATIVE_TIMERS.clearTimeout(lilact_default.effect_timeout);
-  lilact_default.effect_timeout = NATIVE_TIMERS.setTimeout(lilact_default.processEffects, 0);
+function useLayoutEffect(effect, deps) {
+  scheduleEffect("Layout effect", lilact_default.layout_effects, effect, deps);
 }
-async function useInsertionEffect(effect, deps) {
-  if (deps !== void 0 && !Array.isArray(deps) && deps !== null && typeof deps !== "object") {
-    throw new Error("Insertion effect dependencies must be an array, object, or omitted.");
-  }
-  const hk = useHook();
-  if (!isEmpty(hk)) {
-    if (deps !== void 0 && (hk == null ? void 0 : hk.deps) !== void 0 && shallowEqual(deps, hk.deps)) return;
-  }
-  if (hk == null ? void 0 : hk.cleanup) {
-    await hk.cleanup();
-    hk.cleanup = void 0;
-  }
-  hk.deps = deps;
-  lilact_default.insertion_effects.add(async () => {
-    hk.cleanup = await effect();
-  });
-  NATIVE_TIMERS.clearTimeout(lilact_default.effect_timeout);
-  lilact_default.effect_timeout = NATIVE_TIMERS.setTimeout(lilact_default.processEffects, 0);
+function useEffect(effect, deps) {
+  scheduleEffect("Effect", lilact_default.passive_effects, effect, deps);
+}
+function useInsertionEffect(effect, deps) {
+  scheduleEffect("Insertion effect", lilact_default.insertion_effects, effect, deps);
 }
 function useMemo(factory, deps) {
   if (deps !== void 0 && !Array.isArray(deps) && deps !== null && typeof deps !== "object") {
@@ -3766,12 +4923,33 @@ function useDeferredValue(value, initialValue) {
   return deferred;
 }
 function useImperativeHandle(ref, factory, deps) {
-  if (deps !== void 0 && (ref == null ? void 0 : ref.deps) !== void 0 && shallowEqual(deps, ref.deps)) return;
-  ref.deps = deps;
-  if (typeof (ref == null ? void 0 : ref.current) !== "object") {
-    ref.current = {};
-  }
-  Object.assign(ref.current, factory());
+  var _a6;
+  checkDeps("Imperative handle", deps);
+  const hk = useHook();
+  const core = lilact_default.current_component[0];
+  if (hk.ref === ref && deps !== void 0 && hk.deps !== void 0 && shallowEqual(deps, hk.deps)) return;
+  const set = () => {
+    var _a7;
+    (_a7 = hk.cleanup) == null ? void 0 : _a7.call(hk);
+    hk.cleanup = void 0;
+    hk.ref = ref;
+    hk.deps = deps;
+    if (!ref) return;
+    const value = factory();
+    if (typeof ref === "function") {
+      ref(value);
+      hk.cleanup = () => ref(null);
+    } else if (!core.entity[FORWARDED]) {
+      Object.assign(ref.current, value);
+    } else {
+      ref.current = value;
+      hk.cleanup = () => {
+        if (ref.current === value) ref.current = null;
+      };
+    }
+  };
+  (_a6 = core.handles) != null ? _a6 : core.handles = [];
+  core.handles.push(set);
 }
 function useDebugValue(val, formatter = (x) => x) {
   if (true) {
@@ -3780,381 +4958,6 @@ function useDebugValue(val, formatter = (x) => x) {
 }
 function startTransition(transition) {
   transition();
-}
-
-// .tmp/src/run.jsx
-var run_exports = {};
-__export(run_exports, {
-  lazy: () => lazy,
-  require: () => require2,
-  required_scripts: () => required_scripts,
-  run: () => run,
-  runScripts: () => runScripts
-});
-function joinPaths(basePath, relativePath) {
-  const absolute = relativePath.startsWith("/");
-  const parts = (absolute ? "" : basePath).split("/").filter(Boolean);
-  if (!absolute && !basePath.endsWith("/")) {
-    parts.pop();
-  }
-  for (const part of relativePath.split("/")) {
-    if (!part || part === ".") continue;
-    if (part === "..") {
-      parts.pop();
-    } else {
-      parts.push(part);
-    }
-  }
-  return `${absolute ? "/" : ""}${parts.join("/")}`;
-}
-function asError(value, fallback = "Unknown error") {
-  if (value instanceof Error) return value;
-  if ((value == null ? void 0 : value.error) instanceof Error) return value.error;
-  const error2 = new Error(
-    (value == null ? void 0 : value.message) == null ? fallback : String(value.message)
-  );
-  if (value && typeof value === "object") {
-    if (value.name) error2.name = value.name;
-    if (value.stack) error2.stack = value.stack;
-    for (const key of Object.keys(value)) {
-      if (!(key in error2)) {
-        error2[key] = value[key];
-      }
-    }
-  }
-  return error2;
-}
-function markSource(value, path2) {
-  const error2 = asError(value);
-  if (!error2.lilact_source) {
-    error2.lilact_source = { path: path2 };
-  }
-  return error2;
-}
-function report(value, path2) {
-  const error2 = markSource(value, path2);
-  if (error2.isTraced) {
-    return error2;
-  }
-  if (typeof lilact_default.traceError === "function") {
-    return lilact_default.traceError(error2, path2);
-  }
-  lilact_default.error = error2;
-  return error2;
-}
-var required_scripts = {};
-function createModule(path2, {
-  code: code2 = ""
-} = {}) {
-  const module2 = {
-    path: path2,
-    code: String(code2),
-    mappings: [],
-    meta: {},
-    exports: {},
-    loaded: false,
-    request: void 0,
-    error: void 0
-  };
-  required_scripts[path2] = module2;
-  return module2;
-}
-function loadModule(path2, options2 = {}) {
-  var _a6, _b, _c, _d;
-  if ((_a6 = lilact_default.importObjectPaths) == null ? void 0 : _a6[path2]) {
-    return lilact_default.importObjectPaths[path2];
-  }
-  if ((_b = options2.requirer) == null ? void 0 : _b.path) {
-    path2 = joinPaths(options2.requirer.path, path2);
-  }
-  const loadAsync = Boolean(lilact_default[LAZY]) || Boolean(options2.isLazy);
-  const module2 = getOrCreateModule(path2, {});
-  if (module2.loaded && !options2.forceReload) {
-    return module2.exports;
-  }
-  if (path2.startsWith("#")) {
-    const element = document.getElementById(path2.slice(1));
-    if (!element) {
-      throw report(
-        new Error(`Required element not found (${path2})`),
-        path2
-      );
-    }
-    return run(
-      element.textContent || "",
-      path2,
-      { forceReload: options2.forceReload }
-    );
-  }
-  if (loadAsync) {
-    lilact_default[LAZY] = false;
-    if (module2.request && !options2.forceReload) {
-      return module2.request;
-    }
-    return loadAsyncResource(path2, module2, options2);
-  }
-  const resolved = (_d = (_c = lilact_default).resolver) == null ? void 0 : _d.call(_c, path2);
-  if (resolved != null) {
-    if (path2.endsWith(".css")) {
-      injectGlobal(String(resolved));
-      module2.code = String(resolved);
-      module2.loaded = true;
-      return void 0;
-    }
-    return run(
-      String(resolved),
-      path2,
-      { forceReload: options2.forceReload }
-    );
-  }
-  const request = new XMLHttpRequest();
-  try {
-    request.open("GET", path2, false);
-    request.send(null);
-  } catch (value) {
-    throw report(value, path2);
-  }
-  if (request.status >= 200 && request.status < 300) {
-    if (path2.endsWith(".css")) {
-      module2.code = request.responseText;
-      injectGlobal(module2.code);
-      module2.loaded = true;
-      return void 0;
-    }
-    return run(
-      request.responseText,
-      path2,
-      { forceReload: true }
-    );
-  }
-  throw report(
-    new Error(
-      `Unable to load ${path2}: HTTP ${request.status || 0}`
-    ),
-    path2
-  );
-}
-function require2(path2) {
-  let options2 = {};
-  if (arguments.length === 2 && arguments[1] && typeof arguments[1] === "object") {
-    options2 = arguments[1];
-  }
-  return loadModule(path2, options2);
-}
-function makeImportsObject(mod, options2 = {}) {
-  var _a6;
-  (_a6 = mod.importsObject) != null ? _a6 : mod.importsObject = {};
-  for (const key of Object.keys(mod.importsObject)) {
-    delete mod.importsObject[key];
-  }
-  for (const path2 in mod.meta.imports) {
-    const imps = mod.meta.imports[path2];
-    const exps = loadModule(path2, {
-      requirer: mod,
-      forceReload: options2.forceReload
-    });
-    for (const i2 in imps.named_imports) {
-      if (i2 === "") continue;
-      const exportedName = imps.named_imports[i2];
-      if (!Object.prototype.hasOwnProperty.call(exps, exportedName)) {
-        throw new Error(
-          `Imported module does not export any "${i2}".`
-        );
-      }
-      mod.importsObject[i2] = exps[exportedName];
-    }
-    for (const i2 of imps.import_defaults) {
-      if (!Object.prototype.hasOwnProperty.call(exps, "default")) {
-        throw new Error(
-          "Imported module does not export a default."
-        );
-      }
-      mod.importsObject[i2] = exps.default;
-    }
-    for (const i2 of imps.import_stars) {
-      mod.importsObject[i2] = { ...exps };
-    }
-  }
-  return mod.importsObject;
-}
-function exportEntries(value) {
-  return value && typeof value === "object" ? value : { default: value };
-}
-function replaceReloadedExports(previousExports2, nextExports2) {
-  if (!previousExports2) return;
-  const oldExports = exportEntries(previousExports2);
-  const newExports = exportEntries(nextExports2);
-  for (const name of Object.keys(oldExports)) {
-    const oldExport = oldExports[name];
-    const newExport = newExports[name];
-    if (typeof oldExport === "function" && typeof newExport === "function") {
-      replaceAllComponentInstances(oldExport, newExport);
-    }
-  }
-}
-function run(jsx, path = `InlineJSX-${++lilact_default.eval_num}`, options = {}) {
-  var _a6, _b, _c;
-  let module = required_scripts[path];
-  const previousExports = (module == null ? void 0 : module.loaded) ? module.exports : void 0;
-  if (!module) {
-    module = createModule(path, {
-      code: jsx
-    });
-  } else {
-    module.path = path;
-    module.code = String(jsx);
-    module.mappings = [];
-    module.exports = {};
-    module.loaded = false;
-    module.error = void 0;
-    module.meta = {};
-  }
-  let processed;
-  try {
-    processed = lilact_default.transpileJSX(String(jsx), {
-      path,
-      mappings: module.mappings,
-      meta: module.meta,
-      factory: "createComponent",
-      appendSourcemap: true,
-      injectTraceLabels: true,
-      produceCJS: true,
-      addLocationProp: true,
-      blocksInfo: lilact_default.blocksInfo
-    });
-  } catch (value) {
-    const error2 = asError(value);
-    (_a6 = error2.fileName) != null ? _a6 : error2.fileName = path;
-    (_b = error2.lilact_source) != null ? _b : error2.lilact_source = { path };
-    error2.sourcePhase = "transpile";
-    module.error = error2;
-    lilact_default.error = error2;
-    throw error2;
-  }
-  if (typeof lilact_default.scanBlockLabels === "function") {
-    lilact_default.scanBlockLabels(processed, path);
-  }
-  try {
-    globalThis.Lilact = lilact_default;
-    globalThis.createComponent = lilact_default.createComponent;
-    globalThis.Fragment = lilact_default.Fragment;
-    const result = eval(processed);
-    module.loaded = true;
-    const nextExports = isEmpty(module.exports) ? result : module.exports;
-    replaceReloadedExports(previousExports, nextExports);
-    return nextExports;
-  } catch (value) {
-    const error2 = report(value, path);
-    (_c = error2.sourcePhase) != null ? _c : error2.sourcePhase = "runtime";
-    module.error = error2;
-    throw error2;
-  }
-}
-function getOrCreateModule(path2, options2 = {}) {
-  return required_scripts[path2] || createModule(path2, options2);
-}
-function loadAsyncResource(path2, module2, options2 = {}) {
-  var _a6, _b;
-  let source;
-  try {
-    const resolved = (_b = (_a6 = lilact_default).resolver) == null ? void 0 : _b.call(_a6, path2);
-    if (resolved == null) {
-      if (module2.code && !module2.loaded) {
-        source = Promise.resolve(module2.code);
-      } else {
-        source = fetch(path2).then((response) => {
-          if (!response.ok) {
-            throw report(
-              new Error(
-                `Unable to load ${path2}: HTTP ${response.status}`
-              ),
-              path2
-            );
-          }
-          return response.text();
-        });
-      }
-    } else {
-      source = Promise.resolve(resolved);
-    }
-  } catch (value) {
-    source = Promise.reject(report(value, path2));
-  }
-  let request;
-  request = Promise.resolve(source).then((sourceText) => {
-    module2.code = String(sourceText);
-    if (path2.endsWith(".css")) {
-      injectGlobal(module2.code);
-      module2.loaded = true;
-      return void 0;
-    }
-    return run(module2.code, path2, options2);
-  }).then((result2) => {
-    var _a7;
-    return (_a7 = result2 == null ? void 0 : result2.default) != null ? _a7 : result2;
-  }).catch((error2) => {
-    module2.error = report(error2, path2);
-    throw module2.error;
-  }).finally(() => {
-    if (module2.request === request) {
-      module2.request = void 0;
-    }
-  });
-  module2.request = request;
-  return request;
-}
-function lazy(factory) {
-  let status = "pending";
-  let result2;
-  lilact_default[LAZY] = true;
-  try {
-    result2 = factory();
-  } catch (error2) {
-    status = "error";
-    result2 = error2;
-  } finally {
-    lilact_default[LAZY] = false;
-  }
-  if (lilact_default.isThenable(result2)) {
-    result2.then(
-      (value) => {
-        status = "success";
-        result2 = value;
-      },
-      (error2) => {
-        status = "error";
-        result2 = error2;
-      }
-    );
-  } else if (status !== "error") {
-    status = "success";
-  }
-  function LazyComponent(props) {
-    var _a6;
-    if (status === "pending" || status === "error") {
-      throw result2;
-    }
-    const Component2 = (_a6 = result2 == null ? void 0 : result2.default) != null ? _a6 : result2;
-    return createComponent(Component2, { ...props });
-  }
-  return LazyComponent;
-}
-function scriptTags() {
-  return Array.from(
-    document.querySelectorAll('script[type="text/jsx"]')
-  ).map((element) => ({
-    src: element.getAttribute("src"),
-    content: element.textContent || ""
-  }));
-}
-async function runScripts() {
-  for (const script of scriptTags()) {
-    if (script.src) {
-      await require2(script.src);
-    } else if (script.content) {
-      run(script.content);
-    }
-  }
 }
 
 // .tmp/src/transition.jsx
@@ -4367,94 +5170,15 @@ function SwitchTransition({
     }
   };
   return createComponent("div", { "style": { position: "relative" } }, childArray.map((child, index2) => {
-    var _a6;
-    const key = ((_a6 = child == null ? void 0 : child.props) == null ? void 0 : _a6.key) || index2;
+    const key = isKeyed(child) ? child.props.key : index2;
     const isIncoming = key === activeKey;
     const isOutgoing = key === exitingKey;
     const inProp = isIncoming ? enterAllowed : isOutgoing ? !exitStarted : false;
-    return createComponent(CSSTransition, { ...csstProps, "key": key, "in": inProp, "timeout": timeout, "classNames": classNames, "mountOnEnter": mountOnEnter, "unmountOnExit": unmountOnExit, "appear": appear, "onEnter": onEnter, "onExiting": onExiting, "onEntered": handleEntered(key), "onExited": handleExited(key) }, createComponent("div", { "style": { position: "absolute", inset: 0 } }, child));
+    return createComponent(CSSTransition, { "key": key, "in": inProp, "timeout": timeout, "classNames": classNames, "mountOnEnter": mountOnEnter, "unmountOnExit": unmountOnExit, "appear": appear, "onEnter": onEnter, "onExiting": onExiting, "onEntered": handleEntered(key), "onExited": handleExited(key), ...csstProps }, createComponent("div", { "style": { position: "absolute", inset: 0 } }, child));
   }));
 }
 function TransitionGroup({ children }) {
   return children;
-}
-
-// .tmp/src/events.jsx
-var events_exports = {};
-__export(events_exports, {
-  SyntheticEvent: () => SyntheticEvent,
-  addWrappedEventListener: () => addWrappedEventListener,
-  createSyntheticEvent: () => createSyntheticEvent,
-  releaseSyntheticEvent: () => releaseSyntheticEvent,
-  wrapListener: () => wrapListener
-});
-var SyntheticEvent = class {
-  constructor(nativeEvent, currentTarget) {
-    var _a6;
-    this.nativeEvent = nativeEvent;
-    this.type = nativeEvent.type;
-    this.target = nativeEvent.target || nativeEvent.srcElement || null;
-    this.currentTarget = currentTarget || nativeEvent.currentTarget || null;
-    this.timeStamp = (_a6 = nativeEvent.timeStamp) != null ? _a6 : Date.now();
-    this.defaultPrevented = !!nativeEvent.defaultPrevented;
-    let propagationStopped = false;
-    this.isDefaultPrevented = () => this.defaultPrevented;
-    this.isPropagationStopped = () => propagationStopped;
-    this.preventDefault = () => {
-      var _a7;
-      (_a7 = nativeEvent.preventDefault) == null ? void 0 : _a7.call(nativeEvent);
-      this.defaultPrevented = true;
-    };
-    this.stopPropagation = () => {
-      var _a7;
-      (_a7 = nativeEvent.stopPropagation) == null ? void 0 : _a7.call(nativeEvent);
-      propagationStopped = true;
-    };
-    this.persist = () => {
-    };
-    this.isPersistent = () => true;
-    for (let source = nativeEvent; source && source !== Object.prototype; source = Object.getPrototypeOf(source)) {
-      for (const key of Object.getOwnPropertyNames(source)) {
-        if (key === "constructor" || key in this) continue;
-        Object.defineProperty(this, key, {
-          configurable: true,
-          enumerable: true,
-          get() {
-            const value = nativeEvent[key];
-            return typeof value === "function" ? value.bind(nativeEvent) : value;
-          }
-        });
-      }
-    }
-  }
-};
-function createSyntheticEvent(nativeEvent, currentTarget) {
-  return new SyntheticEvent(nativeEvent, currentTarget);
-}
-function releaseSyntheticEvent(event) {
-  if (event) event.currentTarget = null;
-}
-function wrapListener(fn, opts = {}) {
-  const { stopPropagationOnTrueReturn = false } = opts;
-  return function handler(nativeEvent) {
-    const event = createSyntheticEvent(
-      nativeEvent,
-      this || nativeEvent.currentTarget || null
-    );
-    try {
-      const result2 = fn(event);
-      if (stopPropagationOnTrueReturn && result2 === true) {
-        event.stopPropagation();
-      }
-    } finally {
-      releaseSyntheticEvent(event);
-    }
-  };
-}
-function addWrappedEventListener(target, type, fn, options2 = {}) {
-  const handler = wrapListener(fn, options2);
-  target.addEventListener(type, handler, options2);
-  return () => target.removeEventListener(type, handler, options2);
 }
 
 // .tmp/src/redux.jsx
@@ -4639,7 +5363,7 @@ function run_timer() {
       due_timers.push(timer);
     }
   }
-  let first_error;
+  const errors = [];
   for (const timer of due_timers) {
     if (timer[CLEARED] || all_timers.get(timer[IDX]) !== timer) {
       all_timers.delete(timer[IDX]);
@@ -4648,7 +5372,7 @@ function run_timer() {
     try {
       timer[CALLBACK](...timer[ARGS]);
     } catch (error2) {
-      first_error != null ? first_error : first_error = error2;
+      errors.push(error2);
     }
     if (timer[CLEARED]) {
       all_timers.delete(timer[IDX]);
@@ -4665,9 +5389,9 @@ function run_timer() {
     }
   }
   schedule_next_timer();
-  if (first_error !== void 0) {
+  for (const error2 of errors) {
     NATIVE_TIMERS.setTimeout(() => {
-      throw first_error;
+      throw error2;
     }, 0);
   }
 }
@@ -4780,252 +5504,6 @@ function animationFramePromise() {
   });
 }
 
-// .tmp/src/errors.jsx
-var errors_exports = {};
-__export(errors_exports, {
-  asError: () => asError2,
-  blocksInfo: () => blocksInfo,
-  error: () => error,
-  globalErrorHandler: () => globalErrorHandler,
-  scanBlockLabels: () => scanBlockLabels,
-  traceError: () => traceError
-});
-function isSafari() {
-  const userAgent = navigator.userAgent;
-  return /Safari/.test(userAgent) && !/Chrome|Chromium|CriOS|FxiOS|EdgiOS|OPiOS/.test(userAgent);
-}
-function number(value) {
-  const result2 = Number(value);
-  return Number.isFinite(result2) ? result2 : null;
-}
-function asError2(value) {
-  if (value instanceof Error) return value;
-  if ((value == null ? void 0 : value.error) instanceof Error) return value.error;
-  const error2 = new Error(
-    (value == null ? void 0 : value.message) == null ? String(value) : String(value.message)
-  );
-  if (value && typeof value === "object") {
-    if (value.name) error2.name = value.name;
-    if (value.stack) error2.stack = value.stack;
-    for (const key of Object.keys(value)) {
-      if (!(key in error2)) error2[key] = value[key];
-    }
-  }
-  return error2;
-}
-function isParserError(error2) {
-  return (error2 == null ? void 0 : error2.name) === "JSXParserError";
-}
-function stackLocation(stack) {
-  if (typeof stack !== "string") return null;
-  for (const line2 of stack.split(/\r?\n/)) {
-    const match2 = line2.match(/(eval:\/.*):(\d+):(\d+)/);
-    if (!match2) continue;
-    return {
-      path: match2[1].replace(/^eval:\/+/, ""),
-      line: Number(match2[2]) - 1,
-      column: Number(match2[3]) - 1
-    };
-  }
-  return null;
-}
-function browserLocation(error2) {
-  var _a6, _b, _c, _d;
-  const line2 = number(
-    (_b = (_a6 = error2 == null ? void 0 : error2.lineNumber) != null ? _a6 : error2 == null ? void 0 : error2.lineno) != null ? _b : error2 == null ? void 0 : error2.line
-  );
-  const column2 = number(
-    (_d = (_c = error2 == null ? void 0 : error2.columnNumber) != null ? _c : error2 == null ? void 0 : error2.colno) != null ? _d : error2 == null ? void 0 : error2.column
-  );
-  const lineOffset = isSafari() ? 0 : 1;
-  return {
-    line: line2 == null ? null : Math.max(0, line2 - lineOffset),
-    column: column2 == null ? null : Math.max(0, column2 - 1)
-  };
-}
-function traceBlock(error2) {
-  const trace = error2 == null ? void 0 : error2.lilact_trace;
-  return Array.isArray(trace) ? trace[0] : trace;
-}
-function blockInfo(error2) {
-  var _a6, _b;
-  const trace = traceBlock(error2);
-  return trace == null ? null : (_b = (_a6 = lilact_default.blocksInfo) == null ? void 0 : _a6.labels) == null ? void 0 : _b[trace];
-}
-function mapLocation(mappings, line2, column2) {
-  if (!Array.isArray(mappings) || !mappings.length || !Number.isFinite(line2) || !Number.isFinite(column2)) {
-    return { line: line2, column: column2 };
-  }
-  const valid = mappings.filter(
-    (mapping) => Array.isArray(mapping) && mapping.length >= 4 && mapping.slice(0, 4).every((value) => Number.isFinite(Number(value)))
-  ).sort(
-    (a, b2) => Number(a[0]) - Number(b2[0]) || Number(a[1]) - Number(b2[1])
-  );
-  if (!valid.length) return { line: line2, column: column2 };
-  let selected = valid[0];
-  for (const mapping of valid) {
-    const generatedLine2 = Number(mapping[0]);
-    const generatedColumn2 = Number(mapping[1]);
-    if (generatedLine2 < line2 || generatedLine2 === line2 && generatedColumn2 <= column2) {
-      selected = mapping;
-    } else {
-      break;
-    }
-  }
-  const generatedLine = Number(selected[0]);
-  const generatedColumn = Number(selected[1]);
-  const sourceLine = Number(selected[2]);
-  const sourceColumn = Number(selected[3]);
-  return {
-    line: sourceLine + (line2 === generatedLine ? 0 : line2 - generatedLine),
-    column: line2 === generatedLine ? Math.max(0, sourceColumn + column2 - generatedColumn) : sourceColumn
-  };
-}
-function traceError(value, runPath) {
-  var _a6, _b, _c, _d, _e, _f, _g, _h;
-  if (value == null ? void 0 : value.isTraced) return value;
-  const error2 = asError2(value);
-  const source = error2.lilact_source;
-  const stack = isParserError(error2) ? null : stackLocation(error2.stack);
-  const browser = isParserError(error2) ? {
-    line: number(error2.lineNumber),
-    column: number(error2.columnNumber)
-  } : browserLocation(error2);
-  const fileName = (source == null ? void 0 : source.path) || (stack == null ? void 0 : stack.path) || error2.fileName || runPath || null;
-  const sameSource = !(source == null ? void 0 : source.path) || !(stack == null ? void 0 : stack.path) || source.path === stack.path;
-  let line2 = sameSource ? (_b = (_a6 = stack == null ? void 0 : stack.line) != null ? _a6 : browser.line) != null ? _b : null : (_c = browser.line) != null ? _c : null;
-  let column2 = sameSource ? (_e = (_d = stack == null ? void 0 : stack.column) != null ? _d : browser.column) != null ? _e : null : (_f = browser.column) != null ? _f : null;
-  const result2 = {
-    fileName,
-    lineNumber: line2,
-    columnNumber: column2,
-    message: error2.message == null ? String(error2) : String(error2.message),
-    name: error2.name || "Error",
-    stack: error2.stack || null,
-    lilact_source: source || null,
-    _error: error2,
-    isTraced: true
-  };
-  const module2 = fileName && required_scripts[fileName];
-  if (module2) {
-    const mapped = mapLocation(
-      module2.mappings,
-      result2.lineNumber,
-      result2.columnNumber
-    );
-    result2.lineNumber = mapped.line;
-    result2.columnNumber = mapped.column;
-  }
-  const block = blockInfo(error2);
-  if (block && (result2.lineNumber == null || result2.columnNumber == null || !result2.fileName)) {
-    result2.fileName || (result2.fileName = block.path || runPath || null);
-    (_g = result2.lineNumber) != null ? _g : result2.lineNumber = block.line;
-    (_h = result2.columnNumber) != null ? _h : result2.columnNumber = block.column;
-    result2.label = block.desc;
-  }
-  lilact_default.error = result2;
-  return result2;
-}
-function escapeHtml(value) {
-  return String(value != null ? value : "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
-}
-function sourceExcerpt(module2, line2) {
-  var _a6, _b, _c, _d;
-  if (!module2 || !Number.isFinite(line2)) return null;
-  const lines = String((_a6 = module2.code) != null ? _a6 : "").split(/\r?\n/);
-  return {
-    before: (_b = lines[line2 - 1]) != null ? _b : "",
-    current: (_c = lines[line2]) != null ? _c : "",
-    after: (_d = lines[line2 + 1]) != null ? _d : ""
-  };
-}
-function globalErrorHandler(eventOrError) {
-  var _a6, _b;
-  const value = (eventOrError == null ? void 0 : eventOrError.error) instanceof Error ? eventOrError.error : (eventOrError == null ? void 0 : eventOrError.reason) !== void 0 ? eventOrError.reason : eventOrError;
-  const error2 = traceError(
-    value,
-    (eventOrError == null ? void 0 : eventOrError.fileName) || null
-  );
-  const excerpt = sourceExcerpt(
-    required_scripts[error2.fileName],
-    error2.lineNumber
-  );
-  const className = css(`
-		background: #fff;
-		text-shadow: 0 0 3px #fff;
-		-backdrop-filter: blur(20px);
-		border: 1px solid rgba(255,255,255,.25);
-		border-radius: 5px;
-		box-shadow: 0 10px 30px rgba(0,0,0,.35);
-		overflow: hidden;
-		min-width: 400px;
-		width: 66%;
-
-		red {
-			color: #d00;
-		}
-
-		code {
-			background: #0001;
-			overflow: auto;
-			padding: 10px;
-			display: block;
-			border-radius: 3px;
-		}
-	`);
-  const dialog = document.createElement("dialog");
-  dialog.className = className;
-  const location = error2.fileName ? `At ${escapeHtml(error2.fileName)}` : "";
-  const line2 = Number.isFinite(error2.lineNumber) ? `: Line ${error2.lineNumber + 1}` : "";
-  const componentStack = ((_a6 = error2._error) == null ? void 0 : _a6.componentStackLog) || ((_b = error2._error) == null ? void 0 : _b.componentStack) || "";
-  dialog.innerHTML = `
-		<h3><red>Error!</red></h3>
-		<b>${location}${line2}</b><br><br>
-		<b>${escapeHtml(error2.name)}</b>:
-		<span>${escapeHtml(error2.message)}</span>
-		<br><br>
-
-		${excerpt ? "<code><pre></pre><red><pre></pre></red><pre></pre></code>" : ""}
-
-		${componentStack ? `
-					<br>
-					Component Stack:
-					<br>
-					<code><pre>${escapeHtml(componentStack)}</pre></code>
-				` : ""}
-	`;
-  if (excerpt) {
-    const pre = dialog.querySelectorAll("pre");
-    pre[0].innerText = excerpt.before;
-    pre[1].innerText = excerpt.current;
-    pre[2].innerText = excerpt.after;
-  }
-  document.body.appendChild(dialog);
-  if (typeof dialog.showModal === "function") {
-    dialog.showModal();
-  } else {
-    dialog.setAttribute("open", "");
-  }
-  return error2;
-}
-function scanBlockLabels(code2, path2) {
-  for (const match2 of String(code2).matchAll(
-    /LILACTBLOCK(\d+):(\d+),(\d+):([^*]+)\*\//gm
-  )) {
-    lilact_default.blocksInfo.labels[match2[1]] = {
-      path: path2,
-      line: Number(match2[2]),
-      column: Number(match2[3]),
-      desc: match2[4]
-    };
-  }
-}
-var blocksInfo = {
-  counter: 0,
-  labels: {}
-};
-var error = null;
-
 // .tmp/src/router.jsx
 var router_exports = {};
 __export(router_exports, {
@@ -5035,7 +5513,8 @@ __export(router_exports, {
   Route: () => Route,
   Routes: () => Routes,
   useLocation: () => useLocation,
-  useNavigate: () => useNavigate
+  useNavigate: () => useNavigate,
+  useParams: () => useParams
 });
 var RouterContext = createContext(null);
 var RouteContext = createContext({ params: {} });
@@ -5109,6 +5588,10 @@ function useNavigate() {
   if (!ctx) throw new Error("useNavigate must be used inside a Router");
   return ctx.navigate;
 }
+function useParams() {
+  const ctx = useContext(RouteContext);
+  return ctx.params || {};
+}
 function Link({ to, replace: replace2 = false, state, onClick, target, download, className, style, children, ...rest }) {
   const navigate = useNavigate();
   const href = "#" + createURL(to);
@@ -5118,7 +5601,7 @@ function Link({ to, replace: replace2 = false, state, onClick, target, download,
     e.preventDefault();
     navigate(to, { replace: replace2, state });
   }
-  return createComponent("a", { ...rest, "href": href, "onClick": handleClick, "target": target, "download": download, "className": className, "style": style }, children);
+  return createComponent("a", { "href": href, "onClick": handleClick, "target": target, "download": download, "className": className, "style": style, ...rest }, children);
 }
 function normalizePath(p) {
   if (!p) return "/";
@@ -5155,17 +5638,19 @@ function NavLink({
     e.preventDefault();
     navigate(to, { replace: replace2, state });
   }
-  return createComponent("a", { ...rest, "href": href, "onClick": handleClick, "target": target, "download": download, "className": finalClassName, "style": mergedStyle, "aria-current": isActive ? "page" : void 0 }, typeof children === "function" ? children({ isActive }) : children);
+  return createComponent("a", { "href": href, "onClick": handleClick, "target": target, "download": download, "className": finalClassName, "style": mergedStyle, "aria-current": isActive ? "page" : void 0, ...rest }, typeof children === "function" ? children({ isActive }) : children);
 }
 function compilePath(pattern) {
   const paramNames = [];
-  let regexSource = "^" + pattern.replace(/\/+$/, "").replace(/([.+?^=!:${}()|[\]/\\])/g, "\\$1").replace(/\\\:([A-Za-z0-9_]+)/g, (_, name) => {
-    paramNames.push(name);
-    return "([^/]+)";
-  }).replace(/\\\*$/g, "(.+?)?");
-  regexSource += "/?$";
-  const regex = new RegExp(regexSource);
-  return { regex, paramNames };
+  const regexSource = pattern.split("/").filter(Boolean).map((part, i2, parts) => {
+    if (part === "*" && i2 === parts.length - 1) return "(?:/(.*))?";
+    if (part.startsWith(":")) {
+      paramNames.push(part.slice(1));
+      return "/([^/]+)";
+    }
+    return "/" + escapeRegExp(part);
+  }).join("");
+  return { regex: new RegExp(`^${regexSource}/?$`), paramNames };
 }
 function matchPath(pattern, pathname) {
   if (pattern == null) return { matched: true, params: {} };
@@ -5179,23 +5664,26 @@ function matchPath(pattern, pathname) {
   }
   return { matched: true, params };
 }
-function Route({ path: path2, element = null, children }) {
+function Route({ path: path2, element: element2 = null, children }) {
   return null;
 }
 function Routes({ children }) {
   var _a6;
   const location = useLocation();
+  const parentParams = useParams();
   const pathname = location.pathname || "/";
   const routes = Children.toArray(children);
   for (let i2 = 0; i2 < routes.length; i2++) {
     const route = routes[i2];
+    if (!route.props) continue;
     const path2 = route.props.path === void 0 ? null : route.props.path;
-    const element = (_a6 = route.props.element) != null ? _a6 : null;
+    const element2 = (_a6 = route.props.element) != null ? _a6 : null;
     const childRoutes = route.props.children;
-    const { matched, params } = matchPath(path2, pathname);
+    const { matched, params: ownParams } = matchPath(path2, pathname);
     if (matched) {
-      if (element) {
-        return createComponent(RouteContext.Provider, { "value": { params } }, element);
+      const params = { ...parentParams, ...ownParams };
+      if (element2) {
+        return createComponent(RouteContext.Provider, { "value": { params } }, element2);
       } else if (childRoutes) {
         return createComponent(RouteContext.Provider, { "value": { params } }, createComponent(Routes, {}, childRoutes));
       } else {
@@ -5250,6 +5738,7 @@ var ErrorBoundary = class extends Component {
     __publicField(this, "reset", () => this.setState({ hasError: false, error: null }));
   }
   static getDerivedStateFromError(error2) {
+    if (isThenable(error2)) throw error2;
     return { hasError: true, error: error2 };
   }
   componentDidCatch(error2, info) {
@@ -5747,447 +6236,235 @@ function encode_integer(num) {
 }
 
 // .tmp/src/expscan.js
-var keywords = /* @__PURE__ */ new Set([
-  "break",
-  "case",
-  "catch",
-  "class",
-  "const",
-  "continue",
-  "debugger",
-  "default",
-  "do",
-  "else",
-  "export",
-  "extends",
-  "finally",
-  "for",
-  "function",
-  "if",
-  "import",
-  "in",
-  "instanceof",
-  "super",
-  "switch",
-  "this",
-  "throw",
-  "try",
-  "var",
-  "while",
-  "with",
-  "yield",
-  "return",
-  "true",
-  "false",
-  "null",
-  "undefined",
-  "enum",
-  "implements",
-  "interface",
-  "let",
-  "package",
-  "private",
-  "protected",
-  "public",
-  "static",
-  "yield",
-  "as",
-  "from",
-  "of",
-  "async",
-  "get",
-  "set",
-  "static",
-  "super",
-  "delete",
-  "void",
-  "typeof",
-  "new",
-  "await"
-]);
-var operators = /* @__PURE__ */ new Set([
-  "(",
-  ")",
-  "{",
-  "}",
-  "[",
-  "]",
-  "...",
-  ".",
-  "=>",
-  ",",
-  ";",
-  ":",
-  "?",
-  "++",
-  "--",
-  "+",
-  "-",
-  "*",
-  "/",
-  "%",
-  "**",
-  ">>",
-  "<<",
-  ">>>",
-  "<<<",
-  "&",
-  "|",
-  "^",
-  "~",
-  "==",
-  "!=",
-  "===",
-  "!==",
-  ">",
-  "<",
-  ">=",
-  "<=",
-  "&&",
-  "||",
-  "??",
-  "?.",
-  "=",
-  "+=",
-  "-=",
-  "*=",
-  "/=",
-  "%=",
-  "**=",
-  "<<=",
-  ">>=",
-  ">>>=",
-  "&=",
-  "|=",
-  "^=",
-  "??=",
-  "&&=",
-  "||=",
-  "!"
-]);
-function isNumber(s) {
-  if (!/^(?:[+-]?(?:(?:\d(?:\d|_)*)(?:\.(?:\d(?:\d|_)*))?|\.(?:\d(?:\d|_)*))(?:[eE][+-]?(?:\d(?:\d|_)*))?|[+-]?Infinity|[+-]?NaN|[+-]?(?:(?:0[xX](?:[0-9a-fA-F](?:[0-9a-fA-F]|_)*))|(?:0[oO](?:[0-7](?:[0-7]|_)*))|(?:0[bB](?:[01](?:[01]|_)*))|(?:\d(?:\d|_)*))n)$/u.test(s)) return false;
-  return !keywords.has(s);
+var continuing_keywords = /* @__PURE__ */ new Set(["in", "instanceof"]);
+var unary_keywords = /* @__PURE__ */ new Set(["typeof", "void", "delete", "new", "await", "yield", "extends", ...continuing_keywords]);
+var isIdentifier = (text) => /^[$_\p{ID_Start}][$_\u200C\u200D\p{ID_Continue}]*$/u.test(text);
+var isOperator = (text) => /^[^\w$\s\]})"'`#\\\u0080-\uffff]/.test(text) && text !== "++" && text !== "--";
+var hasNewline = (node3) => node3.type === "comment" || node3.text.includes("\n");
+function isBlank(node3) {
+  return node3.type === "comment" || node3.type === "token" && node3.text.trim() === "";
 }
-function isUnicodeEscapeSequence(s) {
-  if (!/(?:\\u\{[0-9a-fA-F]+\}|\\u[0-9a-fA-F]{4})/g.test(s)) return false;
-  return !keywords.has(s);
-}
-function isValidIdentifierName(s) {
-  if (!/^(?:[$_\p{ID_Start}][$_\u200C\u200D\p{ID_Continue}]*)$/u.test(s)) return false;
-  return !keywords.has(s);
-}
-function labeler(custom_words, x) {
-  if (typeof x === "string") {
-    if (custom_words && custom_words.hasOwnProperty(x)) return custom_words[x];
-    if (x.trim() === "") {
-      if (x.indexOf("\n") !== -1) return "\n";
-      return " ";
-    }
-    if (keywords.has(x)) return "K";
-    if (operators.has(x)) return "O";
-    if (isValidIdentifierName(x)) return "I";
-    if (isUnicodeEscapeSequence(x)) return "U";
-    if (isNumber(x)) return "N";
-  } else if (typeof x === "object") {
-    if (x.type === "comment") return "C";
-    if (x.type === "regexp") return "R";
-    if (x.type === "js") return "J";
-    if (x.type === "parenthesis") return "P";
-    if (x.type === "string") return "S";
-    if (x.type === "xml") return "X";
-  }
-  return "?";
-}
-function generateSequence(arr, labeler2 = labeler2.bind(null, null)) {
-  return arr.map(labeler2).join("");
-}
-var import_export_regexp = /(?:i[C \n]*(?:(?:I|J|(?:\*[C \n]*a[C \n]*I))[C \n]*,[C \n]*)*(?:(?:(?:I(?:[C \n]*a[C \n]*I)?)|J|(?:\*[C \n]*a[C \n]*I))[C \n]*f[C \n]*)?S)|(?:e[C \n]*(?:(?:[*J][C \n]*f[C \n]*S)|(?:d[C \n]*[IFJ])|J|(?:[VF][c \n]*I)|I))|(?:r[c \n]*P)/mg;
-var props_regexp = /O[C \n]*(?:[Id](?:[C \n]*a[C \n]*I)?[C \n]*,[C \n]*)*(?:I(?:[C \n]*a[C \n]*I)?)[C \n]*O/mg;
-function processImportExports(node3, jsx2, meta) {
+function expressionEnd(nodes, index2, is_statement) {
   var _a6;
-  const s = generateSequence(
-    node3.out,
-    labeler.bind(
-      null,
-      {
-        "import": "i",
-        "export": "e",
-        "as": "a",
-        "from": "f",
-        ",": ",",
-        ".": ".",
-        "*": "*",
-        ";": ";",
-        "var": "V",
-        "let": "V",
-        "const": "V",
-        "function": "F",
-        "class": "F",
-        "=": "=",
-        "default": "d",
-        "require": "r"
-      }
-    )
-  );
-  let i2;
-  const skip_spaces = (dir = 1) => {
-    while (s[i2] === " " || s[i2] === "\n" || s[i2] === "C") {
-      if (dir === 1) node3.out[i2] = null;
-      i2 += dir;
+  let brackets = 0, conditions = 0, last, newline = -1;
+  for (let i2 = index2; i2 < nodes.length; i2++) {
+    const node3 = nodes[i2];
+    if (isBlank(node3)) {
+      if (hasNewline(node3) && newline === -1) newline = i2;
+      continue;
     }
-  };
-  let begin = node3.begin;
-  const begins = [];
-  for (i2 = 0; i2 < node3.out.length; i2++) {
-    if (i2 == 0) begins.push(node3.begin);
-    else {
-      if (typeof node3.out[i2 - 1] === "string") {
-        begins.push(begins[i2 - 1] + node3.out[i2 - 1].length);
-      } else {
-        begins.push(node3.out[i2 - 1].end);
-      }
+    if (node3.type === "code") return i2;
+    const text = node3.type === "token" ? node3.text : "";
+    if (is_statement && newline !== -1 && !brackets && last) {
+      const is_open = last.type === "token" && (isOperator(last.text) || unary_keywords.has(last.text));
+      const is_continued = text ? isOperator(text) && text !== "!" && text !== "~" || continuing_keywords.has(text) : node3.type === "parenthesis" || node3.is_template;
+      if (!is_open && !is_continued) return newline;
     }
+    newline = -1;
+    if (text === "[") brackets++;
+    else if (text === "]" && --brackets < 0) return i2;
+    else if (!brackets) {
+      if (text === "," || text === ";" || text === "}") return i2;
+      if (text === "?" || text === "?." && /^\d/.test((_a6 = nodes[i2 + 1]) == null ? void 0 : _a6.text)) conditions++;
+      else if (text === ":" && --conditions < 0) return i2;
+    }
+    last = node3;
   }
-  begins.push(node3.end);
+  return nodes.length;
+}
+function processImportExports(nodes, jsx2, meta, appendix, raiseError2) {
+  var _a6, _b, _c, _d;
   (_a6 = meta.imports) != null ? _a6 : meta.imports = {};
-  const imported_names = /* @__PURE__ */ new Set();
-  for (const m of s.matchAll(import_export_regexp)) {
-    if (m[0].startsWith("r")) {
-      const req = m[0];
-      const args = node3.out[m.index + req.length - 1].out;
-      if (args.length === 1) {
-        args.push(", {requirer:module}");
+  (_b = meta.imported_names) != null ? _b : meta.imported_names = /* @__PURE__ */ new Set();
+  const out = [];
+  const next2 = (i2, step = 1) => {
+    do
+      i2 += step;
+    while (nodes[i2] && isBlank(nodes[i2]));
+    return i2;
+  };
+  const is = (i2, text) => {
+    var _a7;
+    return ((_a7 = nodes[i2]) == null ? void 0 : _a7.type) === "token" && nodes[i2].text === text;
+  };
+  const isName = (i2) => {
+    var _a7;
+    return ((_a7 = nodes[i2]) == null ? void 0 : _a7.type) === "token" && isIdentifier(nodes[i2].text);
+  };
+  const isString = (i2) => {
+    var _a7;
+    return ((_a7 = nodes[i2]) == null ? void 0 : _a7.type) === "string";
+  };
+  const source = (i2) => jsx2.substring(nodes[i2].begin, nodes[i2].end);
+  const parseNames = (block, what) => {
+    var _a7, _b2, _c2;
+    const names = [];
+    const items = ((_a7 = block.out) != null ? _a7 : []).filter((x) => !isBlank(x)).slice(1, -1);
+    for (let i2 = 0; i2 < items.length; i2++) {
+      const name = items[i2].text;
+      let alias = name;
+      if (((_b2 = items[i2 + 1]) == null ? void 0 : _b2.text) === "as") alias = (_c2 = items[i2 += 2]) == null ? void 0 : _c2.text;
+      if (!isIdentifier(name != null ? name : "") || !isIdentifier(alias != null ? alias : "") || ++i2 < items.length && items[i2].text !== ",") {
+        raiseError2(`Incorrect ${what} properties definition`, block.begin);
       }
-    } else if (m[0].startsWith("i")) {
-      const imp = m[0];
-      i2 = m.index - 1;
-      skip_spaces(-1);
-      if (s[i2] === ".") continue;
-      const src = jsx2.substring(node3.out[m.index + imp.length - 1].begin, node3.out[m.index + imp.length - 1].end);
-      const named_imports = {};
-      let import_stars = [];
-      let import_defaults = [];
-      for (i2 = m.index + 1; i2 < m.index + imp.length - 1; i2++) {
-        node3.out.splice(m.index, 1, {
-          type: "import",
-          begin: begins[m.index],
-          end: begins[m.index + imp.length],
-          cjs: ""
-        });
-        skip_spaces();
-        switch (s[i2]) {
-          case ",":
-            break;
-          case "I": {
-            import_defaults.push(node3.out[i2]);
-            continue;
-          }
-          case "J": {
-            let sj = generateSequence(
-              node3.out[i2].out,
-              labeler.bind(
-                null,
-                { "as": "a", ",": "," }
-              )
-            );
-            props_regexp.lastIndex = -1;
-            if (!props_regexp.test(sj)) throw "incorrect import properties definition.";
-            const ps = node3.out[i2].out;
-            for (let j = 1; j < sj.length - 1; j++) {
-              while (sj[j] === " " || sj[j] === "\n" || sj[j] === "C" || sj[j] === ",") j++;
-              const prop = ps[j];
-              j++;
-              while (sj[j] === " " || sj[j] === "\n" || sj[j] === "C") j++;
-              if (sj[j] === "a") {
-                j++;
-                while (sj[j] === " " || sj[j] === "\n" || sj[j] === "C") j++;
-                named_imports[ps[j]] = prop;
-                j++;
-              } else {
-                named_imports[prop] = prop;
-              }
-            }
-            continue;
-          }
-          case "*": {
-            i2++;
-            skip_spaces();
-            i2++;
-            skip_spaces();
-            import_stars.push(node3.out[i2]);
-            continue;
-          }
-          case "S":
-            for (i2 = m.index + 1; i2 < m.index + imp.length; i2++) {
-              node3.out[i2] = null;
-            }
-            let cjs = "";
-            for (const s2 of import_stars) {
-              cjs += `const ${s2} = require(${src},{requirer:module});
-`;
-              imported_names.add(s2);
-            }
-            for (const s2 of import_defaults) {
-              cjs += `const ${s2} = require(${src},{requirer:module, checkExport: ['default']}).default;
-`;
-              imported_names.add(s2);
-            }
-            if (Object.keys(named_imports).length) {
-              let o = "{";
-              let ls = "[";
-              for (const p in named_imports) {
-                imported_names.add(p);
-                if (o.length > 1) {
-                  o += ",";
-                  ls += ",";
-                }
-                if (p === named_imports[p]) {
-                  o += p;
-                  ls += `'${p}'`;
-                } else {
-                  o += p + ":" + named_imports[p];
-                  ls += `'${named_imports[p]}'`;
-                }
-              }
-              o += "}";
-              ls += "]";
-              cjs += `const ${o} = require(${src}, {checkExport: ${ls},requirer:module})`;
-            } else if (cjs.length === 0) {
-              cjs += `require(${src},{requirer:module})`;
-              named_imports[""] = src;
-            }
-            node3.out[m.index].cjs = cjs;
-            continue;
-        }
+      names.push([name, alias]);
+    }
+    return names;
+  };
+  const processImport = (begin) => {
+    var _a7, _b2, _c2, _d2;
+    const defaults = [], stars = [], names = [];
+    let i2 = next2(begin);
+    if (!isString(i2)) {
+      while (true) {
+        if (is(i2, "*") && is(next2(i2), "as") && isName(next2(next2(i2)))) {
+          i2 = next2(next2(i2));
+          stars.push(nodes[i2].text);
+        } else if (((_a7 = nodes[i2]) == null ? void 0 : _a7.type) === "js") names.push(...parseNames(nodes[i2], "import"));
+        else if (isName(i2)) defaults.push(nodes[i2].text);
+        else return;
+        i2 = next2(i2);
+        if (!is(i2, ",")) break;
+        i2 = next2(i2);
       }
-      const ss = src.slice(1, src.length - 1);
-      if (meta.imports[ss]) {
-        meta.imports[ss] = {
-          import_stars: [...meta.imports[ss].import_stars, ...import_stars],
-          import_defaults: [...meta.imports[ss].import_defaults, ...import_defaults],
-          named_imports: { ...meta.imports[ss].named_imports, ...named_imports }
-        };
-      } else meta.imports[ss] = { import_stars, import_defaults, named_imports };
-    } else {
-      const exp = m[0];
-      node3.out.splice(m.index, 1, {
-        type: "export",
-        begin: begins[m.index],
-        end: begins[m.index + 1]
-      });
-      i2 = m.index - 1;
-      skip_spaces(-1);
-      if (s[i2] === ".") continue;
-      i2 = m.index + 1;
-      skip_spaces();
-      switch (s[i2]) {
-        case "d":
-          node3.out[i2] = null;
-          node3.out[m.index].cjs = "module.exports.default =";
-          continue;
-        case "V": {
-          const tp = node3.out[i2];
-          node3.out[i2] = null;
+      if (!is(i2, "from")) return;
+      i2 = next2(i2);
+      if (!isString(i2)) return;
+    }
+    const src = source(i2);
+    const code2 = [
+      ...stars.map((x) => `const ${x} = require(${src},{requirer:module});`),
+      ...defaults.map((x) => `const ${x} = require(${src},{requirer:module, checkExport: ['default']}).default;`)
+    ];
+    if (names.length) {
+      code2.push(`const {${names.map(([a, b2]) => a === b2 ? a : `${a}:${b2}`)}} = require(${src}, {checkExport: [${names.map(([a]) => `'${a}'`)}],requirer:module});`);
+    } else if (!code2.length) code2.push(`require(${src},{requirer:module});`);
+    const imports = (_d2 = (_b2 = meta.imports)[_c2 = src.slice(1, -1)]) != null ? _d2 : _b2[_c2] = { import_stars: [], import_defaults: [], named_imports: {} };
+    imports.import_stars.push(...stars);
+    imports.import_defaults.push(...defaults);
+    for (const [name, alias] of names) imports.named_imports[alias] = name;
+    if (!stars.length && !defaults.length && !names.length) imports.named_imports[""] = src;
+    for (const x of [...stars, ...defaults, ...names.map((x2) => x2[1])]) meta.imported_names.add(x);
+    out.push({ type: "code", text: code2.join(" "), begin: nodes[begin].begin });
+    return i2 + 1;
+  };
+  const processExport = (begin) => {
+    var _a7, _b2, _c2;
+    const position2 = nodes[begin].begin;
+    const code2 = (text) => ({ type: "code", text, begin: position2 });
+    const exportLater = (name, alias = name) => appendix.push(code2(`module.exports.${alias} = ${name};`));
+    let i2 = next2(begin);
+    if (is(i2, "*")) {
+      let name;
+      if (is(next2(i2), "as")) {
+        i2 = next2(next2(i2));
+        name = (_a7 = nodes[i2]) == null ? void 0 : _a7.text;
+      }
+      if (!is(next2(i2), "from")) return;
+      i2 = next2(next2(i2));
+      if (!isString(i2)) return;
+      const call = `require(${source(i2)},{requirer:module})`;
+      out.push(code2(name ? `module.exports.${name} = ${call};` : `Object.assign(module.exports, ${call});`));
+      return i2 + 1;
+    }
+    if (((_b2 = nodes[i2]) == null ? void 0 : _b2.type) === "js") {
+      const names = parseNames(nodes[i2], "export");
+      if (is(next2(i2), "from") && isString(next2(next2(i2)))) {
+        i2 = next2(next2(i2));
+        out.push(code2(`{ const from = require(${source(i2)},{requirer:module}); ${names.map(([a, b2]) => `module.exports.${b2} = from.${a};`).join(" ")} }`));
+      } else for (const [name, alias] of names) exportLater(name, alias);
+      return i2 + 1;
+    }
+    if (["const", "let", "var"].some((x) => is(i2, x))) {
+      out.push({ ...nodes[i2] });
+      i2++;
+      while (true) {
+        const first = i2;
+        i2 = nodes[i2] && isBlank(nodes[i2]) ? next2(i2) : i2;
+        out.push(...nodes.slice(first, i2));
+        if (((_c2 = nodes[i2]) == null ? void 0 : _c2.type) === "js" || is(i2, "[")) {
+          const pattern_end = nodes[i2].type === "js" ? i2 + 1 : closingBracket(nodes, i2) + 1;
+          for (const name of patternNames(nodes.slice(i2, pattern_end))) exportLater(name);
+        } else if (is(next2(i2), "=")) {
+          out.push(nodes[i2], code2(` = module.exports.${nodes[i2].text} `));
           i2++;
-          skip_spaces();
-          const name = node3.out[i2];
-          node3.out[i2] = null;
-          i2++;
-          skip_spaces();
-          node3.out[m.index].cjs = `${tp} ${name} = module.exports.${name} `;
-          continue;
-        }
-        case "F": {
-          i2++;
-          while (s[i2] === " " || s[i2] === "\n" || s[i2] === "C") {
-            i2++;
-          }
-          const name = node3.out[i2];
-          node3.out[m.index].cjs = "";
-          node3.out[m.index].appendix_js = `module.exports.${name} = ${name};`;
-          continue;
-        }
-        case "*":
-          node3.out[i2] = null;
-          i2++;
-          skip_spaces();
-          node3.out[i2] = null;
-          i2++;
-          skip_spaces();
-          const src = jsx2.substring(node3.out[i2].begin, node3.out[i2].end);
-          node3.out[i2] = null;
-          node3.out[m.index].cjs = `Object.assign(module.exports, require(${src},{requirer:module}))`;
-          continue;
-        case "I":
-          node3.out[m.index].cjs = `module.exports.${node3.out[i2]} = `;
-          continue;
-        case "J": {
-          const exports = {};
-          let sj = generateSequence(
-            node3.out[i2].out,
-            labeler.bind(
-              null,
-              { "as": "a", ",": ",", "default": "I" }
-            )
-          );
-          props_regexp.lastIndex = -1;
-          if (!props_regexp.test(sj)) throw "incorrect export properties definition.";
-          const ps = node3.out[i2].out;
-          for (let j = 1; j < sj.length - 1; j++) {
-            while (sj[j] === " " || sj[j] === "\n" || sj[j] === "C" || sj[j] === ",") j++;
-            const prop = ps[j];
-            j++;
-            while (sj[j] === " " || sj[j] === "\n" || sj[j] === "C") j++;
-            if (sj[j] === "a") {
-              j++;
-              while (sj[j] === " " || sj[j] === "\n" || sj[j] === "C") j++;
-              exports[ps[j]] = prop;
-              j++;
-            } else {
-              exports[prop] = prop;
-            }
-          }
-          let o = "{";
-          let ls = "{";
-          for (const p in exports) {
-            if (o.length > 1) {
-              o += ",";
-              ls += ",";
-            }
-            if (p === exports[p]) {
-              o += p;
-              ls += p;
-            } else {
-              o += p + ":" + exports[p];
-              ls += exports[p];
-            }
-          }
-          o += "}";
-          ls += "}";
-          node3.out[i2] = null;
-          i2++;
-          skip_spaces();
-          if (node3.out[i2] === "from") {
-            node3.out[i2] = null;
-            i2++;
-            skip_spaces();
-            const src2 = jsx2.substring(node3.out[i2].begin, node3.out[i2].end);
-            node3.out[i2] = null;
-            node3.out[m.index].cjs = `{ const ${o} = require(${src2},{requirer:module}); Object.assign(module.exports, ${ls}); }`;
-          } else {
-            node3.out[m.index].cjs = `Object.assign(module.exports, ${o})`;
-          }
-          continue;
-        }
+        } else if (isName(i2)) exportLater(nodes[i2].text);
+        const end = expressionEnd(nodes, i2, true);
+        while (i2 < end) out.push(nodes[i2++]);
+        if (!is(i2, ",")) return i2;
+        out.push(nodes[i2++]);
       }
     }
+    const is_default = is(i2, "default");
+    if (is_default) i2 = next2(i2);
+    let j = is(i2, "async") && is(next2(i2), "function") ? next2(i2) : i2;
+    if (is(j, "function") || is(j, "class")) {
+      const is_class = is(j, "class");
+      j = next2(j);
+      if (is(j, "*")) j = next2(j);
+      if (isName(j) && !is(j, "extends")) {
+        if (is_default && !is_class) out.push(code2(`module.exports.default = ${nodes[j].text};`));
+        else exportLater(nodes[j].text, is_default ? "default" : void 0);
+        return i2;
+      }
+    }
+    if (is_default) out.push(code2("module.exports.default = "));
+    else if (isName(i2)) out.push(code2(`module.exports.${nodes[i2].text} = `));
+    else return;
+    return i2;
+  };
+  for (let i2 = 0; i2 < nodes.length; ) {
+    const node3 = nodes[i2];
+    let end;
+    if (node3.type === "token" && !is(next2(i2, -1), ".")) {
+      if (node3.text === "import") end = processImport(i2);
+      else if (node3.text === "export") end = processExport(i2);
+      else if (node3.text === "require" && ((_c = nodes[next2(i2)]) == null ? void 0 : _c.type) === "parenthesis" && !is(next2(i2, -1), "function")) {
+        const args = (_d = nodes[next2(i2)].out) != null ? _d : [];
+        if (args.length && expressionEnd(args, 0, false) === args.length) args.push({ type: "code", text: ", {requirer:module}" });
+      }
+    }
+    if (end === void 0) {
+      out.push(node3);
+      end = i2 + 1;
+    }
+    i2 = end;
   }
-  if (meta.imported_names) {
-    meta.imported_names = /* @__PURE__ */ new Set([...meta.imported_names, ...imported_names]);
-  } else {
-    meta.imported_names = imported_names;
+  return out;
+}
+function closingBracket(nodes, i2) {
+  for (let depth = 0; i2 < nodes.length; i2++) {
+    if (nodes[i2].text === "[") depth++;
+    else if (nodes[i2].text === "]" && --depth === 0) break;
   }
+  return i2;
+}
+function patternNames(nodes) {
+  var _a6, _b;
+  const names = [];
+  nodes = nodes.filter((x) => !isBlank(x));
+  if (nodes.length === 1 && nodes[0].type === "js") nodes = nodes[0].out.filter((x) => !isBlank(x));
+  for (let i2 = 1; i2 < nodes.length - 1; ) {
+    const end = expressionEnd(nodes, i2, false);
+    if (((_a6 = nodes[end]) == null ? void 0 : _a6.text) !== ":") {
+      const first = nodes[i2].text === "..." ? i2 + 1 : i2;
+      if (nodes[first].type === "js") names.push(...patternNames([nodes[first]]));
+      else if (nodes[first].text === "[") names.push(...patternNames(nodes.slice(first, closingBracket(nodes, first) + 1)));
+      else if (isIdentifier((_b = nodes[first].text) != null ? _b : "")) names.push(nodes[first].text);
+    }
+    i2 = end + 1;
+  }
+  return names;
+}
+
+// .tmp/src/entities.browser.js
+var element;
+function decodeEntities(text) {
+  element != null ? element : element = document.createElement("textarea");
+  return text.replace(/&(?:#\w+|\w+);/g, (entity) => {
+    element.innerHTML = entity;
+    return element.value;
+  });
 }
 
 // .tmp/src/jsx.js
@@ -6201,7 +6478,8 @@ var transpilerConfig = {
   // alt+shift+. on apple abc extended layout   
 };
 var raiseError;
-var tab = 0;
+var open_tags = [];
+var unclosed;
 var TOKENIZE_RE = /(\{|\}|\[|\]|\(|\)|\.\.\.|=>|\?\?=|\?\?|\?\.|===|!==|>>>|<<=|>>=|>>>=|\*\*=|\*\*|&&=|\|\|=|<=|>=|==|!=|<<|>>|\+\+|--|\+=|-=|\*=|\/=|%=|&=|\^=|\|=|=|\+|-|\*|\/|%|&|\^|\||!|~|\?|:|<|>|=|\.|,|;|\n+|[\s^\n]+)/g;
 function lookAhead(f, code2, index2, ...args) {
   const b2 = f(code2, index2, ...args);
@@ -6220,6 +6498,7 @@ function parseRegex(code, index, container) {
       continue;
     }
     if (dels.indexOf(code[i]) !== -1) break;
+    if (/(^|[^\w$.])(return|typeof|case|in|of|do|else|void|delete|throw|new|yield|await|instanceof)$/.test(code.slice(Math.max(0, i - 12), i + 1))) break;
     return;
   }
   const b = {
@@ -6317,11 +6596,10 @@ function preprocessPragmas(node, context) {
   var segments = [];
   var scope_stack = [];
   var last_block = null;
+  const clone_node = (node3) => node3.children || node3.attributes || node3.type === "directive" ? { ...node3, children: void 0, attributes: {} } : node3;
   const clone_block = (i2, val) => {
     var _a6, _b;
-    last_block = typeof all_nodes[i2] === "object" ? structuredClone(
-      { ...all_nodes[i2], children: void 0, attributes: {} }
-    ) : all_nodes[i2];
+    last_block = clone_node(all_nodes[i2]);
     if (last_block.type === "directive") {
       last_block.value = val;
     }
@@ -6330,9 +6608,7 @@ function preprocessPragmas(node, context) {
     return last_block;
   };
   const clone_attr = (i2, name) => {
-    last_block = typeof all_nodes[i2] === "object" ? structuredClone(
-      { ...all_nodes[i2], children: void 0, attributes: {} }
-    ) : all_nodes[i2];
+    last_block = typeof all_nodes[i2] === "object" ? clone_node(all_nodes[i2]) : all_nodes[i2];
     scope_stack[0].attributes[name] = last_block;
     return last_block;
   };
@@ -6343,7 +6619,7 @@ function preprocessPragmas(node, context) {
     scope_stack = scope_stack[1];
   };
   const vine_traverse = (nd) => {
-    if (typeof nd !== "object") return segments;
+    if (!nd.children && !nd.attributes) return segments;
     segments.push(`push_scope();`);
     if (nd.attributes) {
       for (const attr in nd.attributes) {
@@ -6381,6 +6657,7 @@ function preprocessPragmas(node, context) {
 function parseString(code2, index2, q, container2) {
   const b2 = {
     type: "string",
+    is_template: q === "`",
     begin: index2++,
     cbegin: index2
   };
@@ -6424,11 +6701,13 @@ function parseXMLContent(code2, index2, container2, eols) {
             j2++;
           }
           if (j2 === code2.length) {
+            unclosed != null ? unclosed : unclosed = container2;
             return null;
           }
           const tag = code2.substring(i2, j2).trim();
           if (container2.tag !== tag) {
-            raiseError(`Ill-formed xml (not closed properly)`, index2);
+            if (open_tags.some((x) => x !== container2 && x.tag === tag)) raiseUnclosed(container2);
+            raiseError(`Ill-formed xml (<${container2.tag}> is closed by </${tag}>)`, i2 - 2);
           }
           container2.end = j2 + 1;
           container2.cbegin = index2 + 1;
@@ -6450,7 +6729,18 @@ function parseXMLContent(code2, index2, container2, eols) {
     }
     i2++;
   }
+  unclosed != null ? unclosed : unclosed = container2;
   return cur;
+}
+function parseXMLString(code2, index2) {
+  const end = code2.indexOf(code2[index2], index2 + 1);
+  if (end === -1) raiseError(`Unterminated string`, index2);
+  const text = decodeEntities(code2.substring(index2 + 1, end).replace(/\s*\n\s*/g, " "));
+  return { type: "text", text: JSON.stringify(text), begin: index2, end: end + 1 };
+}
+function raiseUnclosed(block) {
+  unclosed = void 0;
+  raiseError(`Ill-formed xml (<${block.tag}> is not closed)`, block.begin);
 }
 function parseXML(code2, index2, container2, look_behind = false) {
   if (look_behind) {
@@ -6479,6 +6769,7 @@ function parseXML(code2, index2, container2, look_behind = false) {
           break;
         }
       }
+      if (/(^|[^\w$.])default$/.test(code2.slice(Math.max(0, i3 - 7), i3 + 1))) break;
       if (i3 >= 4) {
         if (code2.slice(i3 - 4, i3 + 1) === "yield" || code2.slice(i3 - 4, i3 + 1) === "throw") {
           if (i3 > 4) {
@@ -6494,6 +6785,7 @@ function parseXML(code2, index2, container2, look_behind = false) {
     " ",
     "	",
     "\n",
+    "\r",
     "/",
     "&",
     "^",
@@ -6523,7 +6815,7 @@ function parseXML(code2, index2, container2, look_behind = false) {
     void 0
   ];
   const skip_spaces = () => {
-    while (code2[index2] === " " || code2[index2] === "	" || code2[index2] === "\n") index2++;
+    while (code2[index2] === " " || code2[index2] === "	" || code2[index2] === "\n" || code2[index2] === "\r") index2++;
   };
   const b2 = {
     // block
@@ -6531,8 +6823,8 @@ function parseXML(code2, index2, container2, look_behind = false) {
     begin: index2++,
     children: [],
     attributes: {},
-    self_closing: false,
-    js_attributes: []
+    // the keys of the spread ones begin with ...
+    self_closing: false
   };
   skip_spaces();
   let i2 = index2;
@@ -6550,6 +6842,7 @@ function parseXML(code2, index2, container2, look_behind = false) {
     const tok = code2.substring(index2, i2);
     if (tok.length) {
       last_attr = tok;
+      delete b2.attributes[tok];
       b2.attributes[tok] = true;
     }
     index2 = i2;
@@ -6568,7 +6861,7 @@ function parseXML(code2, index2, container2, look_behind = false) {
           switch (code2[index2]) {
             case "'":
             case '"':
-              [index2, av] = lookAhead(parseString, code2, index2, code2[index2]);
+              [index2, av] = lookAhead(parseXMLString, code2, index2);
               b2.attributes[last_attr] = av;
               last_attr = void 0;
               break;
@@ -6597,8 +6890,7 @@ function parseXML(code2, index2, container2, look_behind = false) {
       case "{":
         let jsc;
         [index2, jsc] = lookAhead(parseJS, code2, index2, true);
-        jsc.is_xml_js = true;
-        b2.js_attributes.push(jsc);
+        b2.attributes["..." + jsc.begin] = jsc;
         break;
       case "/":
         if (code2[index2 + 1] === ">") {
@@ -6614,7 +6906,9 @@ function parseXML(code2, index2, container2, look_behind = false) {
         else index2++;
         break;
       case ">":
+        open_tags.push(b2);
         const j = parseXMLContent(code2, index2, b2);
+        open_tags.pop();
         if (j === null) return;
         if (j > index2) index2 = j;
         else index2++;
@@ -6628,6 +6922,7 @@ function parseXML(code2, index2, container2, look_behind = false) {
       case " ":
       case "	":
       case "\n":
+      case "\r":
         skip_spaces();
         break;
       default:
@@ -6665,7 +6960,7 @@ function parseParenthesis(code2, index2, container2) {
         [index2] = lookAhead(parseParenthesis, code2, index2, b2);
         break;
       case "}":
-        raiseError(`Unmatched curly bracket`, b2.begin);
+        raiseError(`Unmatched curly bracket`, index2);
         break;
       case ")":
         b2.end = index2 + 1;
@@ -6717,7 +7012,7 @@ function parseJS(code2, index2 = 0, is_block = false, container2) {
         [index2] = lookAhead(parseParenthesis, code2, index2, b2);
         break;
       case ")":
-        raiseError(`Unmatched parenthesis`, b2.begin);
+        raiseError(`Unmatched parenthesis`, index2);
         break;
       case "}":
         if (is_block) {
@@ -6726,7 +7021,7 @@ function parseJS(code2, index2 = 0, is_block = false, container2) {
           if (container2) container2.children.push(b2);
           return b2;
         }
-        raiseError(`Unmatched curly bracket`, b2.begin);
+        raiseError(`Unmatched curly bracket`, index2);
         break;
       case "/": {
         let [i2] = lookAhead(parseComment, code2, index2, b2);
@@ -6752,156 +7047,134 @@ function parseJS(code2, index2 = 0, is_block = false, container2) {
   if (container2) container2.children.push(b2);
   return b2;
 }
-function labelFunctions(node3, eols, blocksInfo2) {
-  node3.already_labeled = true;
-  function getNext(i3, step = 1) {
-    while ((i3 += step) < node3.children.length && i3 >= 0) {
-      const ch2 = node3.children[i3];
-      if (typeof ch2 === "string") {
-        const t = ch2.trim();
-        if (t.length) return [i3, t];
-      }
-      if (typeof ch2 === "object" && ch2.type !== "comment") {
-        return [i3, ch2];
-      }
-    }
-    return [null, null];
-  }
-  let i2, nxt, prev2;
-  for (let chi = 0; chi < node3.children.length; chi++) {
-    if (typeof node3.children[chi] === "object" && node3.children[chi].type === "parenthesis") {
-      [i2, prev2] = getNext(chi, -1);
-      if (prev2 === null) continue;
-      if (typeof prev2 !== "string" || ["switch", "catch", "try", "class"].find((x) => prev2.trim().endsWith(x)) !== void 0) continue;
-      let label = prev2;
-      [i2, prev2] = getNext(i2, -1);
-      if (prev2 === null) continue;
-      if (typeof prev2 === "string" && ["extern", "class"].indexOf(prev2) !== -1) continue;
-      [i2, nxt] = getNext(chi);
-      if (nxt === null) continue;
-      if (transpilerConfig.injectTraceLabels && typeof nxt === "object" && nxt.type === "js") {
-        const begin = getRowCol(eols, chi);
-        nxt.children.splice(1, 0, `/*LILACTBLOCK${++blocksInfo2.counter}:${begin}:${label}*/try{`);
-        if (transpilerConfig.enableLabelStack) {
-          nxt.children.splice(nxt.children.length - 1, 0, `} catch(e){ if(typeof(e)!=='object') e=new Error(e);e.lilact_trace=[${blocksInfo2.counter},e.lilact_trace];throw e}`);
-        } else {
-          nxt.children.splice(nxt.children.length - 1, 0, `} catch(e){ if(typeof(e)!=='object') e=new Error(e);e.lilact_trace=${blocksInfo2.counter};throw e}`);
-        }
-        chi += 2;
-      }
-    } else if (node3.children[chi] === "=>") {
-      [i2, prev2] = getNext(chi, -1);
-      if (typeof prev2 === "object" && prev2.type === "parenthesis") {
-        const begin = getRowCol(eols, prev2.begin);
-        [i2, nxt] = getNext(chi);
-        if (typeof nxt === "object" && nxt.type === "js") {
-          if (transpilerConfig.injectTraceLabels) {
-            nxt.children.splice(
-              1,
-              0,
-              `/*LILACTBLOCK${++blocksInfo2.counter}:${begin}:<ARROW>*/try {`
-            );
-            if (transpilerConfig.enableLabelStack) {
-              nxt.children.splice(
-                nxt.children.length - 1,
-                0,
-                `} catch(e){if(typeof(e)!=='object') e=new Error(e);e.lilact_trace=[${blocksInfo2.counter},e.lilact_trace];throw e}`
-              );
-            } else {
-              nxt.children.splice(
-                nxt.children.length - 1,
-                0,
-                `} catch(e){if(typeof(e)!=='object') e=new Error(e);e.lilact_trace=${blocksInfo2.counter};throw e}`
-              );
-            }
-          }
-          chi += 2;
-        }
+var control_keywords = /* @__PURE__ */ new Set(["if", "for", "while", "switch", "catch", "with"]);
+function labelFunctions(node3, is_expression, eols, blocksInfo2) {
+  var _a6, _b, _c, _d;
+  const nodes = node3.children;
+  const next2 = (i2, step = 1) => {
+    do
+      i2 += step;
+    while (nodes[i2] && isBlank(nodes[i2]));
+    return i2;
+  };
+  const wrap = (list, begin, end, label, position2, is_return) => {
+    const id = ++blocksInfo2.counter;
+    list.splice(end, 0, { type: "code", text: `}catch(e){throw globalThis.Lilact.traceBlock(e,${id})}${is_return ? "}" : ""}` });
+    list.splice(begin, 0, {
+      type: "code",
+      text: `${is_return ? "{" : ""}/*LILACTBLOCK${id}:${getRowCol(eols, position2)}:${label.replaceAll("*", "") || "<FUNCTION>"}*/try{${is_return ? "return " : ""}`
+    });
+  };
+  for (let i2 = 0; i2 < nodes.length; i2++) {
+    const ch2 = nodes[i2];
+    if (ch2.type === "parenthesis") {
+      const body = nodes[next2(i2)];
+      const name = nodes[next2(i2, -1)];
+      if ((body == null ? void 0 : body.type) !== "js" || (name == null ? void 0 : name.type) !== "token" || control_keywords.has(name.text)) continue;
+      let j = next2(i2, -1);
+      while (((_a6 = nodes[next2(j, -1)]) == null ? void 0 : _a6.text) === ".") j = next2(next2(j, -1), -1);
+      if (((_b = nodes[next2(j, -1)]) == null ? void 0 : _b.text) === "extends") continue;
+      wrap(body.children, 1, body.children.length - 1, name.text, ch2.begin);
+    } else if (ch2.text === "=>") {
+      const begin = next2(i2);
+      const body = nodes[begin];
+      const position2 = (_d = (_c = nodes[next2(i2, -1)]) == null ? void 0 : _c.begin) != null ? _d : ch2.begin;
+      if ((body == null ? void 0 : body.type) === "js") {
+        wrap(body.children, 1, body.children.length - 1, "<ARROW>", position2);
+      } else if (body) {
+        wrap(nodes, begin, expressionEnd(nodes, begin, !is_expression), "<ARROW>", position2, true);
       }
     }
   }
 }
 function scanEOLs(code2) {
-  const endlines = [0];
-  for (let i2 in code2) {
-    if (code2[i2] === "\n") {
-      endlines.push(parseInt(i2));
-    }
-  }
-  endlines.push(code2.length);
+  const endlines = [];
+  for (let i2 = code2.indexOf("\n"); i2 !== -1; i2 = code2.indexOf("\n", i2 + 1)) endlines.push(i2);
   return endlines;
 }
 function getRowCol(eols, i2) {
-  if (!eols.last) eols.last = 1;
-  while (i2 > eols[eols.last]) {
-    eols.last++;
-    if (eols.last === eols.length) {
-      eols.last = eols.length - 1;
-      break;
-    }
+  let low = 0, high = eols.length;
+  while (low < high) {
+    const mid = low + high >> 1;
+    if (eols[mid] < i2) low = mid + 1;
+    else high = mid;
   }
-  while (i2 < eols[eols.last - 1] && eols.last > 1) {
-    eols.last--;
-  }
-  return [eols.last - 1, i2 - eols[eols.last - 1]];
+  return [low, low ? i2 - eols[low - 1] - 1 : i2];
 }
-function generateSourceMap(json, path2, jsx_eols, out_eols, mappings = []) {
-  let mpps = [];
-  const sourcemap = {
+function tokenize(code2, begin, end) {
+  const tokens = [];
+  for (const text of code2.substring(begin, end).split(TOKENIZE_RE)) {
+    if (text) tokens.push({ type: "token", text, begin, end: begin += text.length });
+  }
+  return tokens;
+}
+function parseText(code2, begin, end) {
+  const lines = code2.substring(begin, end).split(/\r\n|\n|\r/);
+  const text = lines.map((line2, i2) => {
+    line2 = line2.replaceAll("	", " ");
+    if (i2 > 0) line2 = line2.replace(/^ +/, "");
+    if (i2 < lines.length - 1) line2 = line2.replace(/ +$/, "");
+    return line2;
+  }).filter(Boolean).join(" ");
+  if (!text) return [];
+  begin += code2.substring(begin, end).search(/\S|$/);
+  return [{ type: "text", text: JSON.stringify(decodeEntities(text)), begin, end }];
+}
+function joinPieces(pieces, eols, mappings) {
+  const chunks = [];
+  let line2 = 0, column2 = 0;
+  const write = (piece) => {
+    if (Array.isArray(piece)) {
+      for (const x of piece) write(x);
+      return;
+    }
+    const { text, begin, exact = false } = piece;
+    chunks.push(text);
+    for (let i2 = 0; i2 < text.length; ) {
+      const eol = text.indexOf("\n", i2);
+      mappings.push([line2, column2, ...getRowCol(eols, exact ? begin + i2 : begin), exact]);
+      if (eol === -1) {
+        column2 += text.length - i2;
+        break;
+      }
+      line2++;
+      column2 = 0;
+      i2 = eol + 1;
+    }
+  };
+  write(pieces);
+  return chunks.join("");
+}
+function generateSourceMap(path2, source_url, mappings) {
+  let out = "";
+  let line2 = 0, last = [0, 0, 0];
+  for (const [l, c, sl, sc] of mappings) {
+    if (l > line2) {
+      out += ";".repeat(l - line2);
+      line2 = l;
+      last[0] = 0;
+    } else if (out) out += ",";
+    out += encode(c - last[0], 0, sl - last[1], sc - last[2]);
+    last = [c, sl, sc];
+  }
+  const json = JSON.stringify({
     "version": 3,
     "file": path2,
     "sourceRoot": "",
     "sources": [path2],
     "names": [],
-    "mappings": ""
-  };
-  const scan_leaves = (node3) => {
-    var _a6;
-    if (((_a6 = node3 == null ? void 0 : node3.out) == null ? void 0 : _a6.length) > 0) {
-      for (const ch2 of node3.out) {
-        scan_leaves(ch2);
-      }
-    }
-    if ((node3 == null ? void 0 : node3.begin) !== void 0 && (node3 == null ? void 0 : node3.out_index) !== void 0) {
-      mpps.push([...getRowCol(out_eols, node3.out_index), ...getRowCol(jsx_eols, node3.begin), node3]);
-    }
-  };
-  scan_leaves(json);
-  mpps = mpps.sort(
-    (a, b2) => {
-      if (a[0] == b2[0]) {
-        return a[1] - b2[1];
-      }
-      return a[0] - b2[0];
-    }
-  );
-  mappings.push(...mpps);
-  let mstr = "";
-  let r = 0, oc = 0;
-  let lr = 0, lc = 0;
-  for (let i2 = 0; i2 < mpps.length; i2++) {
-    const m = mpps[i2];
-    while (r < m[0]) {
-      oc = 0;
-      mstr += ";";
-      r++;
-    }
-    mstr += ",";
-    mstr += encode(m[1] - oc, 0, m[2] - lr, m[3] - lc);
-    oc = m[1];
-    lr = m[2];
-    lc = m[3];
-  }
-  sourcemap.mappings = mstr.substring(1).replace(/;,/g, ";");
-  let out = "\n\n//# sourceMappingURL=data:application/json;charset=utf-8;base64," + btoa(JSON.stringify(sourcemap));
-  out += `
-//# sourceURL=eval:/${path2}`;
-  return out;
+    "mappings": out
+  }).replace(/[^\x00-\x7f]/g, (x) => "\\u" + x.charCodeAt(0).toString(16).padStart(4, "0"));
+  return `
+
+//# sourceMappingURL=data:application/json;charset=utf-8;base64,${btoa(json)}
+//# sourceURL=eval:/${encodeURI(source_url)}`;
 }
 function transpileJSX(jsx2, {
   factory = "createComponent",
   fragment = "Fragment",
   path: path2 = "anonymous",
+  sourceURL = path2,
   appendSourcemap = true,
   injectTraceLabels = false,
   discardComments = false,
@@ -6910,7 +7183,7 @@ function transpileJSX(jsx2, {
   addLocationProp = false,
   // lilact internal
   mappings = [],
-  meta,
+  meta = {},
   blocksInfo: blocksInfo2 = {
     labels: {},
     counter: 0
@@ -6918,175 +7191,121 @@ function transpileJSX(jsx2, {
 } = {}) {
   var _a6, _b;
   (_a6 = transpilerConfig.preprocessorDelimiter) != null ? _a6 : transpilerConfig.preprocessorDelimiter = "\u0294";
-  (_b = transpilerConfig.injectTraceLabels) != null ? _b : transpilerConfig.injectTraceLabels = injectTraceLabels;
+  injectTraceLabels = (_b = transpilerConfig.injectTraceLabels) != null ? _b : injectTraceLabels;
   jsx2 += "\n";
   const eols = scanEOLs(jsx2);
-  raiseError = ((eols2, msg, index2) => {
-    const rc = getRowCol(eols2, index2);
+  open_tags = [];
+  unclosed = void 0;
+  raiseError = (msg, index2) => {
+    if (unclosed) raiseUnclosed(unclosed);
+    const rc = getRowCol(eols, index2);
     const er = new Error(msg);
-    if (logErrors) console.error(`JSXParserError: ${msg} [file ${path2} at line ${rc[0]}]`);
+    if (logErrors) console.error(`JSXParserError: ${msg} [file ${path2} at line ${rc[0] + 1}]`);
     [er.lineNumber, er.columnNumber] = rc;
     er.name = "JSXParserError";
     er.fileName = path2;
     er.lilact_trace = "parse";
     throw er;
-  }).bind(null, eols);
+  };
   const json = parseJS(jsx2);
-  json.data = jsx2;
-  const prepare = (node3) => {
-    if (node3.attributes !== void 0) {
-      for (const attr in node3.attributes) {
-        if (typeof node3.attributes[attr] === "object") {
-          prepare(node3.attributes[attr]);
-        }
-      }
+  if (unclosed) {
+    const block = unclosed;
+    meta.raiseUnclosed = () => raiseUnclosed(block);
+  }
+  const prepare = (node3, is_expression = false) => {
+    for (const attr in node3.attributes) {
+      if (typeof node3.attributes[attr] === "object") prepare(node3.attributes[attr], true);
     }
-    if (node3.children !== void 0 && !node3.self_closing) {
-      let i2 = node3.type === "js" ? node3.begin : node3.cbegin || node3.begin;
-      for (let chi = 0; chi < node3.children.length; chi++) {
-        const ch2 = node3.children[chi];
-        if (ch2.begin > i2) {
-          let s = jsx2.substring(i2, ch2.begin);
-          if (node3.type === "xml") s = s.trim();
-          if (s.length) {
-            if (node3.type === "xml") {
-              node3.children.splice(chi, 0, '"' + s.replaceAll("\n", "\\\n").replaceAll('"', '\\"') + '"');
-            } else {
-              node3.children.splice(chi, 0, ...s.split(TOKENIZE_RE));
-            }
-            chi++;
-          }
-        }
-        i2 = ch2.end;
-        prepare(ch2);
-      }
-      const e = node3.type === "js" ? node3.end : node3.cend || node3.end;
-      if (i2 < e && !node3.self_closing) {
-        let s = jsx2.substring(i2, e);
-        if (node3.type === "xml") s = s.trim();
-        if (s.length) {
-          if (node3.type === "xml") {
-            node3.children.push('"' + s.replace(/[\\\"\n]/g, (m) => ({
-              "\\": "\\\\",
-              '"': '\\"',
-              "\n": "\\\n"
-            })[m]) + '"');
-          } else {
-            node3.children.push(...s.split(TOKENIZE_RE));
-          }
-        }
-      }
-      node3.children = node3.children.filter((x) => x !== "");
-      if (transpilerConfig.setBlockLabels && !node3.already_labeled) {
-        labelFunctions(node3, eols, blocksInfo2);
-      }
+    if (!node3.children || node3.self_closing) return;
+    const is_xml = node3.type === "xml";
+    const split = is_xml ? parseText : tokenize;
+    const children = [];
+    let i2 = node3.type === "js" ? node3.begin : node3.cbegin;
+    for (const ch2 of node3.children) {
+      if (ch2.begin > i2) children.push(...split(jsx2, i2, ch2.begin));
+      children.push(ch2);
+      prepare(ch2, is_xml);
+      i2 = ch2.end;
+    }
+    const end = node3.type === "js" ? node3.end : node3.cend;
+    if (i2 < end) children.push(...split(jsx2, i2, end));
+    node3.children = children;
+    if (transpilerConfig.setBlockLabels && injectTraceLabels && !is_xml) {
+      labelFunctions(node3, is_expression || node3.type === "parenthesis", eols, blocksInfo2);
     }
   };
   prepare(json);
   preprocessPragmas(json);
-  const flattened_nodes = [];
-  let appendix_js = "\n";
-  const codify = (outlen, node3, is_attr = false, is_xml = false) => {
-    flattened_nodes.push(node3);
-    if (typeof node3 !== "object") return node3;
-    if (!node3) return "";
-    node3.out_index = outlen;
-    if (node3.type === "string") return jsx2.substring(node3.begin, node3.end);
-    if (node3.type === "import") return node3.cjs;
-    if (node3.type === "export") {
-      if (node3.appendix_js) appendix_js += node3.appendix_js;
-      return node3.cjs;
-    }
-    if (node3.type === "regex") return jsx2.substring(node3.begin, node3.end);
-    if (node3.type === "comment") return discardComments || is_attr ? "" : jsx2.substring(node3.begin, node3.end);
-    if (node3.type === "directive") return node3.value;
-    if (node3.type === "parenthesis") {
-      let out2 = "(";
-      if (node3.out) {
-        if (produceCJS) processImportExports(node3, jsx2, meta);
-        for (const ch2 of node3.out) {
-          out2 += codify(outlen + out2.length - 1, ch2);
-        }
-      }
-      return out2 + ")";
-    }
-    if (node3.type === "js") {
-      let out2 = "";
-      if (node3.out) {
-        if (produceCJS) processImportExports(node3, jsx2, meta);
-        for (const ch2 of node3.out) {
-          if (is_xml && ch2.type === "comment") continue;
-          out2 += codify(outlen + out2.length - (is_attr ? 1 : 0), ch2);
-        }
-      }
-      if (is_attr) {
-        return out2.substring(1, out2.length - 1);
-      }
-      if (node3 == null ? void 0 : node3.is_xml_js) {
-        return jsx2.substring(node3.begin + 1, node3.end - 1);
-      }
-      return out2;
+  const appendix = [];
+  const codify = (node3, is_embedded = false, is_xml = false) => {
+    var _a7, _b2, _c;
+    const { begin, end } = node3;
+    const copy2 = () => ({ text: jsx2.substring(begin, end), begin, exact: true });
+    switch (node3.type) {
+      case "token":
+        return { text: node3.text, begin, exact: true };
+      case "text":
+      case "code":
+        return node3;
+      case "string":
+      case "regex":
+        return copy2();
+      case "comment":
+        return discardComments || is_embedded ? [] : copy2();
+      case "directive":
+        return { text: String((_a7 = node3.value) != null ? _a7 : ""), begin };
     }
     if (node3.type === "xml") {
-      if (node3.tag.length === 0) {
-        node3.tag = fragment;
-      } else if (node3.tag[0] !== node3.tag[0].toUpperCase()) {
-        node3.tag = `"${node3.tag}"`;
+      const code2 = (text) => ({ text, begin });
+      const tag = node3.tag.length === 0 ? fragment : node3.tag.includes(".") || node3.tag[0] === node3.tag[0].toUpperCase() ? node3.tag : `"${node3.tag}"`;
+      const props = [];
+      for (const a in node3.attributes) {
+        const value = node3.attributes[a];
+        if (a.startsWith("...")) props.push(codify(value, true));
+        else props.push([code2(`"${a}": `), typeof value === "object" ? codify(value, true) : code2(String(value))]);
       }
-      let out2 = "";
-      let is_first = true;
-      for (const a of node3.js_attributes) {
-        let oo = codify(outlen + out2.length, a, false);
-        out2 += `${is_first ? "" : ", "}${oo}`;
-        is_first = false;
+      if (addLocationProp) {
+        const [row, col] = getRowCol(eols, begin);
+        props.push(code2(`[Lilact.LOCATION]:[${JSON.stringify(path2)}, ${row},${row ? col + 1 : col}]`));
       }
-      if (node3.attributes) {
-        for (const a in node3.attributes) {
-          out2 += `${is_first ? "" : ", "}"${a}": ${codify(outlen + out2.length, node3.attributes[a], true)}`;
-          is_first = false;
-        }
-      }
-      out2 += " }";
-      if (node3.out) {
-        for (const ch2 of node3.out) {
-          const o = codify(outlen + out2.length, ch2, true, true);
-          if (o.length > 0) {
-            out2 += `, ${o}`;
-            is_first = false;
-          }
-        }
-      }
-      const loc = getRowCol(eols, node3.begin);
-      if (addLocationProp)
-        out2 = ` ${factory}( ${node3.tag}, { [Lilact.LOCATION]:["${path2}", ${loc}], ${out2} )`;
-      else
-        out2 = ` ${factory}( ${node3.tag}, { ${out2} )`;
-      return out2;
+      return [
+        code2(` ${factory}( ${tag}, { `),
+        props.map((x, i2) => i2 ? [code2(", "), x] : x),
+        code2(" }"),
+        ((_b2 = node3.out) != null ? _b2 : []).map((ch2) => codify(ch2, true, true)).filter(hasCode).map((x) => [code2(", "), x]),
+        code2(" )")
+      ];
     }
+    let nodes = (_c = node3.out) != null ? _c : [];
+    if (produceCJS) nodes = processImportExports(nodes, jsx2, meta, appendix, raiseError);
+    if (is_embedded) nodes = nodes.slice(1, -1);
+    if (is_xml) nodes = nodes.filter((ch2) => ch2.type !== "comment");
+    let position2 = end;
+    const out2 = [...nodes].reverse().map((ch2) => {
+      var _a8;
+      const piece = codify(ch2.type === "code" && ch2.begin === void 0 ? { ...ch2, begin: position2 } : ch2);
+      position2 = (_a8 = ch2.begin) != null ? _a8 : position2;
+      return piece;
+    }).reverse();
+    return node3.type === "parenthesis" ? [{ text: "(", begin, exact: true }, out2, { text: ")", begin: end - 1, exact: true }] : out2;
   };
-  let out = "";
+  const pieces = [codify(json)];
+  pieces.push(appendix);
   if (injectTraceLabels) {
-    out = `/*LILACTBLOCK${++blocksInfo2.counter}:0,0:<EXEC>*/try{`;
+    const id = ++blocksInfo2.counter;
+    pieces.unshift({ text: `/*LILACTBLOCK${id}:0,0:<EXEC>*/try{`, begin: 0 });
+    pieces.push({ text: `}catch(e){throw globalThis.Lilact.traceBlock(e,${id})}`, begin: jsx2.length - 1 });
   }
-  out += codify(out.length, json);
-  out += appendix_js.length > 1 ? appendix_js : "";
-  if (injectTraceLabels) {
-    if (transpilerConfig.enableLabelStack) {
-      out += `}catch(e){ if(typeof(e)!=='object') e=new Error(e);e.lilact_trace=[${blocksInfo2.counter},e.lilact_trace];throw e}`;
-    } else {
-      out += `}catch(e){ if(typeof(e)!=='object') e=new Error(e);e.lilact_trace=${blocksInfo2.counter};throw e}`;
-    }
-  }
-  const inline_sm = generateSourceMap(json, path2, eols, scanEOLs(out), mappings);
-  if (appendSourcemap) {
-    out += inline_sm;
-  }
-  return out;
+  const out = joinPieces(pieces, eols, mappings);
+  return appendSourcemap ? out + generateSourceMap(path2, sourceURL, mappings) : out;
+}
+function hasCode(piece) {
+  return Array.isArray(piece) ? piece.some(hasCode) : piece.text.trim().length > 0;
 }
 
 // .tmp/src/lilact.jsx
 var Lilact2 = {
-  VERSION: "RC.7",
+  VERSION: "1.0.0",
   // Configuration
   defaultTransitionTimeout: 300,
   defaultIsEqual: Object.is,
@@ -7109,14 +7328,14 @@ var Lilact2 = {
   // Dependencies
   PropTypes,
   redux: redux_exports,
-  emotion: emotion_css_esm_exports
+  emotion
 };
 Lilact2.default = Lilact2;
 var lilact_default = Lilact2;
 Lilact2.importObjectPaths = {
   "lilact": Lilact2,
   "@emotion/css": Lilact2.emotion,
-  "redux": Lilact2.redux
+  "redux": { ...redux_exports, default: redux_exports }
 };
 globalThis.Lilact = Lilact2;
 globalThis.createComponent = Lilact2.createComponent;
@@ -7155,6 +7374,7 @@ export {
   DUE,
   DragHandle,
   ErrorBoundary,
+  FORWARDED,
   Fragment2 as Fragment,
   HTMLComponent,
   HashRouter,
@@ -7173,17 +7393,19 @@ export {
   RootComponent,
   Route,
   Routes,
+  SLOTS,
   Spinner,
   SplitPane,
   Suspense,
   SwitchTransition,
   SyntheticEvent,
-  TEXT2 as TEXT,
+  TEXT,
   Transition,
   TransitionGroup,
+  addChangeListener,
   addWrappedEventListener,
   animationFramePromise,
-  asError2 as asError,
+  asError,
   blocksInfo,
   clearInterval,
   clearTimeout2 as clearTimeout,
@@ -7201,10 +7423,12 @@ export {
   deepEqual,
   lilact_default as default,
   effect_timeout,
-  emotion_css_esm_exports as emotion,
+  emotion,
   error,
   eval_num,
   findDOMNode,
+  flushUpdates,
+  forgetScript,
   forwardRef,
   getComponentUnderPointer,
   globalErrorHandler,
@@ -7215,16 +7439,20 @@ export {
   isClass,
   isEmpty,
   isError2 as isError,
+  isKeyed,
   isThenable,
+  isTracedByBlock,
   isValidComponent,
   isValidElement,
   layout_effects,
   lazy,
+  locateSyntaxError,
   memo,
   passive_effects,
   pauseTimers,
   processEffects,
   redux_exports as redux,
+  registerScript,
   releaseSyntheticEvent,
   releaseTimers,
   render,
@@ -7242,6 +7470,7 @@ export {
   startTransition,
   timeoutPromise,
   toBool,
+  traceBlock,
   traceError,
   transpileJSX,
   transpilerConfig,
@@ -7265,6 +7494,7 @@ export {
   useLocation,
   useMemo,
   useNavigate,
+  useParams,
   useReducer,
   useRef,
   useSelector,

@@ -1,0 +1,105 @@
+# Changes
+
+## 0.32.0
+
+This version works more like React. Check these when you upgrade from `0.31`:
+
+- **`shouldComponentUpdate(nextProps, nextState)`**: the props are the first argument now. It is not called for the first
+  render and after `forceUpdate()`, and the new props and state are set even if it returns `false`.
+- **`{...props}` overrides the attributes that are written before it.** Before this, it never did. Move it to the
+  beginning if the other attributes should win.
+- **A `forwardRef` component gives its `ref` to what it forwards it to**, like a DOM element or the object of
+  `useImperativeHandle`. Before this, the `ref` had the component instance. If the component doesn't use the `ref`, it
+  stays empty.
+- **`name`, `id` and `path` don't work like a `key` anymore.** An element without a `key` is matched by its type and its
+  place, and the empty places are counted too. Give a `key` to a component that should start again with another `id`.
+- **`lineHeight` has no unit**: `1.5` is not changed to `1.5px`. Use `"20px"` for a length.
+- **Strings of the attributes are like HTML**: `&amp;` is decoded, they can have several lines, and `\` has no special
+  meaning. Use `title={"a\nb"}` for JavaScript strings.
+- **`onChange` of the text fields is called while the user is typing.** Use `onBlur` for when the focus is lost.
+  Checkboxes, radio buttons, files and `<select>` are not changed.
+- **`getDerivedStateFromProps` is called** before every render, if a class has it.
+- **SVG attributes can be written like `strokeWidth`**, and the children of `foreignObject` are HTML elements.
+- **`ErrorBoundary` catches the errors of the effects** too.
+- **The effects of the children run before the effects of their parents**, so a parent can use what its children have
+  prepared. The effects of a component that is waiting for something don't run until it is drawn.
+- **`useParams` is added.** It gives the parameters of the matched route. The paths that end with `*` work too.
+
+Also an element can be used in several places, and the text in it is not lost.
+
+## Examples
+
+- The examples are a new page, that is written in Lilact itself. All of them can be edited in the page, with hot reload, a
+  console, and the errors marked on their lines. Each one has its own address.
+- There are new ones for class components, styles, SVG, saved state, dragging, and the timers.
+
+## Styles
+
+- The styles of `injectGlobal` and of the `.css` files are replaced when their module runs again. Before this, the old ones
+  remained active, and going back to a previous style had no effect.
+- The styles of the modules that are not imported anymore are turned off, unless another module still imports them.
+- If a run fails, the last good styles remain.
+- `Lilact.run(css, "file.css")` updates a style sheet.
+- The global styles always come before the classes of `@emotion/css`.
+- `import emotion from "@emotion/css"` and `import redux from "redux"` work.
+
+## Error locations, issues and other fixes
+
+These are also a part of `0.32.0`.
+
+The numbers and letters are the ones that are used in `test/cases.js`. Run the tests with `npm test`, or serve the
+repository and open `test/` in any browser.
+
+### Error locations
+
+- The source maps are made while the code is generated, so every line and column is exact.
+- An error is reported in the module that throws it, not in the one that calls or imports it.
+- Syntax errors that are found by the browser have a location.
+- Code that is still running after its module is evaluated again is located in its own version of the source.
+- In Safari, that gives no file names for evaluated code, the file is found by the trace labels. Arrow functions without
+  curly brackets have them too.
+- What is thrown by the runtime itself is reported at the JSX element. The component stack is complete.
+- Thrown values that are not errors reach the `catch` blocks of the user as they are.
+
+### Issues
+
+1. The spaces in JSX text follow the rules of React.
+2. `dangerouslySetInnerHTML` is supported.
+3. HTML entities are decoded in JSX text.
+4. `transpileJSX` doesn't need `meta` for `produceCJS`.
+5. `render()` of a root can be called again. The state is kept.
+6. Event props can be `undefined`, also the capture ones.
+7. An uncontrolled `<textarea>` keeps its text.
+8. Unchanged attributes are not written again.
+9. A run works after failed ones.
+10. The document is changed only after everything is rendered, so a crash keeps the last good page.
+11. Unmounting keeps the mount element.
+12. An unclosed tag is reported on its own line, and a mistyped closing tag on the line of the closing tag.
+13. A new key doesn't clear the `ref`.
+14. Import and export lists can end with a comma.
+15. `import { A as B }` and `export { A as B } from` are converted correctly.
+16. `export const A = ..., B = ...` exports all the names.
+17. Effects don't run after `cleanup()`.
+18. The updates of `input` and `change` events are rendered at once, and an older value is not written to a field.
+
+### Other fixes
+
+- a. All the forms of `export` are supported, and a default function or class can be used in its own module.
+- b. `setState` accepts functions, and can be called several times before a render.
+- c. Another tag or component with the same `key` or `id` replaces the previous one.
+- d. Class names are compared exactly, and `undefined` attributes are not written.
+- e. The updates don't cancel the timers of the user.
+- f. Components can return strings, numbers, and arrays of them.
+- g. A waiting component or a crashing fallback doesn't render forever.
+- h. `memo` components can be hot-reloaded.
+- i. Regular expressions are recognized after keywords like `return`.
+- j. `createRoot` accepts selectors, and `isValidElement` accepts primitives.
+- k. The outermost tag of a component can change in a hot-reload.
+- l. A `memo` component is rendered when its own state changes.
+- m. A new root cleans up the previous one of the same element.
+- n. The text of a removed component is removed.
+- o. Windows line ends, `class A extends f(B)`, and non-latin paths can be transpiled.
+- p. `<obj.Component/>`, and JSX in spread attributes.
+- q. `alt=""` is kept, and CSS variables and removed style values work.
+- r. An `ErrorBoundary` in a `Suspense` lets it wait.
+- s. The errors of all the timers are reported.

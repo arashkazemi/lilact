@@ -1,66 +1,46 @@
 import { createContext, useContext, useState } from "lilact";
-import { css, cx } from "@emotion/css";
+import { css } from "@emotion/css";
 
-const ThemeContext = createContext(null);
+const Theme = createContext("dark");
 
-function Form({ children }) {
-	return (
-		<Panel title="Welcome">
-			<Button>Sign up</Button>
-			<Button>Log in</Button>
-		</Panel>
-		);
+const themes = {
+  dark: css({ background: "#08090a", color: "#ecedea" }),
+  light: css({ background: "#ecedea", color: "#08090a" }),
+};
+
+// It has nothing to do with the theme, and doesn't pass it.
+function Page() {
+  return <Card title="Welcome" />;
 }
 
-function Panel({ title, children }) {
-	const theme = useContext(ThemeContext);
-	const className = 'panel-' + theme;
-	return (
-		<section className={cx(className,css`
+function Card({ title }) {
+  const theme = useContext(Theme);
 
-			&.panel-dark {
-				background: #333;
-				color: #eee;
-			}
-		`)}>
-			<h1 className={css`
-							&:hover {
-						        color: red;
-						      }
-
-						`}>{title}
-			</h1>
-			{children}
-		</section>
-		)
+  return (
+    <section className={"card " + themes[theme]}>
+      <h2>{title}</h2>
+      <p>This card is {theme}.</p>
+    </section>
+  );
 }
 
-function Button({ children }) {
-	const theme = useContext(ThemeContext);
-	const className = 'button-' + theme;
-	return (
-		<button className={className}>
-			{children}
-		</button>
-		);
+export default function App() {
+  const [theme, setTheme] = useState("light");
+
+  return (
+    <div className="stack">
+      <label>
+        <input
+          type="checkbox"
+          checked={theme === "dark"}
+          onChange={e => setTheme(e.target.checked ? "dark" : "light")}
+        />
+        dark
+      </label>
+
+      <Theme.Provider value={theme}>
+        <Page />
+      </Theme.Provider>
+    </div>
+  );
 }
-
-function Demo() {
-	const [theme, setTheme] = useState('dark');
-
-	return 	<ThemeContext.Provider value={theme}>
-				<Form />
-				<label>
-					<input
-						type="checkbox"
-						checked={theme === 'dark'}
-						onchange={(e) => {
-							setTheme(e.target.checked ? 'dark' : 'light')
-						}}
-					/>
-					Use dark mode
-				</label>
-			</ThemeContext.Provider>
-}
-
-export default Demo;

@@ -1,42 +1,32 @@
-import { useState, useRef } from "lilact";
+import { useState, useRef, useEffect } from "lilact";
 
-function Demo() 
-{
+export default function Stopwatch() {
+  const [time, setTime] = useState(0);
+  const [isRunning, setRunning] = useState(false);
+  const interval = useRef(null);
 
-  const [startTime, setStartTime] = useState(null);
-  const [now, setNow] = useState(null);
-  const intervalRef = useRef(null);
-
-  function handleStart() {
-    setStartTime(Date.now());
-    setNow(Date.now());
-
-    clearInterval(intervalRef.current);
-    intervalRef.current = setInterval(() => {
-      setNow(Date.now());
-    }, 50);
+  function start() {
+    const begin = Date.now() - time;
+    interval.current = setInterval(() => setTime(Date.now() - begin), 50);
+    setRunning(true);
   }
 
-  function handleStop() {
-    clearInterval(intervalRef.current);
+  function stop() {
+    clearInterval(interval.current);
+    setRunning(false);
   }
 
-  let secondsPassed = 0;
-  if (startTime != null && now != null) {
-    secondsPassed = (now - startTime) / 1000;
-  }
+  useEffect(() => stop, []);
 
   return (
-    <>
-      <h1>Time passed: {secondsPassed.toFixed(3)} </h1>
-      <button onClick={handleStart} >
-        Start
-      </button>
-      <button onClick={handleStop} >
-        Stop
-      </button>
-    </>
+    <div className="stack">
+      <div className="number">{(time / 1000).toFixed(2)}</div>
+      <div className="row">
+        <button className="primary" onClick={isRunning ? stop : start}>
+          {isRunning ? "stop" : "start"}
+        </button>
+        <button onClick={() => setTime(0)} disabled={isRunning || time === 0}>reset</button>
+      </div>
+    </div>
   );
 }
-
-export default Demo;

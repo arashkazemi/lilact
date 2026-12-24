@@ -1,40 +1,39 @@
 import { useEffect, useRef, useState } from "lilact";
 
-function ModalDialog({ isOpen, children }) {
-	const ref = useRef();
-	useEffect(() => {
-		
-		if (!isOpen) {
-			return;
-		}
-		const dialog = ref.current;
+function Dialog({ isOpen, onClose, children }) {
+  const ref = useRef(null);
 
-		dialog.showModal();
+  useEffect(() => {
+    if (isOpen) ref.current.showModal();
+    else ref.current.close();
+  }, [isOpen]);
 
-		return () => {
-			dialog.close();
-		};
-	}, [isOpen]);
-
-	return <dialog ref={ref} style={{padding: 20, borderRadius: 10, border: "none", boxShadow: "0 5px 40px #0006"}}>{children}</dialog>;
+  // Escape closes it too
+  return <dialog ref={ref} onCancel={onClose}>{children}</dialog>;
 }
 
-function Demo() {
-	const [show, setShow] = useState(false);
+export default function App() {
+  const [isOpen, setOpen] = useState(false);
+  const [answer, setAnswer] = useState(null);
 
-	return 	<>
-				<button onClick={() => setShow(true)}>
-					Open dialog
-				</button>
-				<ModalDialog isOpen={show}>
-					Hello there!
-					<br />
-					<br />
-					<button onClick={() => {
-						setShow(false);
-					}}>Close</button>
-				</ModalDialog>
-			</>;
+  function choose(value) {
+    setAnswer(value);
+    setOpen(false);
+  }
+
+  return (
+    <div className="stack">
+      <button className="primary" onClick={() => setOpen(true)}>delete the file</button>
+      {answer && <p className="soft">You chose to {answer} it.</p>}
+
+      <Dialog isOpen={isOpen} onClose={() => setOpen(false)}>
+        <h2>Delete the file?</h2>
+        <p className="soft">It can't be undone.</p>
+        <div className="row">
+          <button className="primary" onClick={() => choose("delete")}>delete</button>
+          <button onClick={() => choose("keep")}>keep</button>
+        </div>
+      </Dialog>
+    </div>
+  );
 }
-
-export default Demo;

@@ -1,39 +1,30 @@
 import { useActionState, Spinner } from "lilact";
 
-async function addToCart(prevState, queryData) {
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-	const itemID = queryData.get('itemID');
+// It receives the previous state and the data of the form, and returns the next state.
+async function subscribe(previous, data) {
+  const email = data.get("email");
+  await wait(1200);
 
-	if (itemID === "1") {
-		return "Added to cart";
-	} else {
-    // Add a fake delay to make waiting noticeable.
-		await new Promise(resolve => {
-			setTimeout(resolve, 2000);
-		});
-		return "Couldn't add to cart: the item is sold out.";
-	}
+  if (email.endsWith("@example.com")) return { error: "Use your real address." };
+  return { message: `Thanks, ${email} is subscribed.` };
 }
 
-function AddToCartForm({itemID, itemTitle}) {
-	const [message, formAction, isPending] = useActionState(addToCart, null);
+export default function Newsletter() {
+  const [state, submit, isPending] = useActionState(subscribe, {});
 
-	return (
-		<form action={formAction}>
-			<h2>{itemTitle}</h2>
-			<input type="hidden" name="itemID" value={itemID} />
-			<button type="submit">Add to Cart </button>
-			{isPending ? <Spinner size={24} style={ {display:"inline-block", transform: "translateY(7px)", width:24}}/> : message}
-		</form>
-		);
+  return (
+    <form action={submit} className="stack">
+      <h2>Newsletter</h2>
+      <div className="row">
+        <input name="email" type="email" required placeholder="you@example.com" aria-label="Email" />
+        <button className="primary" disabled={isPending}>subscribe</button>
+        {isPending && <Spinner size={18} strokeWidth={2} style={{ width: 18 }} />}
+      </div>
+      <p className="soft" role="status">
+        {isPending ? "Sending..." : state.error ?? state.message ?? "Try an address of example.com, and another one."}
+      </p>
+    </form>
+  );
 }
-
-function Demo() {
-	return 	<>
-				<AddToCartForm itemID="1" itemTitle="JavaScript: The Definitive Guide" />
-				<AddToCartForm itemID="2" itemTitle="JavaScript: The Good Parts" />
-			</>
-}
-
-
-export default Demo;

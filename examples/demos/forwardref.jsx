@@ -1,45 +1,36 @@
-import { forwardRef, useImperativeHandle, useRef } from "lilact";
+import { forwardRef, useImperativeHandle, useRef, useState } from "lilact";
 
-const Child = forwardRef(function Child({ id }, ref) {
-  // Each child exposes a custom imperative API on its *own* ref
+// The parent gets the input element itself.
+const Field = forwardRef((props, ref) => <input {...props} ref={ref} />);
+
+// The parent gets only these two methods.
+const Dice = forwardRef(function Dice({ sides = 6 }, ref) {
+  const [value, setValue] = useState(1);
+
   useImperativeHandle(ref, () => ({
-    x() {
-      console.log(`child ${id}: x() called`);
-    },
-  }), [id]);
+    roll: () => setValue(1 + Math.floor(Math.random() * sides)),
+    reset: () => setValue(1),
+  }), [sides]);
 
-  return <div>Child {id}</div>;
+  return <div className="number">{value}</div>;
 });
 
-export default function Demo() {
-  const childRefs = useRef([]);
+export default function App() {
+  const field = useRef(null);
+  const dice = useRef(null);
 
-  // helper: store the function ref for each child index
-  const setChildRef = (i) => (handle) => {
-    // handle is the object returned by the child's useImperativeHandle factory
-    childRefs.current[i] = handle;
-  };
-
-  const components = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-
-  return <center>
-          <p>This is an example of using forwardRef in combination with 
-             function refs. See the console for logs.
-           </p>
-
-          <div>
-            {components.map((id, i) => (
-              <Child key={id} id={id} ref={ setChildRef(i) } />
-            ))}
-
-            <button
-              onClick={() => {
-                // Parent calls the method "x" on each child's handle object
-                childRefs.current.forEach((handle) => handle?.x());
-              }}
-            >
-              Call x on all
-            </button>
-          </div>
-        </center>
+  return (
+    <div className="stack">
+      <div className="row">
+        <Field ref={field} defaultValue="select this text" />
+        <button onClick={() => field.current.select()}>select</button>
+      </div>
+      <hr style={{ width: "100%" }} />
+      <Dice ref={dice} />
+      <div className="row">
+        <button className="primary" onClick={() => dice.current.roll()}>roll</button>
+        <button onClick={() => dice.current.reset()}>reset</button>
+      </div>
+    </div>
+  );
 }

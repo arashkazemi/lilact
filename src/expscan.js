@@ -28,420 +28,299 @@
 
 */
 
-const keywords = new Set([
-  "break","case","catch","class","const","continue","debugger","default",
-  "do","else","export","extends","finally","for","function","if","import","in",
-  "instanceof","super","switch","this","throw","try",
-  "var","while","with","yield",  "return",
-  "true","false","null","undefined",
-  "enum","implements","interface","let","package","private","protected",
-  "public","static","yield",
-  "as","from","of","async","get","set","static","super",
-  "delete", "void", "typeof", "new", "await",
-]);
+// Converts the import and export statements, and helps to find where an expression ends. 
+// It works on the nodes that are made in jsx.js.
 
-const operators = new Set([
-  "(", ")", "{", "}", "[", "]", "...", ".",
-  "=>", ",", ";", ":" , "?",
-  "++", "--",
-  "+", "-", "*", "/", "%", "**",
-  ">>", "<<", ">>>", "<<<",
-  "&", "|", "^", "~",
-  "==", "!=", "===", "!==",
-  ">", "<", ">=", "<=",
-  "&&", "||", "??", "?.", "=",
-  "+=", "-=", "*=", "/=", "%=",
-  "**=", "<<=", ">>=", ">>>=",
-  "&=", "|=", "^=",
-  "??=", "&&=", "||=",
-  "!",
-]);
+const continuing_keywords = new Set(["in", "instanceof"]);
 
-function isNumber(s) {
-  if (!/^(?:[+-]?(?:(?:\d(?:\d|_)*)(?:\.(?:\d(?:\d|_)*))?|\.(?:\d(?:\d|_)*))(?:[eE][+-]?(?:\d(?:\d|_)*))?|[+-]?Infinity|[+-]?NaN|[+-]?(?:(?:0[xX](?:[0-9a-fA-F](?:[0-9a-fA-F]|_)*))|(?:0[oO](?:[0-7](?:[0-7]|_)*))|(?:0[bB](?:[01](?:[01]|_)*))|(?:\d(?:\d|_)*))n)$/u.test(s)) return false;
-  return !keywords.has(s);
-}
+const unary_keywords = new Set(["typeof", "void", "delete", "new", "await", "yield", "extends", ...continuing_keywords]);
 
-function isUnicodeEscapeSequence(s) {
-  if (!/(?:\\u\{[0-9a-fA-F]+\}|\\u[0-9a-fA-F]{4})/g.test(s)) return false;
-  return !keywords.has(s);
-}
+const isIdentifier = (text)=> /^[$_\p{ID_Start}][$_\u200C\u200D\p{ID_Continue}]*$/u.test(text);
 
-function isValidIdentifierName(s) {
-  if (!/^(?:[$_\p{ID_Start}][$_\u200C\u200D\p{ID_Continue}]*)$/u.test(s)) return false;
-  return !keywords.has(s);
-}
+const isOperator = (text)=> /^[^\w$\s\]})"'`#\\\u0080-\uffff]/.test(text) && text!=='++' && text!=='--';
 
-export function labeler(custom_words, x)
+const hasNewline = (node)=> node.type==='comment' || node.text.includes('\n');
+
+/** Whether the node is only a space or a comment. */
+export function isBlank(node)
 {
-	if( typeof(x)==='string' ) {
-		if(custom_words && custom_words.hasOwnProperty(x)) return custom_words[x];
+	return node.type==='comment' || node.type==='token' && node.text.trim()==='';
+}
 
-		if(x.trim()==='') {
-			if(x.indexOf('\n')!==-1) return '\n';
-			return ' ';
+/** 
+ * Finds the end of the expression that begins at the given index of the nodes: the index of the comma, semicolon,  
+ * or bracket after it. In a statement it can also be a newline, if the next line can't be its continuation.
+ */
+export function expressionEnd(nodes, index, is_statement)
+{
+	let brackets = 0, conditions = 0, last, newline = -1;
+
+	for(let i=index; i<nodes.length; i++) {
+		const node = nodes[i];
+
+		if(isBlank(node)) {
+			if(hasNewline(node) && newline===-1) newline = i;
+			continue;
 		}
-		if(keywords.has(x)) return 'K';
-		if(operators.has(x)) return 'O';
-		if(isValidIdentifierName(x)) return 'I';
-		if(isUnicodeEscapeSequence(x)) return 'U';
-		if(isNumber(x)) return 'N';
-	}
-	else if(typeof(x)==='object') {
-		if(x.type==='comment') return 'C';
-		if(x.type==='regexp') return 'R';
-		if(x.type==='js') return 'J';
-		if(x.type==='parenthesis') return 'P';
-		if(x.type==='string') return 'S';
-		if(x.type==='xml') return 'X';
-	}
-	return "?"
-} 
 
-export function generateSequence(arr, labeler = labeler.bind(null, null))
-{
-	return arr.map(labeler).join('');
+		if(node.type==='code') return i;
+
+		const text = node.type==='token'? node.text : '';
+
+		if(is_statement && newline!==-1 && !brackets && last) {
+			const is_open = last.type==='token' && (isOperator(last.text) || unary_keywords.has(last.text));
+			const is_continued = text? isOperator(text) && text!=='!' && text!=='~' || continuing_keywords.has(text) 
+										: node.type==='parenthesis' || node.is_template;
+			if(!is_open && !is_continued) return newline;
+		}
+		newline = -1;
+
+		if(text==='[') brackets++;
+		else if(text===']' && --brackets<0) return i;
+		else if(!brackets) {
+			if(text===',' || text===';' || text==='}') return i;
+			if(text==='?' || text==='?.' && /^\d/.test(nodes[i+1]?.text)) conditions++; // a?.5:b
+			else if(text===':' && --conditions<0) return i;
+		}
+
+		last = node;
+	}
+
+	return nodes.length;
 }
 
-const import_export_regexp = /(?:i[C \n]*(?:(?:I|J|(?:\*[C \n]*a[C \n]*I))[C \n]*,[C \n]*)*(?:(?:(?:I(?:[C \n]*a[C \n]*I)?)|J|(?:\*[C \n]*a[C \n]*I))[C \n]*f[C \n]*)?S)|(?:e[C \n]*(?:(?:[*J][C \n]*f[C \n]*S)|(?:d[C \n]*[IFJ])|J|(?:[VF][c \n]*I)|I))|(?:r[c \n]*P)/mg;
-const props_regexp = /O[C \n]*(?:[Id](?:[C \n]*a[C \n]*I)?[C \n]*,[C \n]*)*(?:I(?:[C \n]*a[C \n]*I)?)[C \n]*O/mg;
 
-export function processImportExports(node, jsx, meta)
+/*
+	Replaces the import and export statements, and also gives the module to the require calls. It returns the new
+	nodes. The code of the exports that should be set after everything is defined is added to the appendix.
+*/
+export function processImportExports(nodes, jsx, meta, appendix, raiseError)
 {
-	const s = generateSequence(node.out, 
-					labeler.bind(null, 
-						{'import': 'i', 'export': 'e', 'as': 'a', 'from': 'f', 
-									',': ',', '.': '.', '*': '*', ';': ';', 
-									'var': 'V', 'let': 'V', 'const': 'V',
-									'function': 'F', 'class': 'F', '=':'=', 'default': 'd',
-									'require': 'r'
-								})
-			  );
-
-	// todo: should detect illegal imports too: "i"s that are not matched. 
-	// but it may cause problems. x.import = ... is correct, but it will raise error this way.
-
-	let i;
-	const skip_spaces = (dir=1) => { 
-										while(s[i]===' ' || s[i]==='\n' || s[i]==='C') {
-											if(dir===1) node.out[i]=null;
-											i+=dir 
-										}
-									};
-
-
-	// Parse Imports
-
-	let begin = node.begin;
-	
-	const begins = [];
-
-	for(i=0;i<node.out.length;i++) {
-		if(i==0) begins.push(node.begin);
-		else {
-			if( typeof(node.out[i-1]) === 'string' ) {
-				begins.push(begins[i-1]+node.out[i-1].length);
-			}
-			else {
-				begins.push(node.out[i-1].end);
-			}
-		}
-	}
-
-	begins.push(node.end);
-	
 	meta.imports ??= {};
+	meta.imported_names ??= new Set;
 
-	const imported_names = new Set;
+	const out = [];
 
-	for (const m of s.matchAll(import_export_regexp)) {
+	const next = (i, step=1)=> {
+		do i+=step; while( nodes[i] && isBlank(nodes[i]) );
+		return i;
+	};
+	const is = (i, text)=> nodes[i]?.type==='token' && nodes[i].text===text;
+	const isName = (i)=> nodes[i]?.type==='token' && isIdentifier(nodes[i].text);
+	const isString = (i)=> nodes[i]?.type==='string';
+	const source = (i)=> jsx.substring(nodes[i].begin, nodes[i].end);
 
-		// Require (to inject requirer argument)
-		// todo: should also check for . before require, but this is more complex than import
-		// and export, and also much less likely to collide with user space.
-		if(m[0].startsWith('r')) {
-			const req = m[0];
-			const args = node.out[m.index+req.length-1].out;
-			if(args.length===1) {
-				args.push(', {requirer:module}');
+	// parses { a, b as c, } to [ [a,a], [b,c] ]
+	const parseNames = (block, what)=> {
+		const names = [];
+		const items = (block.out ?? []).filter(x=>!isBlank(x)).slice(1, -1);
+
+		for(let i=0; i<items.length; i++) {
+			const name = items[i].text;
+			let alias = name;
+
+			if(items[i+1]?.text==='as') alias = items[i+=2]?.text;
+
+			if(!isIdentifier(name ?? '') || !isIdentifier(alias ?? '') || ++i<items.length && items[i].text!==',') {
+				raiseError(`Incorrect ${what} properties definition`, block.begin);
+			}
+			names.push([name, alias]);
+		}
+		return names;
+	};
+
+	// each one of these returns the index after the statement, or undefined if it is something else.
+
+	const processImport = (begin)=> {
+		const defaults = [], stars = [], names = [];
+		let i = next(begin);
+
+		if(!isString(i)) {
+			while(true) {
+				if(is(i,'*') && is(next(i),'as') && isName(next(next(i)))) {
+					i = next(next(i));
+					stars.push(nodes[i].text);
+				}
+				else if(nodes[i]?.type==='js') names.push(...parseNames(nodes[i], 'import'));
+				else if(isName(i)) defaults.push(nodes[i].text);
+				else return;
+
+				i = next(i);
+				if(!is(i,',')) break;
+				i = next(i);
+			}
+			if(!is(i,'from')) return;
+			i = next(i);
+			if(!isString(i)) return;
+		}
+
+		const src = source(i);
+		const code = [
+			...stars.map(x=>`const ${x} = require(${src},{requirer:module});`),
+			...defaults.map(x=>`const ${x} = require(${src},{requirer:module, checkExport: ['default']}).default;`)
+		];
+
+		if(names.length) {
+			code.push(`const {${names.map(([a,b])=>a===b? a : `${a}:${b}`)}} = require(${src}, {checkExport: [${names.map(([a])=>`'${a}'`)}],requirer:module});`);
+		}
+		else if(!code.length) code.push(`require(${src},{requirer:module});`);
+
+		const imports = meta.imports[src.slice(1,-1)] ??= { import_stars: [], import_defaults: [], named_imports: {} };
+		imports.import_stars.push(...stars);
+		imports.import_defaults.push(...defaults);
+		for(const [name, alias] of names) imports.named_imports[alias] = name;
+		if(!stars.length && !defaults.length && !names.length) imports.named_imports[''] = src;
+
+		for(const x of [...stars, ...defaults, ...names.map(x=>x[1])]) meta.imported_names.add(x);
+
+		out.push({ type: "code", text: code.join(' '), begin: nodes[begin].begin });
+		return i+1;
+	};
+
+	const processExport = (begin)=> {
+		const position = nodes[begin].begin;
+		const code = (text)=> ({ type: "code", text, begin: position });
+		const exportLater = (name, alias=name)=> appendix.push(code(`module.exports.${alias} = ${name};`));
+
+		let i = next(begin);
+
+		if(is(i,'*')) {
+			let name;
+			if(is(next(i),'as')) {
+				i = next(next(i));
+				name = nodes[i]?.text;
+			}
+			if(!is(next(i),'from')) return;
+			i = next(next(i));
+			if(!isString(i)) return;
+
+			const call = `require(${source(i)},{requirer:module})`;
+			out.push(code(name? `module.exports.${name} = ${call};` : `Object.assign(module.exports, ${call});`));
+			return i+1;
+		}
+
+		if(nodes[i]?.type==='js') {
+			const names = parseNames(nodes[i], 'export');
+
+			if(is(next(i),'from') && isString(next(next(i)))) {
+				i = next(next(i));
+				out.push(code(`{ const from = require(${source(i)},{requirer:module}); ${
+									names.map(([a,b])=>`module.exports.${b} = from.${a};`).join(' ')} }`));
+			}
+			else for(const [name, alias] of names) exportLater(name, alias);
+
+			return i+1;
+		}
+
+		if(['const','let','var'].some(x=>is(i,x))) {
+			out.push({ ...nodes[i] });
+			i++;
+
+			// the names are exported as soon as they get their values
+			while(true) {
+				const first = i;
+				i = nodes[i] && isBlank(nodes[i])? next(i) : i;
+				out.push(...nodes.slice(first, i));
+
+				if(nodes[i]?.type==='js' || is(i,'[')) {
+					// destructuring. it can be nested, so it is evaluated by the engine. 
+					const pattern_end = nodes[i].type==='js'? i+1 : closingBracket(nodes, i)+1;
+					for(const name of patternNames(nodes.slice(i, pattern_end))) exportLater(name);
+				}
+				else if(is(next(i),'=')) {
+					out.push(nodes[i], code(` = module.exports.${nodes[i].text} `));
+					i++;
+				}
+				else if(isName(i)) exportLater(nodes[i].text);
+
+				const end = expressionEnd(nodes, i, true);
+				while(i<end) out.push(nodes[i++]);
+
+				if(!is(i,',')) return i;
+				out.push(nodes[i++]);
 			}
 		}
-		// Import
-		else if(m[0].startsWith('i')) {
 
-			const imp = m[0];
+		const is_default = is(i,'default');
+		if(is_default) i = next(i);
 
-			i = m.index-1;
+		let j = is(i,'async') && is(next(i),'function')? next(i) : i;
 
-			skip_spaces(-1); // check if this is a member (x.import)
-			if(s[i]==='.') continue;
+		if(is(j,'function') || is(j,'class')) {
+			const is_class = is(j,'class');
+			j = next(j);
+			if(is(j,'*')) j = next(j);
 
-			const src = jsx.substring(node.out[m.index+imp.length-1].begin, node.out[m.index+imp.length-1].end);
-			const named_imports = {};
-			let import_stars = [];
-			let import_defaults = [];
-
-
-			for(i = m.index+1;i<m.index+imp.length-1;i++) {
-
-				node.out.splice(m.index, 1, {
-							type: "import",
-							begin: begins[m.index],
-							end: begins[m.index+imp.length],
-							cjs: ''
-						});
-
-				skip_spaces();
-
-				switch(s[i]) {
-				case ',':
-					break;
-				case 'I': {
-					import_defaults.push(node.out[i]);
-					continue;
-				}
-				case 'J': {
-					let sj = generateSequence(node.out[i].out, 
-									labeler.bind(null, 
-										{'as': 'a', ',': ','})
-							  );
-
-					props_regexp.lastIndex=-1;
-					if(!props_regexp.test(sj)) throw "incorrect import properties definition."
-
-					const ps = node.out[i].out;
-
-					for(let j=1; j<sj.length-1; j++) {
-						while(sj[j]===' ' || sj[j]==='\n' || sj[j]==='C' || sj[j]===',') j++;
-						const prop = ps[j];
-						j++;
-						while(sj[j]===' ' || sj[j]==='\n' || sj[j]==='C') j++;
-						if(sj[j]==='a') {
-							j++;
-							while(sj[j]===' ' || sj[j]==='\n' || sj[j]==='C') j++;
-							named_imports[ps[j]] = prop;
-							j++;
-						}
-						else {
-							named_imports[prop] = prop; 
-						}
-					}
-					continue;
-
-				}
-				case '*': {
-					i++;
-					skip_spaces();
-					i++;
-					skip_spaces();
-
-					import_stars.push(node.out[i]); 
-					continue;
-				}
-				case 'S':
-					// 1. mark unnecessary nodes to be removed
-					for(i = m.index+1;i<m.index+imp.length;i++) {
-						node.out[i]=null;
-					}
-
-					let cjs = '';
-					for(const s of import_stars) {
-						cjs+=`const ${s} = require(${src},{requirer:module});\n`;
-						imported_names.add(s);
-					}
-					for(const s of import_defaults) {
-						cjs+=`const ${s} = require(${src},{requirer:module, checkExport: ['default']}).default;\n`;
-						imported_names.add(s);
-					}
-					if(Object.keys(named_imports).length) {
-						let o = '{';
-						let ls = '[';
-
-						for(const p in named_imports) {
-							imported_names.add(p);
-							if(o.length>1) {
-								o+=',';
-								ls+=',';
-							}
-							if(p===named_imports[p]) {
-								o+=p;
-								ls+=`'${p}'`;
-							}
-							else {
-								o+=p+":"+named_imports[p];
-								ls+=`'${named_imports[p]}'`;
-							}
-
-						}
-						o+='}';
-						ls+=']';
-
-						cjs+=`const ${o} = require(${src}, {checkExport: ${ls},requirer:module})`;
-					}
-					else if(cjs.length===0) {
-						cjs+=`require(${src},{requirer:module})`;
-						named_imports[''] = src;
-					}
-
-					// 2. add nodes
-					node.out[m.index].cjs = cjs;
-					continue;
-				}
-			}
-
-			const ss = src.slice(1,src.length-1);
-			if(meta.imports[ss]) {
-				meta.imports[ss] = { import_stars: [ ...meta.imports[ss].import_stars, ...import_stars],
-															import_defaults: [ ...meta.imports[ss].import_defaults, ...import_defaults],
-															named_imports: { ...meta.imports[ss].named_imports, ...named_imports } }
-			}
-			else meta.imports[ss] = {import_stars, import_defaults, named_imports };
-
-		}
-		// Export
-		else {
-			const exp = m[0];
-
-			node.out.splice(m.index, 1, {
-						type: "export",
-						begin: begins[m.index],
-						end: begins[m.index+1],
-					});
-
-			i = m.index-1;
-
-			skip_spaces(-1); // check if this is a member (x.export)
-			if(s[i]==='.') continue;
-
-			i = m.index+1;
-			skip_spaces();
-
-			switch(s[i]) {
-				case 'd':
-					node.out[i] = null;
-					node.out[m.index].cjs = 'module.exports.default =';
-					continue;
-
-				case 'V':{
-									const tp = node.out[i];
-									node.out[i] = null;
-									i++;
-									skip_spaces();
-									const name = node.out[i];
-				
-									node.out[i] = null;
-									i++;
-				
-									skip_spaces();				
-									node.out[m.index].cjs = `${tp} ${name} = module.exports.${name} `;
-									continue;
-				}
-				case 'F':{
-					
-									i++;
-
-									while(s[i]===' ' || s[i]==='\n' || s[i]==='C') {
-										i++;
-									}
-
-									const name = node.out[i];
-
-									node.out[m.index].cjs = '';
-									node.out[m.index].appendix_js = `module.exports.${name} = ${name};`;
-
-									continue;
-				}
-				case '*':
-					node.out[i] = null;
-					i++;
-					skip_spaces();
-					node.out[i] = null;
-					i++;
-					skip_spaces();
-					const src = jsx.substring(node.out[i].begin, node.out[i].end);
-					node.out[i] = null;
-					node.out[m.index].cjs = `Object.assign(module.exports, require(${src},{requirer:module}))`;
-					continue;
-
-				case 'I':
-					node.out[m.index].cjs = `module.exports.${node.out[i]} = `;
-					continue;
-
-				case 'J': {
-					const exports = {};
-					let sj = generateSequence(node.out[i].out, 
-									labeler.bind(null, 
-										{'as': 'a', ',': ',', 'default': 'I'})
-							  );
-
-					props_regexp.lastIndex=-1;
-					if(!props_regexp.test(sj)) throw "incorrect export properties definition."
-
-					const ps = node.out[i].out;
-					for(let j=1; j<sj.length-1; j++) {
-						while(sj[j]===' ' || sj[j]==='\n' || sj[j]==='C' || sj[j]===',') j++;
-						const prop = ps[j];
-						j++;
-						while(sj[j]===' ' || sj[j]==='\n' || sj[j]==='C') j++;
-						if(sj[j]==='a') {
-							j++;
-							while(sj[j]===' ' || sj[j]==='\n' || sj[j]==='C') j++;
-							exports[ps[j]] = prop; 
-							j++;
-						}
-						else {
-							exports[prop] = prop; 
-						}
-					}
-
-					let o = '{';
-					let ls = '{';
-
-					for(const p in exports) {
-						if(o.length>1) {
-							o+=',';
-							ls+=',';
-						}
-						if(p===exports[p]) {
-							o+=p;
-							ls+=p;
-						}
-						else {
-							o+=p+":"+exports[p];
-							ls+=exports[p];
-						}
-
-					}
-					o+='}';
-					ls+='}';
-
-					node.out[i] = null;
-					i++;
-					skip_spaces();
-
-					if(node.out[i]==='from') {
-						node.out[i] = null;
-						i++;
-						skip_spaces();
-
-						const src = jsx.substring(node.out[i].begin, node.out[i].end);
-						node.out[i]=null;
-
-						node.out[m.index].cjs = `{ const ${o} = require(${src},{requirer:module}); Object.assign(module.exports, ${ls}); }`;
-					}
-					else {
-						node.out[m.index].cjs = `Object.assign(module.exports, ${o})`;
-					}
-					continue;
-				}
+			if(isName(j) && !is(j,'extends')) {
+				if(is_default && !is_class) out.push(code(`module.exports.default = ${nodes[j].text};`));
+				else exportLater(nodes[j].text, is_default? 'default' : undefined);
+				return i;
 			}
 		}
+
+		if(is_default) out.push(code('module.exports.default = '));
+		else if(isName(i)) out.push(code(`module.exports.${nodes[i].text} = `));
+		else return;
+
+		return i;
+	};
+
+	for(let i=0; i<nodes.length; ) {
+		const node = nodes[i];
+		let end;
+
+		// it may also be the name of a member, like x.import
+		if(node.type==='token' && !is(next(i,-1),'.')) {
+
+			if(node.text==='import') end = processImport(i);
+			else if(node.text==='export') end = processExport(i);
+			else if(node.text==='require' && nodes[next(i)]?.type==='parenthesis' && !is(next(i,-1),'function')) {
+				const args = nodes[next(i)].out ?? [];
+				if(args.length && expressionEnd(args, 0, false)===args.length) args.push({ type: "code", text: ', {requirer:module}' });
+			}
+		}
+
+		if(end===undefined) {
+			out.push(node);
+			end = i+1;
+		}
+		i = end;
 	}
 
-	if(meta.imported_names) {
-    meta.imported_names = new Set([...meta.imported_names,...imported_names]);
+	return out;
+}
+
+
+function closingBracket(nodes, i)
+{
+	for(let depth=0; i<nodes.length; i++) {
+		if(nodes[i].text==='[') depth++;
+		else if(nodes[i].text===']' && --depth===0) break;
 	}
-	else {
-		meta.imported_names = imported_names;
+	return i;
+}
+
+
+// the names that are defined by a destructuring pattern
+function patternNames(nodes)
+{
+	const names = [];
+	nodes = nodes.filter(x=>!isBlank(x));
+
+	if(nodes.length===1 && nodes[0].type==='js') nodes = nodes[0].out.filter(x=>!isBlank(x));
+
+	for(let i=1; i<nodes.length-1; ) {
+		const end = expressionEnd(nodes, i, false); // for { a: b } it is the colon
+
+		if(nodes[end]?.text!==':') {
+			const first = nodes[i].text==='...'? i+1 : i;
+
+			if(nodes[first].type==='js') names.push(...patternNames([nodes[first]]));
+			else if(nodes[first].text==='[') names.push(...patternNames(nodes.slice(first, closingBracket(nodes, first)+1)));
+			else if(isIdentifier(nodes[first].text ?? '')) names.push(nodes[first].text);
+		}
+		i = end+1;
 	}
+
+	return names;
 }

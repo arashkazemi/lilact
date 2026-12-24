@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<!-- Runs every case of cases.js in a frame of its own. Serve the repository root and open test/ in any browser. -->
+<html>
+<head>
+	<meta charset="utf-8"/>
+	<title>Lilact Tests</title>
+	<style>
+		body { font: 14px/1.5 sans-serif; margin: 20px }
+		iframe { width: 600px; height: 200px; border: 1px solid #ccc }
+		pre { margin: 0 }
+		.pass { color: #080 }
+		.fail { color: #c00 }
+	</style>
+</head>
+<body>
+	<h1 id="summary">Running...</h1>
+	<iframe id="frame"></iframe>
+	<div id="list"></div>
+	<script type="module">
+		import { cases } from "./cases.js";
+
+		const query = new URLSearchParams(location.search);
+		const lib = query.get("lib") || "../dist/lilact.development.js";
+		const frame = document.getElementById("frame");
+		const results = [];
+
+		for (const name of Object.keys(cases)) {
+			if (!name.includes(query.get("only") || "")) continue;
+
+			const error = await new Promise(resolve => {
+				const timer = setTimeout(() => resolve("Timed out"), 8000);
+				window.finish = message => { clearTimeout(timer); resolve(message); };
+				frame.src = `frame.html?lib=${encodeURIComponent(lib)}&name=${encodeURIComponent(name)}`;
+			});
+
+			results.push({ name, error });
+			const line = document.createElement("pre");
+			line.className = error ? "fail" : "pass";
+			line.textContent = `${error ? "FAIL" : "pass"}  ${name}${error ? "\n      " + error : ""}`;
+			document.getElementById("list").append(line);
+		}
+
+		const failed = results.filter(x => x.error).length;
+		document.getElementById("summary").textContent = `${results.length - failed} passed, ${failed} failed`;
+		window.results = results;
+	</script>
+</body>
+</html>

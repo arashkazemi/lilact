@@ -1,63 +1,36 @@
-import { CSSTransition, useState, useRef } from "lilact";
+import { CSSTransition, useState } from "lilact";
+import { injectGlobal } from "@emotion/css";
 
-
-Lilact.emotion.injectGlobal(`
-.test {
-  transition: opacity 1000ms, transform 1000ms;
-  height: 2rem;
-}
-
-.test-appear  {
-  opacity: 0;
-}
-.test-enter-active, .test-enter-done  {
-  opacity: 1;
-  transform: scale(2);
-}
-.test-exit-active, .test-exit-done {
-  opacity: 0.2;
-  transform: scale(1);
-}
-
+// The classes begin with the classNames of the transition.
+injectGlobal(`
+  .bar {
+    width: 18px;
+    height: 120px;
+    border-radius: 6px;
+    background: #ecedea;
+    transform-origin: bottom;
+    transform: scaleY(.1);
+    opacity: .3;
+    transition: transform 700ms cubic-bezier(.2, .8, .2, 1), opacity 700ms;
+  }
+  .bar-enter-active, .bar-enter-done { transform: none; opacity: 1 }
+  .bar-exit-active, .bar-exit-done { transform: scaleY(.1); opacity: .3 }
 `);
 
+export default function App() {
+  const [isIn, setIn] = useState(false);
 
-function Demo() 
-{
-  const [inProp, setInProp] = useState(false);
-  const nodeRef = useRef(null);
-
-  const chs = [];
-
-  for(let i=1; i<10;i++) chs.push( <div className='test'>{i}</div> );
-
+  // one transition, with several children
   return (
-    <div style={{overflow:"hidden", textAlign: "center"}}>
-      <p> Notice that Lilact CSSTransition accepts multiple children too. </p>
-
-      <button ref={nodeRef} onClick={() => setInProp(!inProp)}>
-        Click to {inProp?" OUT":" IN"}
-      </button>
-      <br/><br/>
-      <CSSTransition in={inProp} classNames='test'
-      
-      onEnter={function(){console.log('onEnter', arguments)}}
-      onEntering={function(){console.log('onEntering', arguments)}}
-      onEntered={function(){console.log('onEntered', arguments)}}
-      onExit={function(){console.log('onExit', arguments)}}
-      onExiting={function(){console.log('onExiting', arguments)}}
-      onExited={function(){console.log('onExited', arguments)}}
-
-      timeout={1000}
-
-      unmountOnExit={false}
-      mountOnEnter={false}
-      >
-        {chs}
-      </CSSTransition>
-
+    <div className="stack">
+      <button className="primary" onClick={() => setIn(!isIn)}>{isIn ? "exit" : "enter"}</button>
+      <div className="row" style={{ flexWrap: "nowrap", gap: 8 }}>
+        <CSSTransition in={isIn} classNames="bar" timeout={700}>
+          {Array.from({ length: 10 }, (_, i) => (
+            <div key={i} className="bar" style={{ transitionDelay: `${i * 35}ms` }} />
+          ))}
+        </CSSTransition>
+      </div>
     </div>
   );
 }
-
-export default Demo;

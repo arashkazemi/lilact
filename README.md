@@ -1,4 +1,4 @@
-<img src="./icon.png" alt="Description" width="128" style="margin-left: -.76rem"/>
+<img src="./icon.png" alt="Lilact" width="128"/>
 
 # Lilact
 
@@ -29,7 +29,7 @@ If you find Lilact useful, please consider sponsoring. Your support funds ongoin
 
 ## Overview
 
-`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `108kb` minified and around `37kb` gzipped and includes its whole API. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
+`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `116kb` minified and around `42kb` gzipped and includes its whole API. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
 
 `Lilact` is very fast, uses minimal resources, and handles memory very efficiently.
 
@@ -152,16 +152,16 @@ To use `Lilact` in a webpage, first download the source code and extract it. The
 It is also available via unpkg CDN and can be included in HTML like:
 
 ```html
-<script src="https://unpkg.com/lilact/dist/lilact.development.min.js"></script>
+<script type="module" src="https://unpkg.com/lilact/dist/lilact.development.min.js"></script>
 ```
 
 or
 
 ```html
-<script src="https://unpkg.com/lilact/dist/lilact.production.min.js"></script>
+<script type="module" src="https://unpkg.com/lilact/dist/lilact.production.min.js"></script>
 ```
 
-Note: the production version, like the official React API, doesn’t perform PropTypes checks, but you can access PropTypes using `Lilact.PropTypes`.
+Note: the production version, like the official React API, doesn’t perform PropTypes checks, but you can access PropTypes using `Lilact.PropTypes`. It also doesn't show the errors in a dialog.
 
 After loading, `Lilact` automatically scans the document for any script elements with `type='text/jsx'` and runs them. If the `src` attribute is present on the script, it will load the resource; if the script contains inner content, it will be executed.
 
@@ -207,6 +207,114 @@ render(<App/>, document.body);
 </script>
 </html>
 ```
+
+---
+
+## Hot Reload
+
+Every module that is run by `Lilact` has a path. If a module with the same path is run again, the components that it exports, and the ones that it uses internally, are replaced by the new ones. The components that are already in the page keep their state:
+
+```js
+const { default: App } = Lilact.run(code, "app.jsx");
+Lilact.render(Lilact.createElement(App), "#app");
+
+Lilact.run(changedCode, "app.jsx");                 // from a string
+Lilact.require("app.jsx", { forceReload: true });   // or from the server
+```
+
+The global styles are updated too. When a module runs again, the styles that it has added by `injectGlobal` are replaced by the new ones, and the `.css` files that it doesn't import anymore are turned off. To update a `.css` file itself, load it again, or run its new content:
+
+```js
+Lilact.require("style.css", { forceReload: true });
+Lilact.run("p { color: red }", "style.css");
+```
+
+This works for the `injectGlobal` that is imported from `@emotion/css` in the module. `Lilact.emotion.injectGlobal` is only followed while the module is being evaluated. The global styles come before the classes that are made by `css`, so the classes win.
+
+If the new code can't be transpiled, or crashes, the last good page remains as it was, and the next successful run updates it.
+
+---
+
+## Errors
+
+The errors are reported at their place in the original JSX code, also when the module is imported by another one. This includes the syntax errors, and what is thrown in event handlers, timers, promises and effects. In the development version, the ones that are not caught are shown in a dialog, with the source and the component stack.
+
+`Lilact.run` throws a description of the error, and `Lilact.error` is always the last one. The lines and columns are counted from zero:
+
+```js
+try {
+  Lilact.run("const a = 1;\nnope();", "app.jsx");
+}
+catch (error) {
+  console.log(error.fileName, error.lineNumber, error.message); // app.jsx 1 nope is not defined
+  Lilact.globalErrorHandler(error);                             // shows the dialog
+}
+```
+
+If a component crashes while it is rendered, nothing of that render reaches the page. Use `ErrorBoundary` to show something in place of a crashed component. As in React, it doesn't catch the errors of event handlers and timers.
+
+---
+
+## Configuration
+
+These members of the `Lilact` object can be changed, preferably before anything is rendered:
+
+| Member | Default | Description |
+| --- | --- | --- |
+| `resolver` | | A function that receives the path of a module, and returns its source. If it returns `undefined`, the module is loaded from the server. |
+| `importObjectPaths` | `lilact`, `redux`, `@emotion/css` | The objects that can be imported by a name. |
+| `defaultIsEqual` | `Object.is` | How the previous and the next attributes, and the states of `useReducer`, are compared. |
+| `defaultTransitionTimeout` | `300` | The duration of the transitions in milliseconds. |
+| `transpilerConfig.preprocessorDelimiter` | `ʔ` | The character of the preprocessor statements. |
+
+For example, to use modules that are not on the server:
+
+```js
+Lilact.importObjectPaths["my-library"] = myLibrary;
+Lilact.resolver = path => files[path];
+```
+
+---
+
+## Differences from React
+
+- The updates of an event are drawn together shortly after it, and the ones of `input` and `change` events at once. There is no concurrent rendering, and `startTransition` doesn't change the priority of the updates.
+- Events propagate in the DOM tree, also from a portal.
+- `memo` compares the children shallowly too, and works on class components.
+- A `ref` on a function component without `forwardRef` gets the component instance.
+- `componentDidUpdate`, `componentWillReceiveProps` and `componentWillUpdate` are also called for the first render.
+- A field with a fixed `value` can still be edited by the user until it is rendered again.
+- The dependencies of the hooks can also be an object.
+- `useLocalStorage`, `Suspense` with `minDelay` and `minShowTime`, `SplitPane`, `DragHandle`, `Spinner`, and the timers that can be paused, don't exist in React.
+
+---
+
+## Upgrading
+
+See [CHANGES.md](https://github.com/arashkazemi/lilact/blob/main/CHANGES.md) for what is changed in each version, and what should be checked when upgrading from `0.31`.
+
+---
+
+## Development
+
+```bash
+npm install
+npm run build:debug   # makes dist/lilact.development.js
+npm test              # builds it, and runs the tests in Chromium
+npm run build         # makes all the versions, the examples and the docs
+```
+
+To see the examples, run `npm run build:debug.min`, `node scripts/copy-dist-to-examples.mjs` and `npm run examples`. The page of the examples is in `examples/app`, and each example is a file in `examples/demos`. To add one, put it there and in the list of `examples/app/demos.jsx`.
+
+The first run of the tests needs `npx playwright install chromium`. The tests run in the page itself, so you can also check any other browser: serve the root of the repository, and open `test/` in it.
+
+The source is in `src`:
+
+- `jsx.js`, `expscan.js`, `entities.js` and `vlq.js` are the transpiler. They don't need a browser.
+- `run.jsx` loads and runs the modules, and `errors.jsx` finds the source of the errors.
+- `core.jsx` renders the components and changes the document, and `cache.jsx` matches them with the ones of the previous render, and replaces them in a hot reload.
+- `styles.jsx` keeps the global styles of the modules, and replaces them in a hot reload.
+- `components.jsx`, `hooks.jsx`, and the other files are the API.
 
 ---
 

@@ -1,26 +1,42 @@
-import { useEffect } from "lilact";
+import { useState } from "lilact";
 
-export default function Demo() {
-  useEffect(() => {
-    // Just to make it obvious in the console that this is running once
-    console.log("mount");
-  }, []);
+const names = ["outer", "middle", "inner"];
 
-  return <>
-    <p>See console for the logs.</p>
+export default function Capture() {
+  const [steps, setSteps] = useState([]);
+  const [stop, setStop] = useState(null);
+
+  const add = step => setSteps(list => [...list, step]);
+
+  // makes the boxes from the inner one to the outer one
+  const boxes = names.reduceRight((content, name) => (
     <div
-      style={{ padding: 20, border: "2px solid black" }}
-      onClick={() => console.log("div bubble")}
-      onClickCapture={() => console.log("div capture")}
+      className="card"
+      style={{ cursor: "pointer" }}
+      onClickCapture={() => {
+        if (name === names[0]) setSteps([]);
+        add(`capture ${name}`);
+      }}
+      onClick={event => {
+        add(`bubble ${name}`);
+        if (stop === name) event.stopPropagation();
+      }}
     >
-      Div
-      <button
-        style={{ marginLeft: 20 }}
-        onClick={() => console.log("button bubble")}
-        onClickCapture={() => console.log("button capture")}
-      >
-        Button
-      </button>
+      <p className="soft">{name}</p>
+      {content}
     </div>
-  </>;
+  ), null);
+
+  return (
+    <div className="stack">
+      {boxes}
+      <label>
+        <input type="checkbox" checked={stop === "middle"} onChange={e => setStop(e.target.checked ? "middle" : null)} />
+        stop at the middle one
+      </label>
+      <ol style={{ margin: 0 }}>
+        {steps.length ? steps.map((step, i) => <li key={i}>{step}</li>) : "Click on the inner box."}
+      </ol>
+    </div>
+  );
 }

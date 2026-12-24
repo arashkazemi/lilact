@@ -31,7 +31,7 @@
 import Lilact from './lilact.jsx';
 
 
-import { CORE, COMPONENT, MEMOIZED } from "./symbols.jsx"
+import { CORE, COMPONENT, TEXT, MEMOIZED, FORWARDED } from "./symbols.jsx"
 
 
 const typeOf = (input) => {
@@ -49,10 +49,10 @@ const typeOf = (input) => {
 // React API
 
 /**
- * Checks whether a value is a Lilact component.
+ * Checks whether a value is an element that is created by JSX or `createComponent`, or a component instance.
  *
- * @param value - Value to inspect.
- * @returns True if the value is a class component; otherwise false.
+ * @param {any} value - Value to inspect.
+ * @returns {boolean}
  */
 export const isValidComponent = value => {
   return Boolean(
@@ -62,10 +62,10 @@ export const isValidComponent = value => {
 };
 
 /**
- * Checks whether a value is a Lilact component. It is the same as `isValidComponent`.
+ * The same as {@link isValidComponent}, for compatibility with React.
  *
- * @param value - Value to inspect.
- * @returns True if the value is a class component; otherwise false.
+ * @param {any} value - Value to inspect.
+ * @returns {boolean}
  */
 export const isValidElement = isValidComponent
 
@@ -105,10 +105,11 @@ export function Fragment({children})
 Fragment.displayName = "Fragment";
 
 /**
- * Portal helper/utility.
+ * Draws its children in another DOM element. See also {@link components.createPortal}.
  *
- * @param view - The DOM node that will receive the portal content.
- * @param children - The nodes to put in the portal element.
+ * @param {Object} props
+ * @param {Element} props.view - The DOM element that receives the children.
+ * @param {any} props.children - What is put in it.
  */
 export function Portal({children, view}) 
 {
@@ -291,16 +292,30 @@ export const Children = {
 
 /**
  * Wraps a render function so that a parent can pass a `ref` into it.
- * The forwarded `ref` is provided as the second argument to the render function: `(props, ref)`.
+ * The `ref` of the parent is provided as the second argument of the render function, or `null` if there is none.
+ * It can be given to an element, or be used with {@link hooks.useImperativeHandle}.
+ *
+ * A function component that is not wrapped by it doesn't receive the `ref`. The `ref` gets the component instance.
  *
  * @param {function(props: any, ref: any)} render
  *   The component render function that receives the props and the forwarded ref.
- * @returns {}
+ * @returns {Function} The component.
+ *
+ * @example
+ * const Field = forwardRef((props, ref) => <input {...props} ref={ref}/>);
+ *
+ * function App() {
+ *   const field = useRef(null);
+ *   return <Field ref={field} onFocus={() => field.current.select()}/>;
+ * }
  */
 export const forwardRef = (render)=>
 {
 	const forwarded = function(props, ref) { return render({ ...props, ref: undefined }, ref); }
-	forwarded.displayName = "Forwarded " + render.displayName;
+
+	forwarded[FORWARDED] = true;
+	forwarded.displayName = "Forwarded " + (render.displayName || render.name || "Component");
+	Object.defineProperty(forwarded, "name", { value: render.name });
 
 	return forwarded;
 }
@@ -351,10 +366,10 @@ export function getComponentUnderPointer()
 
 
 /**
- * Checks whether a collection/set/array is empty.
+ * Checks whether an object or an array has no enumerable members.
  *
- * @param value - Value to check for emptiness.
- * @returns True if empty; otherwise false.
+ * @param {any} value - Value to check.
+ * @returns {boolean}
  */
 export function isEmpty(value)  {
 	for(let i in value) return false;
@@ -517,6 +532,12 @@ export function toBool(value) {
 
 
 // Internals
+
+/** @ignore Whether the element has a key that is given by the user. See generateComponentKey in components.jsx. */
+export function isKeyed(element) {
+	const key = element?.props?.key;
+	return key !== undefined && key !== null && !String(key).startsWith("::");
+}
 
 /** @ignore */
 export let id_num = Math.floor(Math.random()*10000);

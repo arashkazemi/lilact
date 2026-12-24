@@ -1,58 +1,29 @@
-import { createPortal, useState } from "lilact";
+import { createPortal, useEffect, useState } from "lilact";
 
-function Modal({ open, onClose, children }) {
-  if (!open) return null;
-
-  const modalRoot = document.getElementById("modal-root");
-  if (!modalRoot) return null;
+// It is drawn in #modal-root, that is outside of the element that the demo is drawn in.
+function Toast({ children, onClose }) {
+  useEffect(() => {
+    const timer = setTimeout(onClose, 4000);
+    return () => clearTimeout(timer);
+  }, []);
 
   return createPortal(
-    
-    <div
-      onClick={onClose}
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0,0,0,0.4)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          background: "white",
-          color: "black",
-          padding: 20,
-          borderRadius: 8,
-          minWidth: 280,
-        }}
-      >
-        {children}
-        <br/>
-        <button onClick={onClose} style={{ marginTop: 12 }}>
-          Close
-        </button>
-      </div>
-    </div>
-    ,
-    modalRoot
+    <div className="card row" role="status" style={{ position: "fixed", right: 20, top: 20 }}>
+      {children}
+      <button onClick={onClose}>close</button>
+    </div>,
+    document.getElementById("modal-root")
   );
 }
 
-export default function Demo() {
-  const [open, setOpen] = useState(false);
+export default function App() {
+  const [isOpen, setOpen] = useState(false);
 
   return (
-    <>
-      <p>This example creates a modal, but uses a portal for it.</p>
-      <p>Notice that the modal close button style does not obey this container CSS rules as it is rendered outside.</p>
-      <button onClick={() => setOpen(true)}>Open modal</button>
-      <Modal open={open} onClose={() => setOpen(false)}>
-        <b>Hello World!</b><br/>
-        From a portal!
-      </Modal>
-    </>
+    <div className="stack" style={{ transform: "rotate(-1deg)", overflow: "hidden" }}>
+      <p>This box is rotated and hides what goes out of it. The message is not affected.</p>
+      <button className="primary" onClick={() => setOpen(true)} disabled={isOpen}>show a message</button>
+      {isOpen && <Toast onClose={() => setOpen(false)}>It is saved.</Toast>}
+    </div>
   );
 }

@@ -1,46 +1,39 @@
-import { Suspense, Spinner } from "lilact";
+import { Suspense, Spinner, useState } from "lilact";
 
-// resource factory that throws its internal promise until resolved
+// Throws a promise while the value is not ready. That is what Suspense waits for.
 function createResource(delay, value) {
-  let status = "pending";
-  let result;
-  const p = new Promise((res) => setTimeout(() => res(value), delay)).then(
-    (r) => {
-      status = "success";
-      result = r;
-    },
-    (e) => {
-      status = "error";
-      result = e;
-    }
-  );
+  let isReady = false;
+  const promise = new Promise(resolve => setTimeout(resolve, delay)).then(() => { isReady = true; });
+
   return {
     read() {
-      if (status === "pending") throw p;
-      if (status === "error") throw result;
-      return result;
+      if (!isReady) throw promise;
+      return value;
     },
   };
 }
 
-const r1 = createResource(1500, "First ready (1500ms)");
-const r2 = createResource(3000, "Second ready (3000ms)");
+const load = () => ({
+  profile: createResource(900, "Ada Lovelace"),
+  posts: createResource(1800, ["On the engine", "Notes, A to G"]),
+});
 
-function Child1() {
-  const v = r1.read();
-  return <div>{v}</div>;
+const Profile = ({ resource }) => <h2>{resource.read()}</h2>;
+
+const Posts = ({ resource }) => (
+  <ul className="list">{resource.read().map(title => <li key={title}>{title}</li>)}</ul>
+);
+
+export default function App() {
+  const [data, setData] = useState(load);
+
+  return (
+    <>
+      <p><button onClick={() => setData(load())}>load again</button></p>
+      <Suspense minDelay={200} minShowTime={400} fallback={<Spinner size={28} style={{ height: 120 }} />}>
+        <Profile resource={data.profile} />
+        <Posts resource={data.posts} />
+      </Suspense>
+    </>
+  );
 }
-function Child2() {
-  const v = r2.read();
-  return <div>{v}</div>;
-}
-
-function Demo() {
-  return  <Suspense minDelay={200} minShowTime={400} fallback={<Spinner/>}>
-            <Child1 />
-            <Child2 />
-          </Suspense>
-}
-
-
-export default Demo;

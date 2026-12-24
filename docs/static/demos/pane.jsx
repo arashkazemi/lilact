@@ -1,32 +1,33 @@
 import { useRef, useState, SplitPane } from "lilact";
 
-export default function Demo() {
-  const ref = useRef(null);
-  const [mode, setMode] = useState("horizontal");
+export default function App() {
+  const pane = useRef(null);
   const [position, setPosition] = useState(0.35);
+  const [mode, setMode] = useState("horizontal");
 
   return (
-    <>
-      <button onClick={() => ref.current?.setMode(ref.current?.getMode() === "horizontal" ? "vertical" : "horizontal")}>
-        Toggle mode
-      </button>
-      <button onClick={() => ref.current?.setPosition(0.5)}>Center</button>
-      <span>Position:{" "}{position.toFixed(2)}</span>
+    <div className="stack" style={{ justifyItems: "stretch" }}>
+      <div className="row">
+        <button onClick={() => setMode(mode === "horizontal" ? "vertical" : "horizontal")}>turn</button>
+        <button onClick={() => pane.current.setPosition(0.5)}>center</button>
+        <span className="soft">{Math.round(position * 100)}%</span>
+      </div>
 
-      <div  style={{ height: "calc(100% - 4em)", width: "calc(100% - 1rem)", margin: "10px auto 0", border: "1px solid"}}>
+      <div className="card" style={{ height: 260, padding: 0, overflow: "hidden" }}>
         <SplitPane
-          ref={ref}
+          ref={pane}
           mode={mode}
           position={position}
           min={0.2}
           max={0.8}
-          splitterSize={10}
-          onSizeChange={(p) => setPosition(p)}
+          splitterSize={8}
+          splitterStyle={{ background: "#242728" }}
+          onSizeChange={setPosition}
         >
-          <div style={{ padding: 12 }}>Left/Top</div>
-          <div style={{ padding: 12 }}>Right/Bottom</div>
+          <div style={{ padding: 16 }}>first</div>
+          <div style={{ padding: 16 }}>second</div>
         </SplitPane>
       </div>
-    </>
+    </div>
   );
 }

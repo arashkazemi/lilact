@@ -29,10 +29,9 @@
 */
 
 import Lilact from './lilact.jsx';
-import { registerComponentCore, unregisterComponentCore, resolveHotEntity } from './cache.jsx';
-import { ComponentCore } from './core.jsx';
+import { ComponentCore, ROOT_ENTITY, renderCores, throwAll } from './core.jsx';
 
-import { CORE, COMPONENT, TEXT, IDX, CHILD_CLASS_ADDENDUM, MEMOIZED, CLONED_STYLE } from "./symbols.jsx"
+import { CORE, COMPONENT, TEXT, IDX, CHILD_CLASS_ADDENDUM, MEMOIZED, CLONED_STYLE, SLOTS } from "./symbols.jsx"
 
 
 
@@ -61,18 +60,32 @@ function doUpdates()
 	*/
 
 
-	clearTimeout(Lilact.effect_timeout);
+	NATIVE_TIMERS.clearTimeout(Lilact.effect_timeout);
 
 	const _update_set = Lilact.update_set;
 	const _update_cbs = Lilact.update_cbs;
 	Lilact.update_set = new Set;
 	Lilact.update_cbs = new Set;
 
-	for(const u of _update_set)  u.apply();
-	for(const cb of _update_cbs)  cb();
+	const errors = renderCores(_update_set);
+
+	for(const cb of _update_cbs) {
+		try { cb(); } catch(e) { errors.push(e); }
+	}
 
 	processEffects();
 
+	throwAll(errors);
+}
+
+
+/** @ignore Makes the scheduled updates now. */
+export function flushUpdates()
+{
+	if(Lilact.update_set.size===0) return;
+
+	NATIVE_TIMERS.clearTimeout(Lilact.update_timeout);
+	doUpdates();
 }
 
 
@@ -87,70 +100,42 @@ export function processEffects()
 	Lilact.layout_effects = new Set;
 	Lilact.passive_effects = new Set;
 
-	for(const ie of _insertion_effects) ie();
-	for(const le of _layout_effects) le();
+	runEffects(_insertion_effects);
+	runEffects(_layout_effects);
 
-	requestAnimationFrame(()=>{
-		for(const pe of _passive_effects) pe();
+	if(_passive_effects.size) requestAnimationFrame(()=>runEffects(_passive_effects));
+}
+
+function runEffects(effects)
+{
+	for(const effect of effects) effect.cleanup();
+	for(const effect of effects) effect.run();
+}
+
+
+// The children that don't draw anything are dropped, and the primitive ones are wrapped.
+function prepareChildren(children)
+{
+	const prepared = [];
+	const slots = []; // the original places. they are needed to match the elements that have no key.
+
+	children.forEach((ch, i)=>{
+		if(ch===undefined || ch===null || typeof(ch)==='boolean') return;
+		slots.push(i);
+		prepared.push(['string', 'number', 'bigint'].includes(typeof(ch))? { [TEXT]: String(ch) } : ch);
 	});
 
+	if(prepared.length!==children.length) prepared[SLOTS] = slots;
+
+	return prepared;
 }
 
-function decode(html) 
+// The elements that have no key are matched by their type and their place. Their keys begin with two colons.
+function generateComponentKey(entity)
 {
-	decode.parser ??= new DOMParser;
-	return decode.parser.parseFromString(html, 'text/html').body.textContent;
+	if(entity?.[MEMOIZED]) entity = entity.component;
+	return '::'+(typeof(entity)==='string'? entity : ':'+(entity?.name ?? ''));
 }
-
-
-function escapeHtml(str) {  
-	escapeHtml.div ??= document.createElement('div');  
-	div.textContent = String(str);  
-	return div.innerHTML;
-}
-
-const generateComponentKey = (entity, props)=> {
-	let key;
-
-	if(props.key!==undefined) {
-		key = /*':k:'+*/ props.key;
-	}
-	else if(props.id!==undefined) {
-		key = ':i:'+props.id;
-	}
-	else if(props.path!==undefined) {
-		key = ':p:'+props.path;
-	}
-	else if(props[TEXT]!==undefined) {
-		key = ':text:';
-	}
-	else {
-
-		if(typeof(entity)==='string') { 
-			key = ':t:'+entity;
-		}
-		else if(entity?.name) {
-			key = entity.name;
-		}
-		else {
-			key = "::";
-		}
-
-		if(props.name!==undefined) {
-			key = key+":"+props.name;
-		}
-		else if(props.path!==undefined) {
-			key = key+":"+props.path;
-		}
-		// else if(props.className!==undefined) {
-		// 	key = key+"."+props.className;
-		// }
-	}
-
-	return key;
-}
-
-
 
 
 // API
@@ -165,24 +150,35 @@ const generateComponentKey = (entity, props)=> {
 * These user functions and members are supported:
 *
 *	static defaultProps
+*	static propTypes - checked in the development version
+*	static contextTypes
 *
-*	render() {}
+*	static getDerivedStateFromProps (props, state) - returns the changes of the state, or null. It is called before every render.
+*	shouldComponentUpdate (nextProps, nextState, nextContext) - return false to skip the render. The new props and state are
+*		set in any case. It is not called for the first render, and after forceUpdate.
+*	render () - returns what is drawn
+*	getSnapshotBeforeUpdate (prevProps, prevState) - it is called by setState. The result is passed to componentDidUpdate.
+*	componentDidMount ()
+*	componentDidUpdate (prevProps, prevState, snapshot) - it is also called after the first render.
+*	componentWillUnmount ()
 *
+*	static getDerivedStateFromError (error) - returns the changes of the state, to show something else in place of the
+*		children. It leaves the error to the components above it if it throws it again.
+*	componentDidCatch (error, { componentStack, componentStackLog }) - a component that has it is an error boundary. It
+*		catches the errors that happen while its children are rendered, and in their effects.
+*
+*	getChildContext () - the legacy context
 *	componentWillReceiveProps (nextProps)
 *	componentWillUpdate (nextProps, nextState)
-*	componentDidCatch (error, info) 	
-*	componentDidMount () 			
-*	componentDidUpdate (prevProps, prevState, lastSnapshot) 
-*	componentWillUnmount () 
-*	getSnapshotBeforeUpdate (prevProps, prevState) 
-*	shouldComponentUpdate (nextProps, nextState) 
-*	getChildContext()
-* 
-*	static contextTypes
-*	static getDerivedStateFromError (error) {}
-*	static getDerivedStateFromProps (props, state) {}
-* 
-* For more details see official React documentation.
+*
+* @example
+* class Counter extends Component {
+*   state = { count: 0 };
+*
+*   render() {
+*     return <button onClick={() => this.setState(s => ({ count: s.count + 1 }))}>{this.state.count}</button>;
+*   }
+* }
 */
 export class Component
 {
@@ -212,9 +208,8 @@ export class Component
 	set context(v) { throw new Error('Assigning component context this way is not allowed.') }
 
 	/**
-	* Component context value.
-	* Use it to access shared data provided by an outer component/system.
-	* @type {any}
+	* What the component is made of: the HTML tag, the function, or the class.
+	* @type {string|Function}
 	*/
 	get type() { return this[CORE].entity }
 	set type(v) { throw new Error('Component type is immutable.') }
@@ -273,24 +268,37 @@ export class Component
 	}
 
 	/**
-	* Force the component to re-render even if no state/props change.
-	* Useful for imperative updates.
+	* Renders the component again, even if its state and props are not changed. `shouldComponentUpdate` is not asked.
+	* @param {Function} [callback] - It is called after the update.
 	* @returns {void}
 	*/
 	forceUpdate(callback)
 	{
+		this[CORE].must_render = true;
+		this.scheduleUpdate(callback);
+	}
+
+	/** @ignore */
+	scheduleUpdate(callback)
+	{
+		const core = this[CORE];
+		if(core.is_unmounted) return;
+
 		NATIVE_TIMERS.clearTimeout(Lilact.update_timeout);
 
-		Lilact.update_set.add(this[CORE].container || this[CORE]);
+		core.is_updated = true;
+		for(let c=core.parent; core.container && c && c!==core.container; c=c.parent) c.must_render = true;
+
+		Lilact.update_set.add(core.container || core);
 		if(callback) Lilact.update_cbs.add(callback.bind(this));
 		Lilact.update_timeout = NATIVE_TIMERS.setTimeout( doUpdates,  Lilact.update_interval_margin );
 	}
 
 	/**
-	* Update component state.
-	* Accepts a partial state (or a function returning partial state) and schedules a re-render.
-	* @param {any} new state
-	* @param {any} callback to called after updates.
+	* Changes the state and schedules a render. It can be called several times before the render.
+	* @param {object|Function} next_state - The members of the state that are changed, or a function that receives the latest
+	* state and the props, and returns them.
+	* @param {Function} [callback] - It is called after the update.
 	* @returns {void}
 	*/
 	setState(next_state, callback)
@@ -299,8 +307,17 @@ export class Component
 			this[CORE].last_snapshot = this.getSnapshotBeforeUpdate(this[CORE].props, this.state);
 		}
 
-		this[CORE].next_state = next_state;
-		this.forceUpdate(callback?callback.bind(this):undefined);
+		const core = this[CORE];
+
+		// it can be called several times before the component is rendered
+		if(typeof(next_state)==='function') next_state = next_state({ ...core.state, ...core.next_state }, core.props);
+
+		if(next_state!==undefined && typeof(next_state)!=='object') {
+			throw new Error('Component.setState only accepts objects or functions as new state.');
+		}
+		if(next_state) core.next_state = { ...core.next_state, ...next_state };
+
+		this.scheduleUpdate(callback);
 	}
 
 	/* User Functions
@@ -387,36 +404,34 @@ export class RootComponent extends HTMLComponent
 
 	constructor(element, props)
 	{
-		super(':root:', props);
+		super(ROOT_ENTITY, props);
 
-		if(typeof this.element==='string') {
+		if(typeof element==='string') {
 			element = document.querySelector(element);
 		}
 
-		element.innerHTML="";
-
 		this[CORE].element = element;
-
-		for(const ch of props.children) {
-			if(ch[CORE]) ch[CORE].container = this[CORE];
-			else ch.container = this[CORE];
-		}
 	}
 }
 
 
 /**
- * Creates an HTML/React-like component instance.
- * This is what the JSX transpiler uses internally for `<Component>...</Component>`-style expressions.
- * It is also aliased to `createElement` for compatibility with the React API.
+ * Creates an element. This is what the JSX is transpiled to. It is also available as `createElement`.
  *
- * @param {string} entity - The HTML tag/type to create (e.g., 'div', 'span', 'button').
- * @param {Object} [props={}] - Props/attributes to apply to the created element.
- * @param {...any} children - Child nodes or values to attach (e.g., strings, HTMLElements, component instances, or arrays).
+ * An element without a `key` is matched in the next render by its type and its place, as in React. Give a `key` to the
+ * elements of a list.
  *
- * @returns {HTMLComponent} The created component instance.
+ * @param {string|Function} entity - The HTML tag, or the component.
+ * @param {Object} [props={}] - Props of the element. Besides the attributes, HTML elements accept `ref`, `style` as an object,
+ * `className`, events like `onClick`, and `dangerouslySetInnerHTML`.
+ * @param {...any} children - Strings, numbers, elements, or arrays of them. `null`, `undefined` and booleans draw nothing.
+ *
+ * @returns {Object} The element.
+ *
+ * @example
+ * createComponent("p", { className: "note" }, "Hello ", createComponent("b", {}, name));
+ * // <p className="note">Hello <b>{name}</b></p>
  */
-
 export function createComponent(entity, props={}, ...children)
 {
 	if (typeof(entity)!=='string' && typeof(entity)!=='function' )
@@ -426,47 +441,26 @@ export function createComponent(entity, props={}, ...children)
 		}
 	}
 
-	for(let i=0; i<children.length; i++) {
-		let ch = children[i];
-
-		if(ch===undefined || ch===null || typeof(ch)==='boolean') {
-			children.splice(i, 1);
-			i--;
-			continue;
-		}
-
-		if( ["number", "bigint"].indexOf(typeof(ch))!==-1 ) {
-			ch = ch.toString();
-		}
-
-		if( typeof(ch)==='string' ) {
-			children[i] = { [TEXT]: ch };
-		}
-		else {
-			children[i] = ch;
-		}
-	}
-
-	props.key = generateComponentKey(entity, props);
-	props.children = children;
+	props.key ??= generateComponentKey(entity);
+	props.children = prepareChildren(children);
 
 	return { entity, props, [CORE]: null };
 }
 
 /**
- * Creates a root controller bound to a specific DOM element.
- * The returned object manages mounting/updating and removal of component trees.
+ * Creates a root in a DOM element. What is already in the element is replaced when the root is drawn, and if it is another
+ * root it is unmounted.
  *
- * @param {HTMLElement|string} element
- *   Root HTML element to use. If a string is provided, it is resolved via `document.querySelector`.
+ * @param {HTMLElement|string} element - The element, or its selector.
+ * @returns {Object} The root:
+ * - `render(element)` draws an element, or updates what is drawn. The components that remain keep their state. If the render
+ * fails, the page stays as it was.
+ * - `unmount()` unmounts the components and leaves the DOM element empty. The root can be rendered again.
  *
- * @returns {Object} Root controller.
- * @returns {Object.render} controller.render(component)
- *   Mounts (or updates) the provided component into the root element.
- * @returns {Object.unmount} controller.unmount()
- *   Removes/unmounts the currently rendered component tree from the root element.
+ * @example
+ * const root = createRoot("#app");
+ * root.render(<App/>);
  */
-
 export function createRoot(element)
 {
 	let root;
@@ -474,21 +468,26 @@ export function createRoot(element)
 	return {
 
 		render(component) {
+			const props = {children: [component]};
+
 			if(!root) {
-				root = new RootComponent( element, {children:[component]} );
+				root = new RootComponent( element, props );
 				Lilact.roots.add(root[CORE]);
-				root.forceUpdate();
-				return root;
 			}
 			else {
-				throw new Error("root already rendered!");
+				root[CORE].next_props = props;
 			}
+
+			root.forceUpdate();
+			return root;
 		},
 
 		unmount() {
 			if(root) {
+				Lilact.roots.delete(root[CORE]);
 				root[CORE].cleanup();
-				element.innerHTML="";
+				root[CORE].element.innerHTML="";
+				root = undefined;
 			}
 		},
 
@@ -577,25 +576,26 @@ export function cloneComponent(component, propsPatch, ...children)
 	const cc = { entity: component.entity, props: {...component.props, ...propsPatch }, [CORE]: null };
 
 	if(children?.length) {
-		cc.props.children = children;
+		cc.props.children = prepareChildren(children);
 	}
 
 	return cc;
 }
 
+/** The same as {@link cloneComponent}, for compatibility with React. */
 export const cloneElement = cloneComponent;
 
 /**
- * Renders a component into a target DOM element.
- * If the component maintains internal state, this typically mounts it (or updates the existing tree) under `element`.
+ * Draws an element in a DOM element. It creates a new root every time. Use {@link createRoot} to update what is drawn, or to
+ * unmount it.
  *
- * @param {Object} component - Component instance to render.
- * @param {HTMLElement|string} element
- *   Target element to render into. If a string is provided, it is resolved via `document.querySelector`.
+ * @param {Object} component - The element to draw.
+ * @param {HTMLElement|string} element - The DOM element, or its selector.
+ * @returns {RootComponent}
  *
- * @returns {void}
+ * @example
+ * render(<App/>, document.getElementById("app"));
  */
-
 export function render(component, element)
 {
 	if(component[CORE] && (component[CORE].container || component[CORE].parent)) {
@@ -605,14 +605,15 @@ export function render(component, element)
 }
 
 /**
- * Memoizes the given component. The memoized component will only rerender if its props or children are modified.
- * Unlike React, Lilact memo also works on class components.
- * 
- * @param {Object} component - Component instance to render.
+ * Makes a component that renders only if its props, its children, or its state are changed. The props are compared
+ * shallowly. Unlike React, it also works on class components.
  *
- * @returns {component} - Memoized component.
+ * @param {Function} component - The component.
+ * @returns {Object} The memoized component.
+ *
+ * @example
+ * const Row = memo(({ item }) => <li>{item.name}</li>);
  */
-
 export function memo(component)
 {
 	if(typeof(component)==='object') {
@@ -625,7 +626,7 @@ export function memo(component)
 }
 
 
-/** @ignore */
+/** The same as {@link createComponent}, for compatibility with React. */
 export const createElement = createComponent;
 
 /** @ignore */

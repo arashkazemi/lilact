@@ -1,72 +1,47 @@
-import { Component, PropTypes, render } from "lilact";
+import { Component, PropTypes } from "lilact";
 
-// ----- Consumer -----
-class Consumer extends Component {
-  static contextTypes = {
-    a: PropTypes.string,
-    b: PropTypes.string,
-    d: PropTypes.string.isRequired,
-  };
-
-  render() {
-    const expected = { a: 'fromP2', b: 'fromP1', c: 'fromP2' };
-
-    if (
-      JSON.stringify(this.context) !== JSON.stringify(expected)
-    ) {
-      throw new Error(
-        `Legacy context merge failed.\nExpected ${JSON.stringify(
-          expected
-        )}\nGot ${JSON.stringify(this.context)}`
-      );
-    }
-
-    return <p>Consumer Context:<br/>
-              <pre>{JSON.stringify(this.context, null, 4)}</pre>
-            </p>;
-  }
-}
-
-// ----- Provider1 -----
-class Provider1 extends Component {
-  static childContextTypes = {
-    a: PropTypes.string,
-    b: PropTypes.string,
-  };
+class Site extends Component {
+  static childContextTypes = { language: PropTypes.string, color: PropTypes.string };
 
   getChildContext() {
-    return { a: 'fromP1', b: 'fromP1' };
+    return { language: "en", color: "white" };
   }
 
   render() {
-    return <Provider2 />;
+    return this.props.children;
   }
 }
 
-// ----- Provider2 overrides + adds -----
-class Provider2 extends Component {
-  static childContextTypes = {
-    a: PropTypes.string,
-    c: PropTypes.string,
-  };
+// It changes one of the members, and the other one is kept.
+class Section extends Component {
+  static childContextTypes = { color: PropTypes.string };
 
   getChildContext() {
-    return { a: 'fromP2', c: 'fromP2' };
+    return { color: "gray" };
   }
 
   render() {
-    return <Consumer />;
+    return this.props.children;
   }
 }
 
-// ----- App -----
-function Demo() {
-  return <>
-            <p>See console for PropTypes warning.</p>
-            <Provider1 />
-         </>
+class Label extends Component {
+  static contextTypes = { language: PropTypes.string, color: PropTypes.string };
+
+  render() {
+    return <div className="card">{this.props.name}: {JSON.stringify(this.context)}</div>;
+  }
 }
 
-export default Demo;
-
-
+export default function App() {
+  return (
+    <div className="stack">
+      <Site>
+        <Label name="in the site" />
+        <Section>
+          <Label name="in the section" />
+        </Section>
+      </Site>
+    </div>
+  );
+}

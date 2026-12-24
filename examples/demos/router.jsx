@@ -1,146 +1,60 @@
-import { HashRouter, NavLink, Routes, Route, useNavigate, useLocation } from "lilact";
+import { HashRouter, NavLink, Routes, Route, useNavigate, useLocation, useParams } from "lilact";
 
-/* Simple pages */
+const users = { ada: "Ada Lovelace", alan: "Alan Turing", grace: "Grace Hopper" };
+
 function Home() {
-  const loc = useLocation();
-  return (
-    <div>
-      <h2>Home</h2>
-      <p>Welcome to the home page.</p>
-      {loc.state?.from && (
-        <p>
-          <strong>Arrived from:</strong> {loc.state.from}
-        </p>
-      )}
-    </div>
-  );
+  const { state } = useLocation();
+  return <>
+    <h2>Home</h2>
+    <p className="soft">{state?.from ? `You came from ${state.from}.` : "Pick a page."}</p>
+  </>;
 }
 
-function About() {
-  const loc = useLocation();
-  return (
-    <div>
-      <h2>About</h2>
-      <p>This is the about page.</p>
-      {loc.state?.message && (
-        <p>
-          <strong>Message:</strong> {loc.state.message}
-        </p>
-      )}
-    </div>
-  );
+function Users() {
+  return <>
+    <h2>Users</h2>
+    <ul className="list">
+      {Object.keys(users).map(id => <li key={id}><NavLink to={`/users/${id}`}>{users[id]}</NavLink></li>)}
+    </ul>
+  </>;
 }
 
-function Profile({ name = "Guest" }) {
-  const loc = useLocation();
-  return (
-    <div>
-      <h2>Profile</h2>
-      <p>Signed in as: {name}</p>
-      {loc.state?.note && (
-        <p>
-          <strong>Note:</strong> {loc.state.note}
-        </p>
-      )}
+function User() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+
+  if (!users[id]) return <p>There is no user named {id}.</p>;
+
+  return <>
+    <h2>{users[id]}</h2>
+    <div className="row">
+      <button onClick={() => navigate(-1)}>back</button>
+      <button onClick={() => navigate("/", { state: { from: users[id] } })}>home, with a state</button>
     </div>
-  );
+  </>;
 }
 
 function NotFound() {
-  const loc = useLocation();
-  return (
-    <div>
-      <h2>404</h2>
-      <p>No match for <code>{loc.pathname}</code></p>
-    </div>
-  );
+  return <p>Nothing is at <code>/{useParams()["*"]}</code></p>;
 }
 
-/* Component demonstrating useNavigate and NavLink state */
-function NavControls() {
-  const navigate = useNavigate();
+const link = ({ isActive }) => ({ textDecoration: isActive ? "underline" : "none", textUnderlineOffset: "6px" });
 
-  return (
-    <div style={{ marginTop: 12 }}>
-      <button onClick={() => navigate("/", { state: { from: "NavControls button" } })}>
-        Go Home (with state)
-      </button>
-      <button
-        onClick={() =>
-          navigate("/about", { state: { message: "Hello from NavControls" } })
-        }
-        style={{ marginLeft: 8 }}
-      >
-        Go About (with state)
-      </button>
-      <button
-        onClick={() =>
-          navigate("/profile", { replace: true, state: { note: "Profile via replace" } })
-        }
-        style={{ marginLeft: 8 }}
-      >
-        Go Profile (replace + state) (Clears History)
-      </button>
-      <button onClick={() => navigate(-1)} style={{ marginLeft: 8 }}>
-        Back
-      </button>
-    </div>
-  );
-}
-
-/* App with nav and routes; NavLink uses 'to' as object with pathname + state */
-function Demo() {
-  const navStyle = {
-    padding: 12,
-    borderBottom: "1px solid #ddd",
-    marginBottom: 12,
-  };
-
-  const linkStyle = ({ isActive }) => ({
-    marginRight: 12,
-    padding: "6px 8px",
-    borderRadius: 4,
-    textDecoration: "none",
-    color: isActive ? "#fff" : "#0366d6",
-    background: isActive ? "#0366d6" : "transparent",
-  });
-
+export default function App() {
   return (
     <HashRouter>
-      <nav style={navStyle}>
-        <NavLink to={{ pathname: "/" }} end style={linkStyle} state={{ from: "NavLink Home" }}>
-          Home
-        </NavLink>
-
-        <NavLink
-          to={{ pathname: "/about" }}
-          style={linkStyle}
-          state={{ message: "Hello from NavLink About" }}
-        >
-          About
-        </NavLink>
-
-        <NavLink
-          to={{ pathname: "/profile" }}
-          style={linkStyle}
-          state={{ note: "Visited via NavLink" }}
-        >
-          Profile
-        </NavLink>
+      <nav className="row" style={{ gap: 20 }}>
+        <NavLink to="/" end style={link}>home</NavLink>
+        <NavLink to="/users" style={link}>users</NavLink>
+        <NavLink to="/somewhere/else" style={link}>nowhere</NavLink>
       </nav>
-
-      <main style={{ padding: 12 }}>
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/about" element={<About />} />
-          <Route path="/profile" element={<Profile name="Alice" />} />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-
-        <NavControls />
-      </main>
+      <hr />
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/users" element={<Users />} />
+        <Route path="/users/:id" element={<User />} />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
     </HashRouter>
   );
 }
-
-export default Demo;

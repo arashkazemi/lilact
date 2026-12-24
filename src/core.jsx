@@ -29,58 +29,173 @@
 */
 
 import Lilact, { LOCATION } from './lilact.jsx';
-import { resolveHotEntity, ComponentCache, registerComponentCore, unregisterComponentCore } from './cache.jsx';
+import { resolveHotEntity, getHotEntityCacheToken, ComponentCache, registerComponentCore, unregisterComponentCore } from './cache.jsx';
 
-import { CORE, COMPONENT, TEXT, CHILD_CLASS_ADDENDUM, MEMOIZED, CLONED_STYLE } from "./symbols.jsx"
-import { shallowEqual, toBool, isClass } from "./misc.jsx";
+import { CORE, COMPONENT, TEXT, CHILD_CLASS_ADDENDUM, MEMOIZED, CLONED_STYLE, SLOTS, FORWARDED } from "./symbols.jsx"
+import { shallowEqual, toBool, isClass, isThenable, isKeyed } from "./misc.jsx";
+import { traceError } from "./errors.jsx";
+import { addChangeListener } from "./events.jsx";
 
 import { Component, HTMLComponent, RootComponent } from './components.jsx';
 import { PropTypes } from './proptypes.jsx';
 
 const SVG_NS = "http://www.w3.org/2000/svg";
+const XLINK_NS = "http://www.w3.org/1999/xlink";
+
+/** @ignore */
+export const ROOT_ENTITY = ":root:";
+
+const root_cores = new WeakMap; // the root that has filled an element
 
 
-const renderErrorHandler = (c, e) =>
+/*
+	Rendering is done in passes. A pass renders a component and everything in it, but only collects what should be 
+	changed in the document. The changes are made when all the components are rendered. If a component crashes, 
+	everything that is done after the last save point is forgotten, so the last good page remains as it was.
+*/
+
+let pass = null;       // the one that is being rendered
+let committing = null; // the one whose changes are being made
+let is_reloading = false;
+
+const beginPass = ()=> ({ 
+	undos: [],          // functions that restore the cores
+	removals: [],       // changes of the document that should be made before the others
+	changes: [],        // the other ones, and the calls that should be made after them
+	rendered: new Set   // the cores that are rendered
+});
+
+const savePoint = ()=> [pass.undos.length, pass.removals.length, pass.changes.length];
+
+function rollBack([undos, removals, changes])
 {
-	const value =
-		e?.error instanceof Error
-			? e.error
-			: e?.reason !== undefined
-				? e.reason
-				: e;
+	while(pass.undos.length>undos) pass.undos.pop()();
+	pass.removals.length = removals;
+	pass.changes.length = changes;
+}
 
-	const error = Lilact.isThenable(e)? e : Lilact.traceError(
-		value,
-		e?.fileName || null
-	);
+/** Whether a component is being rendered now. */
+export function isRendering()
+{
+	return pass!==null;
+}
 
-	const stack = [c];
+/** Adds a function that is called if the current render fails. */
+export function onRollBack(undo)
+{
+	pass?.undos.push(undo);
+}
 
-	while(c && !c.component?.componentDidCatch) {
-		c = c.parent;
-		if(c) stack.push(c);
-	}
+function commitPass(current)
+{
+	const errors = [];
+	const outer = committing;
 
-	if(c?.component?.componentDidCatch) {
-		if(c.entity?.getDerivedStateFromError) {
-			c.component.setState(c.entity.getDerivedStateFromError.call(c, error));
+	committing = current;
+
+	for(const list of [current.removals, current.changes]) {
+		for(const [core, change] of list) { // the changes may add new ones to the list
+			try {
+				change();
+			}
+			catch(e) {
+				if(!catchLateError(core, e)) errors.push(e);
+			}
 		}
 	}
 
-	let stack_log = Array.prototype
-								.map.call(stack, x => (`in  ${typeof(x.component.displayName)==='function'?
-																	x.component.displayName():x.component.displayName}` ) ) 
-								.join('\n');
+	committing = outer;
 
-	error.componentStack = stack;
-	error.componentStackLog = stack_log;
-
-	if(c?.component?.componentDidCatch) {
-		c.component.componentDidCatch(error, {componentStack: stack, componentStackLog: stack_log});  
-	}
-	else throw(e); // should be e not error
+	return errors;
 }
 
+function depthOf(core)
+{
+	let depth = 0;
+	while(core = core.parent) depth++;
+	return depth;
+}
+
+/** 
+ * Renders the cores, and changes the document. The ones that are already rendered by a parent are not repeated,
+ * as they may be rendered with their older props.
+ *
+ * @param {Iterable} cores
+ * @param {boolean} [is_reload] - Whether the code of the components is replaced.
+ * @returns {Array} The errors that are not caught by any component.
+ */
+export function renderCores(cores, is_reload = false)
+{
+	const errors = [];
+	const was_reloading = is_reloading;
+	const rendered = new Set;
+	const outer_pass = pass;
+
+	for(const core of [...cores].sort((a,b)=>depthOf(a)-depthOf(b))) {
+		if(core.is_unmounted || rendered.has(core)) continue;
+
+		const current = pass = beginPass();
+		is_reloading = is_reload;
+
+		try {
+			core.apply();
+			pass = null;
+			errors.push(...commitPass(current));
+			for(const x of current.rendered) rendered.add(x);
+		}
+		catch(e) {
+			errors.push(e);
+		}
+		finally {
+			pass = outer_pass;
+			is_reloading = was_reloading;
+		}
+	}
+
+	return errors;
+}
+
+/** Throws the first error, and reports the others. */
+export function throwAll(errors)
+{
+	for(const e of errors.slice(1)) {
+		NATIVE_TIMERS.setTimeout(()=>{ throw e; }, 0);
+	}
+	if(errors.length) throw errors[0];
+}
+
+
+// Finds the source of an error, and the components that it has happened in.
+function describeError(core, e)
+{
+	const stack = [];
+	for(let c=core; c; c=c.parent) stack.push(c);
+
+	const error = isThenable(e)? e : traceError(e, null, stack.find(c=>c.location)?.location);
+
+	if(error.componentStack===undefined || isThenable(e)) {
+		error.componentStack = stack;
+		error.componentStackLog = stack.map(({component: { displayName }})=>
+											`in  ${typeof(displayName)==='function'? displayName() : displayName}`).join('\n');
+	}
+
+	return error;
+}
+
+/** Gives an error that has happened in a core after it is rendered to its parents. Returns true if one catches it. */
+export function catchLateError(core, e)
+{
+	return catchError(core.parent, describeError(core, e), e);
+}
+
+// Gives the error to a component that can catch it. The others may be tried too, if it refuses.
+function catchError(core, error, e)
+{
+	for(; core; core = core.parent) {
+		if(core.handleError(error, e)) return true;
+	}
+	return false;
+}
 
 
 /** ComponentCore - Mostly for internal use. This is where all the component data and methods
@@ -120,7 +235,7 @@ export class ComponentCore
 	element = undefined;
 	mount_state
 
-	insert_index
+	next_node
 	loader_args
 
 	is_svg
@@ -136,240 +251,330 @@ export class ComponentCore
 		this.props = props || {};
 	}
 
-	// TODO: should componentDidUpdate be called after arranging/appending the outlet or before?
-	apply(next_props = this.props, next_state = this.next_state || this.state)
+	// Adds a function that is called when the changes are made to the document.
+	change(func)
 	{
+		(pass ?? committing).changes.push([this, func]);
+	}
+
+	// TODO: should componentDidUpdate be called after arranging/appending the outlet or before?
+	apply(next_props = this.next_props ?? this.props)
+	{
+		if(!pass) {
+			this.next_props = next_props;
+			return throwAll(renderCores([this]));
+		}
+
+		const start = savePoint();
+
+		// is_updated: its own state is changed.
+		// must_render: its code or the state of a component in it is changed, so it can't refuse to render.
+		// is_recovering: it is rendering what replaces its crashed children.
+		const { is_updated, must_render, is_recovering, props, state, context, element, outlet } = this;
+
+		if(outlet) { // otherwise it is a new one, and it is dropped
+			onRollBack(()=>Object.assign(this, { is_updated, must_render, props, state, context, element, outlet }));
+		}
+
+		this.is_updated = this.must_render = this.is_recovering = false;
+
+		const { next_state: state_patch } = this;
+		delete this.next_props;
+		delete this.next_state;
+
+		let next_state = state_patch? { ...this.state, ...state_patch } : this.state;
+
 		try {
 
-			let do_rerender = true;
-
-			if(this.outlet && this?.[MEMOIZED]) {
-
+			if(this.outlet && this[MEMOIZED] && !is_updated && !must_render) {
 				if( shallowEqual(this.props, next_props, "children") && 
-					shallowEqual(this.props?.children, next_props?.children) ) {
-						do_rerender=false;
+					shallowEqual(this.props?.children, next_props?.children) ) return;
+			}
+
+			if(DEBUG) {
+				if(this.entity?.propTypes) {
+					PropTypes.checkPropTypes( this.entity.propTypes, next_props, 'prop', this.entity.name );
+				}
+				else if(this.component?.propTypes) {
+					PropTypes.checkPropTypes( this.component.propTypes, next_props, 'prop', this.component.name );
 				}
 			}
 
-			if(do_rerender) {
+			const defaultProps = this.entity?.defaultProps || this.component?.constructor?.defaultProps;
 
-				if(DEBUG) {
-					if(this.entity?.propTypes) {
-						PropTypes.checkPropTypes( this.entity.propTypes, next_props, 'prop', this.entity.name );
-					}
-					else if(this.component?.propTypes) {
-						PropTypes.checkPropTypes( this.component.propTypes, next_props, 'prop', this.component.name );
-					}
+			if (defaultProps) {
+				next_props = {
+					...defaultProps,
+					...(next_props || {}),
+				};
+			}
+
+			if(next_props?.style && typeof next_props.style === 'object' && !next_props.style[CLONED_STYLE]) {
+				next_props.style = { ...next_props.style, [CLONED_STYLE]: true };
+			}
+
+			if(this?.parent?.component?.context || this?.parent?.component?.getChildContext ) {
+				this.context = { ...this.parent.component.context, ...this.parent.component.getChildContext?.() };
+
+				if(DEBUG && this.component.constructor.contextTypes) {
+					PropTypes.checkPropTypes(this.component.constructor.contextTypes, this.context, 'context', this.entity.name);
 				}
+			}
 
-				if(typeof(next_state)==='function') next_state = next_state(this.state);
+			if(this.entity?.getDerivedStateFromProps) {
+				const derived_state = this.entity.getDerivedStateFromProps(next_props, next_state ?? {});
+				if(derived_state) next_state = { ...next_state, ...derived_state };
+			}
 
-				const defaultProps = this.entity?.defaultProps || this.component?.constructor?.defaultProps;
+			if( this.component.shouldComponentUpdate && this.outlet && !must_render &&
+				!this.component.shouldComponentUpdate(next_props, next_state, this.context) ) {
+				this.props = next_props;
+				this.state = next_state;
+				return;
+			}
 
-				if (defaultProps) {
-					next_props = {
-						...defaultProps,
-						...(next_props || {}),
-					};
-				}
+			pass.rendered.add(this);
 
-				if(next_props?.style && typeof next_props.style === 'object' && !next_props.style[CLONED_STYLE]) {
-					next_props.style = { ...next_props.style, [CLONED_STYLE]: true };
-				}
+			if(this.entity===ROOT_ENTITY) {
+				if(root_cores.get(this.element)!==this) this.change(()=>this.takeElement());
+			}
+			else if( typeof(this.entity)==='string' ) {
+				checkInnerHTML(next_props);
 
-				if(this?.parent?.component?.context || this?.parent?.component?.getChildContext ) {
-					this.context = { ...this.parent.component.context, ...this.parent.component.getChildContext?.() };
+				if(!(this.element instanceof Element)) {
 
-					if(DEBUG && this.component.constructor.contextTypes) {
-						PropTypes.checkPropTypes(this.component.constructor.contextTypes, this.context, 'context', this.entity.name);
+					if(this.is_svg || this.container.is_svg && this.container.entity!=='foreignObject') {
+						this.is_svg = true;
+						this.element = document.createElementNS(SVG_NS, this.entity);
 					}
-				}
-
-				if( this.component.shouldComponentUpdate && 
-					!this.component.shouldComponentUpdate
-						(next_state, next_props, this.context) ) return;
-
-
-				if( typeof(this.entity)==='string' ) {
-					if(!(this.element instanceof Element)) {
-
-						if(this.is_svg || this.container.is_svg) {
-							this.is_svg = true;
-							this.element = document.createElementNS(SVG_NS, this.entity);
-						}
-						else {
-							this.element = document.createElement(this.entity);
-						}
-						if(next_props?.defaultValue) this.element.value = String(next_props.defaultValue).slice(0, next_props?.maxLength);
-						if(next_props?.defaultChecked) this.element.checked = next_props.defaultChecked;
+					else {
+						this.element = document.createElement(this.entity);
 					}
+					if(next_props?.defaultValue) this.element.value = String(next_props.defaultValue).slice(0, next_props?.maxLength);
+					if(next_props?.defaultChecked) this.element.checked = next_props.defaultChecked;
 					this.element[COMPONENT] = this.component;
 				}
 
-				if(next_props.ref) {
-					if(typeof(next_props.ref)==='function') {
-						next_props.ref(this.element || this.component);
-					}
-					else {
-						next_props.ref.current = this.element || this.component;
-					}
-				}
-
-				if(next_props!==undefined && this.component.componentWillReceiveProps) {
-					this.component.componentWillReceiveProps(next_props);
-				}
-
-				if(this.component.componentWillUpdate) {
-					this.component.componentWillUpdate(next_props, next_state);
-				}
-
-				const prev_state = this.state, prev_props=this.props;
-
-				if( this.element && ! (this?.component instanceof Lilact.RootComponent) ) {
-					this.updateElementProps(next_props);
-				}
-				this.props = next_props;
-
-				if(typeof this.next_state==='object') {
-					if(!this.state) this.state = {...next_state};
-					else Object.assign( this.state, next_state );
-				}
-				else if(this.next_state!==undefined) throw new Error('Component.setState only accepts objects or functions is new state.');
-
-
-				if(this.next_state) delete this.next_state;
-
-
-				if(this.hooks!==undefined) {
-					this.hook_index = 0;
-					Lilact.current_component = [this, Lilact.current_component];
-
-					this.outlet = this.component.render(next_props, {current: this.element || this.component} );
-
-					Lilact.current_component = Lilact.current_component[1];
-				}
-				else {
-					this.outlet = this.component.render({current: this.element || this.component});
-				}
-
-				if( this?.portal ) {
-					this.element = this.portal;
-				}
-
-				if(this.outlet?.constructor?.name!=='Array') {
-					this.outlet = [this.outlet];
-				}
-				else {
-					this.outlet = [...this.outlet];
-				}
-
-				for (let i=0;i<this.outlet.length;i++) {
-					let item = this.outlet[i];			
-
-					if(item===undefined || item===null || typeof(item)==='boolean') {
-						this.outlet.splice(i, 1);
-						i--;
-					}
-					else if(typeof item==='function') {
-						const res = this.childFunctionHandler(item);
-						this.outlet.splice(i, 1, res);
-						i--;
-					} 
-					else if(item.constructor.name === 'Array') {
-						this.outlet.splice(i, 1, ...item);
-						i--;
-					}
-					else {
-						const core = prepareCore(this, item);
-						this.outlet[i] = core;
-
-						if(core[TEXT]===undefined) {
-							core.container = this.element? this : this.container;
-							core.apply(item.props);
-						}
-						else {
-							if(!core.element) {
-								core.element = document.createTextNode(item[TEXT]);
-							}
-							else if(core[TEXT]!==item[TEXT]) {
-								core.element.textContent = item[TEXT];
-							}
-							core[TEXT] = item[TEXT];
-						}
-					}
-				}
-
-				if(this.cache) this.cache.commit();
-
-				if(this.element) this.arrangeOutlet();
-
-				if(this.component.componentDidUpdate) {
-					this.component.componentDidUpdate(prev_props, prev_state, this.last_snapshot);
-				}
-
-				if(this.last_snapshot) delete this.last_snapshot;
+				this.change(()=>this.updateElementProps(next_props));
 			}
 
+			if(this.component.componentWillReceiveProps) {
+				this.component.componentWillReceiveProps(next_props);
+			}
+
+			if(this.component.componentWillUpdate) {
+				this.component.componentWillUpdate(next_props, next_state);
+			}
+
+			this.props = next_props;
+			this.state = next_state;
+
+			this.outlet = this.renderChildren(next_props);
+
+			this.scheduled_effects?.forEach(x=>x.add());
+			this.scheduled_effects = undefined;
+
+			if(this.element) this.change(()=>this.arrangeOutlet());
+
+			// what the component gives to its parent by useImperativeHandle
+			if(this.handles) {
+				for(const handle of this.handles) this.change(handle);
+				delete this.handles;
+			}
+
+			const { ref } = next_props;
+
+			if(ref && !this.entity[FORWARDED]) {
+				this.change(()=>{
+					if(typeof(ref)==='function') ref(this.element || this.component);
+					else ref.current = this.element || this.component;
+				});
+			}
+
+			if(this.component.componentDidUpdate) {
+				const { last_snapshot } = this;
+				this.change(()=>this.component.componentDidUpdate(props, state, last_snapshot));
+			}
+
+			delete this.last_snapshot;
 		}
 		catch(e) {
-			renderErrorHandler(this, e);
+			const error = describeError(this, e);
+
+			// its effects should wait until it is rendered completely
+			this.scheduled_effects?.forEach(x=>x.cancel());
+			this.scheduled_effects = undefined;
+
+			if(isThenable(e)) {
+				// the component waits, but the others can go on
+				if(catchError(this, error, e)) return;
+				throw e;
+			}
+
+			rollBack(start);
+
+			// if the fallback of a component crashes too, it is left to its parents
+			if(is_recovering || !this.handleError(error, e)) throw e;
+		}
+	}
+
+	// Renders the component and what is in it, and returns the cores of its children.
+	renderChildren(props)
+	{
+		// a component that doesn't use forwardRef gets a reference to itself
+		const ref = this.entity[FORWARDED]? props.ref ?? null : {current: this.element || this.component};
+		let outlet;
+
+		if(this.hooks!==undefined) {
+			this.hook_index = 0;
+			Lilact.current_component = [this, Lilact.current_component];
+
+			try {
+				outlet = this.component.render(props, ref);
+			}
+			finally {
+				Lilact.current_component = Lilact.current_component[1];
+			}
+		}
+		else {
+			outlet = this.component.render(ref);
 		}
 
+		if(this.portal) this.element = this.portal;
+
+		this.cache?.begin();
+
+		const cores = [];
+
+		// The slot is the place of the item in the tree. As in react, the empty ones have a place too.
+		const renderItem = (item, slot)=> {
+			if(item===undefined || item===null || typeof(item)==='boolean') return;
+
+			if(typeof(item)==='function') {
+				renderItem(this.childFunctionHandler(item), slot);
+			}
+			else if(item.constructor.name==='Array') {
+				item.forEach((x, i)=>renderItem(x, `${slot}.${item[SLOTS]?.[i] ?? i}`));
+			}
+			else {
+				if(typeof(item)!=='object') item = { [TEXT]: String(item) };
+
+				const core = prepareCore(this, item, slot);
+				cores.push(core);
+
+				if(item[TEXT]===undefined) {
+					core.container = this.element? this : this.container;
+					core.apply(item.props);
+				}
+				else if(!core.element) {
+					core.element = document.createTextNode(item[TEXT]);
+				}
+				else if(core[TEXT]!==item[TEXT]) {
+					const text = core[TEXT];
+					onRollBack(()=>{ core[TEXT] = text; });
+					core[TEXT] = item[TEXT];
+					this.change(()=>{ core.element.textContent = item[TEXT]; });
+				}
+			}
+		};
+
+		renderItem(outlet, '');
+
+		const { cache } = this;
+
+		if(cache) {
+			const { current_map } = cache;
+			if(current_map.size) onRollBack(()=>{ cache.current_map = current_map; });
+
+			for(const core of cache.commit()) {
+				pass.removals.push([this, ()=>removeCore(core)]);
+			}
+		}
+
+		return cores;
+	}
+
+	// Returns true if the component catches the error of its children.
+	handleError(error, e)
+	{
+		if(!this.component.componentDidCatch || this.is_unmounted) return false;
+
+		const { is_updated } = this;
+		this.is_updated = false;
+
+		if(this.entity?.getDerivedStateFromError) {
+			let state;
+
+			try {
+				state = this.entity.getDerivedStateFromError.call(this, error);
+			}
+			catch(x) {
+				if(x===error || x===e) return false; // it leaves it to its parents
+				throw x;
+			}
+
+			if(state) this.component.setState(state);
+		}
+
+		this.component.componentDidCatch(error, {componentStack: error.componentStack, componentStackLog: error.componentStackLog});
+		this.is_recovering = this.is_updated;
+		this.is_updated ||= is_updated;
+
+		return true;
+	}
+
+	// A root clears its element when it has something to put in it.
+	takeElement()
+	{
+		root_cores.get(this.element)?.cleanup();
+		root_cores.set(this.element, this);
+		this.element.innerHTML = '';
 	}
 
 	async cleanup()
 	{
+		if(this.is_unmounted) return;
+
+		this.is_unmounted = true;
   		unregisterComponentCore(this);
-  		try {
-			const promises = [];
-			
-			if(this.props?.ref) {
-				if(typeof(this.props.ref)==='function') {
-					this.props.ref(null);
-				}
-				else {
-					this.props.ref.current = null;
-				}
-			}
 
-			if(this.component.componentWillUnmount) {
-				this.component.componentWillUnmount();
-			}
+		const promises = [];
+		const errors = [];
 
-			if(this?.element?.parentElement && !this.portal) {
-				this.element.remove();
+		// a crash should not leave the rest of the component in the page
+		const attempt = (func)=> {
+			try { 
+				promises.push(func());
 			}
-
-			if(this.outlet!==undefined) {
-				for(let c of this.outlet) {
-					if(c.cleanup) {
-						promises.push(c.cleanup());
-					}
-				}
+			catch(e) { 
+				errors.push(e);
 			}
+		};
 
-			if(this.props?.children!==undefined) {
-				for(let c of this.props.children) {
-					if(c.cleanup) {
-						promises.push(c.cleanup());
-					}
-				}
-			}
+		const ref = this.entity?.[FORWARDED]? null : this.props?.ref;
 
-			if(this.hooks!==undefined) {
-				for(let h of this.hooks) {
-					if(h.cleanup) {
-						promises.push(h.cleanup());
-					}
-				}
-			}
+		attempt(()=>{
+			if(typeof(ref)==='function') ref(null);
+			// it may already be given to the element that has replaced this one
+			else if(ref && ref.current===(this.element || this.component)) ref.current = null;
+		});
 
-			await Promise.all(promises);
+		attempt(()=>this.component.componentWillUnmount?.());
+
+		if(!this.portal && this.entity!==ROOT_ENTITY) this.element?.remove();
+
+		for(const core of this.outlet ?? []) attempt(()=>removeCore(core));
+
+		for(const c of this.props?.children ?? []) {
+			if(c?.cleanup) attempt(()=>c.cleanup());
 		}
 
-		catch(e) {
-			throw(e);
+		for(const h of this.hooks ?? []) {
+			if(typeof(h.cleanup)==='function') attempt(()=>h.cleanup());
 		}
+
+		await Promise.all(promises);
+		throwAll(errors);
 	}
 
 	updateElementProps(patch, force=false) 
@@ -377,27 +582,18 @@ export class ComponentCore
 		// note: string.slice(0,undefined) returns the complete string. that's why
 		// the slices are correct even if maxLength is not set.
 
+		const element = this.element;
+		const previous = this.applied_props ?? {};
+
 		if(this.entity==="input") {
 			if(!patch?.type) patch.type = 'text';
-			if(patch.type!==this.element.type) {
-				this.element.type=patch.type;
-			}
-			
-			if(patch?.value!==undefined && patch?.value!==this.element.value) {
-				if(patch.value===undefined) patch.value='';
-				this.element.value=String(patch.value).slice(0, patch?.maxLength);
-			}
-		}
-		else if(this.entity==="textarea") {
-			if(patch?.value!==this.element.value) {
-				this.element.value=String(patch.value).slice(0, patch?.maxLength);
+			if(patch.type!==element.type) {
+				element.type=patch.type;
 			}
 		}
 		else if(this.entity==="select") {
-			if(typeof(patch.value)==='string') {
-			 	if(patch.value!==this.element.value) {
-					this.element.value=patch.value;
-				}
+			if(typeof(patch.value)==='string' && patch.value!==element.value) {
+				element.value=patch.value;
 			}
 		}
 		else if(this.entity==="option") {
@@ -409,121 +605,118 @@ export class ComponentCore
 			}
 		}
 
-		// old ones that don't exist in the new one
-		for(let a in this.props) {
+		for(const a in {...previous, ...patch}) {
 			const al = a.toLowerCase();
 
-			if( !patch.hasOwnProperty(a) || (  !a.startsWith('data-') && !a.startsWith('aria-') && 
-						(patch[a]===undefined || patch[a]===null || patch[a]==='' || patch[a]===false )  ) ) 
-			{
-				if( events_set.has(al) ) {
-					this.event_detachers[al]();
-				}
-				else {
-					this.element.removeAttribute(a);
-				}
+			if( special_attributes.has(al) || !force && Lilact.defaultIsEqual(patch[a], previous[a]) ) continue;
 
-			}
+			this.updateElementProp(a, al, patch[a], previous[a]);
 		}
 
-		for(let a in patch) {
-			const al = a.toLowerCase();
-
-			if( special_attributes.has(al) ) continue;
-
-			if( patch===this.props || !Lilact.defaultIsEqual(patch[a], this.props[a]) || force  ) {
-
-				if( events_set.has(al) ) {
-					this.event_detachers ??= {};
-					this.event_detachers[al]?.();
-					this.event_detachers[al] = Lilact.addWrappedEventListener(this.element, al.substring(2), patch[a]);
-				}
-				else if( capture_events_set.hasOwnProperty(al) ) {
-					const alc = capture_events_set[al];
-					this.event_detachers ??= {};
-					this.event_detachers[al]?.();
-					this.event_detachers[al] = 
-						Lilact.addWrappedEventListener(this.element, alc.substring(2), patch[a], {capture: true});
-				}
-				else if(a==='style') {
-					if(typeof(patch.style)==='string') {
-						this.element.style = patch.style;
-					}
-					else {
-						if(this.props?.style) {
-							if(typeof(this.props.style)==='string') {
-								this.element.style = "";
-							}
-							else {
-								for(let p in this.props.style) {
-									if( p!==CLONED_STYLE && !patch?.style?.hasOwnProperty?.(p) ) {
-										this.element.style[p] = "";
-									}
-								}
-							}
-						}						
-						for(const x in patch.style) {
-							if( length_css_attributes_set.has(x) ) {
-								if(isFinite(patch.style[x])) {
-									patch.style[x]+='px';
-								}
-							}
-						}
-						Object.assign(this.element.style, patch.style);
-					}
-				}
-				else if(boolean_html_attributes_set.has(a)) { // not lower cased(al), as it is set as a js property
-					const v = toBool(patch[a]);
-					
-					if(v!==this.element[a]) {
-						this.element[a] = v;
-					}
-				}
-				else if(a==='autoFocus') { // not lower cased(al), as it is set as a js property
-					this.element['autofocus'] = toBool(patch[a]);
-				}
-				else if(a==='htmlFor' || a==='for') { // not lower cased(al), as it is set as a js property
-					this.element.setAttribute('for', patch[a]);
-				}
-				else if(al!=='value' || ['input', 'textarea', 'select'].indexOf(this.entity)===-1) {
-					this.element.setAttribute(a, patch[a]);
-				}
-			}
+		// it is written only if it is different, as writing moves the caret to the end.
+		if( (this.entity==="input" || this.entity==="textarea") && patch.value!==undefined && patch.value!==null ) {
+			const value = String(patch.value).slice(0, patch.maxLength);
+			if(value!==element.value) element.value = value;
 		}
-
 
 		if(patch?.action) {
-			this.element.onsubmit = patch.action;
+			element.onsubmit = patch.action;
 		}
 		else {
-			this.element.onsubmit = undefined;
+			element.onsubmit = undefined;
 		}
 
 		this.updateElementClass(patch);
+
+		this.applied_props = patch;
+	}
+
+	updateElementProp(a, al, value, previous)
+	{
+		const element = this.element;
+		const event = events_set.has(al)? al : capture_events_set[al];
+		const is_empty = value===undefined || value===null;
+
+		if(event) {
+			this.event_detachers ??= {};
+			this.event_detachers[al]?.();
+			delete this.event_detachers[al];
+
+			if(typeof(value)==='function') {
+				const options = event===al? {} : {capture: true};
+
+				this.event_detachers[al] = event==='onchange'?
+					addChangeListener(element, value, options) :
+					Lilact.addWrappedEventListener(element, event.substring(2), value, options);
+			}
+		}
+		else if(a==='dangerouslySetInnerHTML') {
+			if(value?.__html!==previous?.__html) element.innerHTML = value?.__html ?? '';
+		}
+		else if(a==='style') {
+			if(is_empty) {
+				element.removeAttribute('style');
+			}
+			else if(typeof(value)==='string') {
+				element.style = value;
+			}
+			else {
+				if(typeof(previous)==='string') element.style = '';
+				this.updateElementStyle(value, typeof(previous)==='object'? previous : {});
+			}
+		}
+		else if(boolean_html_attributes_set.has(a)) { // not lower cased(al), as it is set as a js property
+			const v = toBool(value);
+			
+			if(v!==element[a]) {
+				element[a] = v;
+			}
+		}
+		else if(a==='autoFocus') { // not lower cased(al), as it is set as a js property
+			element['autofocus'] = toBool(value);
+		}
+		else if(al!=='value' || ['input', 'textarea', 'select'].indexOf(this.entity)===-1) {
+			const name = attribute_names[a] ?? a;
+
+			if(is_empty || value===false && !a.startsWith('data-') && !a.startsWith('aria-')) {
+				element.removeAttribute(name);
+			}
+			else {
+				if(name.startsWith('xlink:')) element.setAttributeNS(XLINK_NS, name, value);
+				else element.setAttribute(name, value);
+			}
+		}
+	}
+
+	updateElementStyle(patch, previous)
+	{
+		const { style } = this.element;
+
+		for(const x in {...previous, ...patch}) {
+			let value = patch[x] ?? '';
+
+			if(value!=='' && length_css_attributes_set.has(x) && isFinite(value)) value += 'px';
+
+			if(x.startsWith('--')) style.setProperty(x, value);
+			else style[x] = value;
+		}
 	}
 
 	updateElementClass(patch=this.props) 
 	{
-		let cn = patch?.className ?? patch?.class ?? '';
+		const text = `${patch?.className ?? patch?.class ?? ''} ${this.parent?.[CHILD_CLASS_ADDENDUM] ?? ''}`.trim();
+		if(text===(this.applied_class ?? '')) return;
+		this.applied_class = text;
 
-		if(this?.parent?.[CHILD_CLASS_ADDENDUM]) {
-			cn += ' ' + this.parent[CHILD_CLASS_ADDENDUM];
-		}
-		cn = cn.trim();
+		const names = new Set(text.split(/\s+/g).filter(Boolean));
+		const { classList } = this.element;
 
-		for(const n of Array.from(this.element.classList)) {
-			if(cn.indexOf(n)===-1) {
-				this.element.classList.remove(n);
-			}
+		for(const n of Array.from(classList)) {
+			if(!names.has(n)) classList.remove(n);
 		}
 
-		if(cn.length>0) {
-			cn = cn.split(/\s+/g);
-			for(const n of cn) {
-				if(n.length>0) {
-					this.element.classList.add(n);
-				}
-			}
+		for(const n of names) {
+			if(!classList.contains(n)) classList.add(n);
 		}
 	}
 
@@ -531,54 +724,48 @@ export class ComponentCore
 	{
 		if(core.portal) return;
 
-		if(core?.element.parentNode===null) {
-			core.container.element.insertBefore(
-						core.element, 
-						core.container.element.childNodes[core.container.insert_index] || null 
-					);			
+		const is_new = core.element.parentNode===null;
 
-			if(core?.component?.componentDidMount) {
-				core.component.componentDidMount();
-			}
-
+		if(core.element===this.next_node) {
+			this.next_node = core.element.nextSibling;
 		}
 		else {
-			if(core.container.element.childNodes[core.container.insert_index]!==core.element) {
-				core.container.element.insertBefore(
-						core.element, 
-						core.container.element.childNodes[core.container.insert_index] || null
-					);						
-			}
+			this.element.insertBefore(core.element, this.next_node);						
 		}
-		core.container.insert_index++;
+
+		if(is_new) this.callDidMount(core);
+	}
+
+	// it is called after all the changes are made.
+	callDidMount(core)
+	{
+		if(core.component?.componentDidMount) core.change(()=>core.component.componentDidMount());
 	}
 	
 	arrangeOutlet()
 	{
-		this.insert_index = 0;
-		
-		for(const core of this.outlet) {
-			if(core) {
-				if(core.element) {
-					core.container = this.element?this:this.container;
-					core.container.appendElement(core);
-				}
-				else {
-					if(core.arrangeOutlet && core.outlet) core.arrangeOutlet();
+		this.next_node = this.element.firstChild; // the elements are put before it, one after another
+		this.arrangeCores(this.outlet);
+		this.next_node = null;
+	}
 
-					// todo: is there a way to remove this useless flag?
-					if(!core?.mounted) {
-						core.mounted = true;
-						if(core?.component?.componentDidMount) {
-							core.component.componentDidMount();
-						}
+	arrangeCores(cores)
+	{
+		for(const core of cores) {
+			if(core.element) {
+				core.container = this;
+				this.appendElement(core);
+			}
+			else {
+				if(core.outlet) this.arrangeCores(core.outlet);
 
-					}
-
+				// todo: is there a way to remove this useless flag?
+				if(!core.mounted) {
+					core.mounted = true;
+					this.callDidMount(core);
 				}
 			}
 		}
-
 	}
 
 	// note: override this to tailor function children like <Transition>{(state)=>{...}}</Transition>
@@ -591,7 +778,25 @@ export class ComponentCore
 
 
 
-function prepareCore(parent, core) 
+function removeCore(core)
+{
+	if(core.cleanup) return core.cleanup();
+	core.element?.remove();
+}
+
+function checkInnerHTML({ dangerouslySetInnerHTML: value, children })
+{
+	if(value===undefined || value===null) return;
+
+	if(typeof(value)!=='object' || !('__html' in value)) {
+		throw new Error('dangerouslySetInnerHTML should be in the form of {__html: ...}.');
+	}
+	if(children?.length) {
+		throw new Error('dangerouslySetInnerHTML can not be used on an element that has children.');
+	}
+}
+
+function prepareCore(parent, core, slot) 
 {
 	try {
 		parent.cache ??= new ComponentCache(parent);
@@ -599,9 +804,12 @@ function prepareCore(parent, core)
 		const isText = core[TEXT] !== undefined;
 		const isExistingCore = core instanceof ComponentCore;
 
-		const entity = isText || isExistingCore
+		const entity = isText
 		? undefined
 		: resolveHotEntity(core.entity);
+
+		// the element may have moved to another line after a reload
+		const loc = core.props?.[LOCATION];
 
 		const hasExplicitKey =
 		!isText &&
@@ -612,7 +820,7 @@ function prepareCore(parent, core)
 		let key;
 
 		if (isText) {
-			key = ':text:';
+			key = '::text';
 		}
 		else if (hasExplicitKey) {
 			key = core.props.key;
@@ -624,15 +832,26 @@ function prepareCore(parent, core)
 			key = entity;
 		}
 
-		return parent.cache.pick(
+		const isMatchedByOrder = is_reloading || isKeyed(core);
+
+		const picked = parent.cache.pick(
 			key,
+			isMatchedByOrder ? undefined : slot,
 			() => (
-				isText || isExistingCore
+				isText
+				? { [TEXT]: core[TEXT] } // an element can be used in several places
+				: isExistingCore
 				? core
 				: constructFunc(core, parent)[CORE]
 			),
 			entity
 		);
+
+		picked.slot = slot;
+
+		if (loc) picked.location = loc;
+
+		return picked;
 	}
 	catch (e) {
 		if (core?.component?.componentDidCatch) {
@@ -652,9 +871,6 @@ function constructFunc(core, parent) {
 	if (core[TEXT] === undefined) {
 		let entity = core.entity;
 		let memoized = false;
-
-		const loc = core?.props?.[LOCATION];
-		if(loc) delete core.props[LOCATION];
 
 		if (typeof entity === "object") {
 			if (entity[MEMOIZED]) {
@@ -723,10 +939,9 @@ function constructFunc(core, parent) {
 			throw new Error(`Error in constructing component (${String(core.entity)}).`);
 		}
 
-		if(loc) comp[CORE].location = loc;
-
 		comp[CORE].entity = entity;
 		registerComponentCore(comp[CORE]);
+		if (typeof entity === "function") onRollBack(()=>unregisterComponentCore(comp[CORE]));
 
 		if (core.container) {
 			comp[CORE].container = core.container;
@@ -781,7 +996,7 @@ export const length_css_attributes_set = new Set([
 	"width","height","minWidth","minHeight","maxWidth","maxHeight","top","right","bottom","left","margin",
 	"marginTop","marginRight","marginBottom","marginLeft","padding","paddingTop","paddingRight","paddingBottom",
 	"paddingLeft","borderWidth","borderTopWidth","borderRightWidth","borderBottomWidth","borderLeftWidth",
-	"outlineWidth","fontSize","lineHeight","letterSpacing","wordSpacing","textIndent","borderRadius",
+	"outlineWidth","fontSize","letterSpacing","wordSpacing","textIndent","borderRadius",
 	"borderTopLeftRadius","borderTopRightRadius","borderBottomLeftRadius","borderBottomRightRadius",
 	"columnGap","rowGap","gap"
 ]);
@@ -792,3 +1007,26 @@ export const boolean_html_attributes_set = new
 			 "hidden","open","loop","muted","controls","playsInline","allowFullScreen"]);
 
 
+// The names that are not only different in case. The names of svg are case sensitive, and the ones that have 
+// a dash are written in camel case in JSX.
+const attribute_names = {
+	htmlFor: "for", acceptCharset: "accept-charset", httpEquiv: "http-equiv",
+	xlinkHref: "xlink:href", xlinkTitle: "xlink:title", xmlLang: "xml:lang", xmlSpace: "xml:space", xmlnsXlink: "xmlns:xlink"
+};
+
+for (const name of [
+	"accent-height","alignment-baseline","arabic-form","baseline-shift","cap-height","clip-path","clip-rule",
+	"color-interpolation","color-interpolation-filters","color-profile","color-rendering","dominant-baseline",
+	"enable-background","fill-opacity","fill-rule","flood-color","flood-opacity","font-family","font-size",
+	"font-size-adjust","font-stretch","font-style","font-variant","font-weight","glyph-name",
+	"glyph-orientation-horizontal","glyph-orientation-vertical","horiz-adv-x","horiz-origin-x","image-rendering",
+	"letter-spacing","lighting-color","marker-end","marker-mid","marker-start","overline-position",
+	"overline-thickness","paint-order","panose-1","pointer-events","rendering-intent","shape-rendering","stop-color",
+	"stop-opacity","strikethrough-position","strikethrough-thickness","stroke-dasharray","stroke-dashoffset",
+	"stroke-linecap","stroke-linejoin","stroke-miterlimit","stroke-opacity","stroke-width","text-anchor",
+	"text-decoration","text-rendering","transform-origin","underline-position","underline-thickness","unicode-bidi",
+	"unicode-range","units-per-em","v-alphabetic","v-hanging","v-ideographic","v-mathematical","vector-effect",
+	"vert-adv-y","vert-origin-x","vert-origin-y","word-spacing","writing-mode","x-height"
+]) {
+	attribute_names[name.replace(/-(.)/g, (_, x) => x.toUpperCase())] = name;
+}

@@ -45,7 +45,8 @@ import {cx} from "@emotion/css";
  * @param props.style Optional inline styles applied to the outer container.
  * @param props.color Color used for the animated segment (defaults to `currentColor`).
  * @param props.strokeWidth Ring/border thickness in pixels. Default: `3`.
- * @param props["aria-label"] Screen-reader label. Default: `"Loading"`.
+ *
+ * It also accepts `aria-label`, that is `"Loading"` by default.
  * @returns A centered spinner filling its parent container.
  */
 
@@ -94,13 +95,21 @@ export function Spinner({
 
 /**
  * ErrorBoundary component that catches errors in its child component tree and renders a fallback UI.
+ * It catches what is thrown while its children are rendered, and in their effects. The errors of the event handlers and
+ * timers are not caught, as in React. Nothing of the crashed children remains in the page.
  *
  * @param {Object} props
  * @param {any} props.children - The component subtree to render and monitor for runtime errors.
  * @param {any} props.Fallback - UI to render when an error is caught. Receives two props:
  *  - `error` (the exception)
  *  - `reset` (function to clear the error)
- * @param {Function} props.onError - Callback invoked on error with arguments `(error, info)`.
+ * @param {Function} props.onError - Callback invoked on error with arguments `(error, info)`. `info` has the
+ * `componentStackLog`.
+ *
+ * @example
+ * const Failed = ({ error, reset }) => <p>{error.message} <button onClick={reset}>Try again</button></p>;
+ *
+ * <ErrorBoundary Fallback={Failed}><Page/></ErrorBoundary>
  */
 
 export class ErrorBoundary extends Component {
@@ -109,6 +118,8 @@ export class ErrorBoundary extends Component {
 	state = { hasError: false, error: null };
 
 	static getDerivedStateFromError(error) {
+		// it is not an error, a component in it is waiting for something
+		if (isThenable(error)) throw error;
 		return { hasError: true, error };
 	}
 
@@ -134,8 +145,13 @@ export class ErrorBoundary extends Component {
  * @param {Object} props
  * @param {any} props.fallback - Element shown while descendants are loading.
  * @param {any} props.children - Suspended children.
- * @param {any} props.minDelay - A delay before showing the fallback to prevent flicker.
- * @param {any} props.minShowTime - A minimum time of fallback visibility to prevent flickers.
+ * @param {number} [props.minDelay=200] - The milliseconds before the fallback is shown, to prevent flickers.
+ * @param {number} [props.minShowTime=300] - The least time that the fallback is shown, to prevent flickers.
+ *
+ * @example
+ * const Page = lazy(() => require("./page.jsx"));
+ *
+ * <Suspense fallback={<Spinner/>}><Page/></Suspense>
  */
 
 export class Suspense extends Component 
@@ -424,8 +440,8 @@ export function DragHandle({
  * @param onSizeChange - Callback invoked when the position changes. Receives the new normalized position.
  * @param style - Optional root container styles.
  * @param className - Optional root container CSS class.
- * @param leftPaneStyle - Optional styles applied to the left pane (or top pane in vertical mode).
- * @param rightPaneStyle - Optional styles applied to the right pane (or bottom pane in vertical mode).
+ * @param firstPaneStyle - Optional styles applied to the left pane (or top pane in vertical mode).
+ * @param secondPaneStyle - Optional styles applied to the right pane (or bottom pane in vertical mode).
  * @param splitterStyle - Optional styles applied to the splitter element.
  * @param splitterChild - Child to be rendered into the splitter itself.
  * @param children - Children to be rendered into the two pane containers.

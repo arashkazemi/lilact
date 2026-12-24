@@ -6,6 +6,8 @@
     "skipLibCheck": true,
   },
   "name": "Lilact",
+  "favicon": "icon.png",
+  "highlightLanguages": ["jsx", "tsx", "javascript", "json", "html", "bash", "shellscript", "ts"],
   "entryPoints": [
     ".tmp/src/router.jsx",
     ".tmp/src/accessories.jsx",

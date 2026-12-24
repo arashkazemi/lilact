@@ -49,7 +49,7 @@
 
 
 import * as redux from "redux";
-import * as emotion from "@emotion/css";
+import { emotion } from "./styles.jsx";
 import { PropTypes } from './proptypes.jsx';
 
 import * as components from './components.jsx';
@@ -94,7 +94,7 @@ export {transpileJSX, transpilerConfig} from "./jsx";
 export const Lilact = 
 {	
 
-	VERSION: "RC.7",
+	VERSION: "1.0.0",
 	
 	// Configuration
 
@@ -133,7 +133,7 @@ export default Lilact;
 Lilact.importObjectPaths = {
 	"lilact": Lilact,
 	"@emotion/css": Lilact.emotion,
-	"redux": Lilact.redux
+	"redux": { ...redux, default: redux }
 }
 
 globalThis.Lilact = Lilact;

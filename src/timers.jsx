@@ -178,7 +178,7 @@ function run_timer() {
         }
     }
 
-    let first_error;
+    const errors = [];
 
     for (const timer of due_timers) {
         if (
@@ -196,7 +196,7 @@ function run_timer() {
              * One callback should not prevent the other callbacks from being
              * processed or prevent the dispatcher from being rescheduled.
              */
-            first_error ??= error;
+            errors.push(error);
         }
 
         /*
@@ -233,9 +233,9 @@ function run_timer() {
      * Report callback errors asynchronously, after timer bookkeeping has
      * completed.
      */
-    if (first_error !== undefined) {
+    for (const error of errors) {
         NATIVE_TIMERS.setTimeout(() => {
-            throw first_error;
+            throw error;
         }, 0);
     }
 }

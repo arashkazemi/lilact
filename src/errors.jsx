@@ -37,20 +37,22 @@ import Lilact from "./lilact.jsx";
 import { required_scripts } from "./run.jsx";
 import { css } from "@emotion/css";
 
-function isSafari() {
-  const userAgent = navigator.userAgent;
-
-  return (
-    /Safari/.test(userAgent) &&
-    !/Chrome|Chromium|CriOS|FxiOS|EdgiOS|OPiOS/.test(userAgent)
-  );
-}
-
 function number(value) {
-	const result = Number(value);
+	const result = value == null ? NaN : Number(value);
 	return Number.isFinite(result) ? result : null;
 }
 
+function isObject(value) {
+	return Object(value) === value;
+}
+
+/**
+ * Gives an `Error` for anything that is thrown. An `Error` is returned as it is, and an object with an `error` member
+ * gives that member.
+ *
+ * @param {any} value - What is thrown.
+ * @returns {Error}
+ */
 export function asError(value) {
 	if (value instanceof Error) return value;
 	if (value?.error instanceof Error) return value.error;
@@ -61,7 +63,7 @@ export function asError(value) {
 			: String(value.message)
 	);
 
-	if (value && typeof value === "object") {
+	if (isObject(value)) {
 		if (value.name) error.name = value.name;
 		if (value.stack) error.stack = value.stack;
 
@@ -73,213 +75,301 @@ export function asError(value) {
 	return error;
 }
 
-function isParserError(error) {
-	return error?.name === "JSXParserError";
+/*
+ * Evaluated code
+ *
+ * Old code may still be running after a module is evaluated again (in a
+ * timer, or because the new code has failed), so every evaluation has its own
+ * name in the stack, and its source and mappings are kept for a while.
+ */
+
+const MAX_VERSIONS = 10;
+const scripts = new Map();
+
+/** @ignore */
+export function registerScript(script) {
+	const versions = [...scripts.values()].filter(x => x.path === script.path);
+	const version = (versions.at(-1)?.version ?? 0) + 1;
+
+	if (versions.length > MAX_VERSIONS) forgetScript(versions[0]);
+
+	script.version = version;
+	script.name = version === 1 ? script.path : `${script.path}?version=${version}`;
+	scripts.set(script.name, script);
+
+	return script;
 }
 
+/** @ignore */
+export function forgetScript(script) {
+	const { labels } = Lilact.blocksInfo;
+
+	scripts.delete(script.name);
+
+	for (const id of Object.keys(labels)) {
+		if (labels[id].script === script) delete labels[id];
+	}
+}
+
+/** @ignore Collects the positions of the labels that are put in the code by the transpiler. */
+export function scanBlockLabels(code, path, script) {
+	for (const match of String(code).matchAll(
+		/LILACTBLOCK(\d+):(\d+),(\d+):([^*]+)\*\//gm
+	)) {
+		Lilact.blocksInfo.labels[match[1]] = {
+			path,
+			line: Number(match[2]),
+			column: Number(match[3]),
+			desc: match[4],
+			script,
+		};
+	}
+}
+
+/** @ignore */
+export const blocksInfo = {
+	counter: 0,
+	labels: {},
+};
+
+/*
+ * Block traces
+ *
+ * The functions of the evaluated code pass what they throw to traceBlock. The
+ * first one that does so is where the value is thrown.
+ */
+
+const traces = new WeakMap();
+let thrown_primitive = null;
+
+/** @ignore */
+export function traceBlock(value, id) {
+	if (!isObject(value)) {
+		if (!thrown_primitive || thrown_primitive.value !== value) {
+			thrown_primitive = { value, id };
+			// an equal value may be thrown later from somewhere else
+			NATIVE_TIMERS.setTimeout(() => { thrown_primitive = null; }, 0);
+		}
+		return value;
+	}
+
+	if (!traces.has(value)) traces.set(value, id);
+
+	if (Object.isExtensible(value)) {
+		value.lilact_trace = Lilact.transpilerConfig.enableLabelStack
+			? [id, value.lilact_trace]
+			: traces.get(value);
+	}
+
+	return value;
+}
+
+/** @ignore */
+export function isTracedByBlock(value) {
+	return isObject(value) ? traces.has(value) : thrown_primitive?.value === value;
+}
+
+function blockOf(value) {
+	const id = isObject(value)
+		? traces.get(value)
+		: thrown_primitive?.value === value ? thrown_primitive.id : undefined;
+
+	return Lilact.blocksInfo.labels[id];
+}
+
+/*
+ * Locations
+ */
+
+/** Maps a position of the generated code to { path, line, column, code }. */
+function mapLocation(script, line, column) {
+	const { mappings, path, code } = script;
+
+	let low = 0;
+	let high = mappings.length;
+
+	while (low < high) {
+		const mid = (low + high) >> 1;
+		const [l, c] = mappings[mid];
+
+		if (l < line || (l === line && c <= column)) low = mid + 1;
+		else high = mid;
+	}
+
+	const mapping = mappings[Math.max(0, low - 1)];
+	if (!mapping) return { path, line, column, code };
+
+	const [generatedLine, generatedColumn, sourceLine, sourceColumn, exact] = mapping;
+
+	return {
+		path,
+		line: sourceLine,
+		column: exact && line === generatedLine
+			? sourceColumn + Math.max(0, column - generatedColumn)
+			: sourceColumn,
+		code,
+	};
+}
+
+/** Finds the first evaluated code in the stack. */
 function stackLocation(stack) {
-	if (typeof stack !== "string") return null;
-
-	for (const line of stack.split(/\r?\n/)) {
-		const match = line.match(/(eval:\/.*):(\d+):(\d+)/);
-
+	for (const text of String(stack ?? "").split(/\r?\n/)) {
+		const match = text.match(/eval:\/(.*):(\d+):(\d+)\)?$/);
 		if (!match) continue;
 
-		return {
-			path: match[1].replace(/^eval:\/+/, ""),
-			line: Number(match[2]) - 1,
-			column: Number(match[3]) - 1,
-		};
+		let name = match[1];
+		try { name = decodeURI(name); } catch {}
+
+		const script = scripts.get(name) ?? { path: name.replace(/\?version=\d+$/, ""), mappings: [] };
+		return mapLocation(script, match[2] - 1, match[3] - 1);
 	}
 
 	return null;
 }
 
-function browserLocation(error) {
-  const line = number(
-    error?.lineNumber ??
-    error?.lineno ??
-    error?.line
-  );
-  const column = number(
-    error?.columnNumber ??
-    error?.colno ??
-    error?.column
-  );
+/*
+ * Safari doesn't tell the name of the evaluated code. Its frames look like
+ * `name@`, but the error has a line and a column that belong to the first
+ * frame that is not native.
+ */
+function anonymousLocation(error, block) {
+	const frame = String(error.stack ?? "")
+		.split("\n")
+		.find(text => !text.endsWith("[native code]"));
 
-  const lineOffset = isSafari() ? 0 : 1;
+	const line = number(error.line ?? error.lineNumber);
 
-  return {
-    line:
-      line == null
-        ? null
-        : Math.max(0, line - lineOffset),
-    column:
-      column == null
-        ? null
-        : Math.max(0, column - 1),
-  };
+	if (line === null || !/^[^@]*@(.* > (eval|Function).*)?$/.test(frame ?? "")) return null;
+
+	const position = [line - 1, Math.max(0, (number(error.column ?? error.columnNumber) ?? 1) - 1)];
+
+	return block?.script
+		? mapLocation(block.script, ...position)
+		: { path: null, line: position[0], column: position[1] };
 }
 
-function traceBlock(error) {
-	const trace = error?.lilact_trace;
-	return Array.isArray(trace) ? trace[0] : trace;
-}
+function findLocation(value, error, runPath, elementLocation) {
+	const { fileName, lineNumber, columnNumber, lilact_source, lilact_position } = error;
 
-function blockInfo(error) {
-	const trace = traceBlock(error);
-	return trace == null
-		? null
-		: Lilact.blocksInfo?.labels?.[trace];
-}
-
-function mapLocation(mappings, line, column) {
-	if (
-		!Array.isArray(mappings) ||
-		!mappings.length ||
-		!Number.isFinite(line) ||
-		!Number.isFinite(column)
-	) {
-		return { line, column };
+	if (error.name === "JSXParserError") {
+		return { path: fileName, line: lineNumber, column: columnNumber, code: lilact_source?.code };
 	}
 
-	const valid = mappings
-		.filter(mapping =>
-			Array.isArray(mapping) &&
-			mapping.length >= 4 &&
-			mapping
-				.slice(0, 4)
-				.every(value => Number.isFinite(Number(value)))
-		)
-		.sort((a, b) =>
-			Number(a[0]) - Number(b[0]) ||
-			Number(a[1]) - Number(b[1])
-		);
+	if (lilact_position) return lilact_position;
 
-	if (!valid.length) return { line, column };
+	const block = blockOf(value);
 
-	let selected = valid[0];
+	return stackLocation(error.stack)
+		?? anonymousLocation(error, block)
+		?? (block && { ...block, code: block.script?.code })
+		?? (elementLocation && {
+			path: elementLocation[0],
+			line: elementLocation[1],
+			column: elementLocation[2],
+			code: required_scripts[elementLocation[0]]?.code,
+		})
+		?? { path: lilact_source?.path ?? runPath };
+}
 
-	for (const mapping of valid) {
-		const generatedLine = Number(mapping[0]);
-		const generatedColumn = Number(mapping[1]);
+/**
+ * Finds the position in the generated code that the engine doesn't accept.
+ * The error that eval throws doesn't tell it, but the event of a script
+ * element does. The code is put in a function so it is never executed.
+ *
+ * @ignore
+ */
+export function locateSyntaxError(code, script) {
+	const prefix = "function _(){";
+	const frame = document.createElement("iframe");
+	let location = null;
 
-		if (
-			generatedLine < line ||
-			(
-				generatedLine === line &&
-				generatedColumn <= column
-			)
-		) {
-			selected = mapping;
-		} else {
-			break;
-		}
-	}
+	const listener = event => {
+		event.preventDefault();
+		event.stopImmediatePropagation();
 
-	const generatedLine = Number(selected[0]);
-	const generatedColumn = Number(selected[1]);
-	const sourceLine = Number(selected[2]);
-	const sourceColumn = Number(selected[3]);
+		const line = event.lineno - 1;
+		if (line < 0) return;
 
-	return {
-		line:
-			sourceLine +
-			(line === generatedLine ? 0 : line - generatedLine),
-		column:
-			line === generatedLine
-				? Math.max(0, sourceColumn + column - generatedColumn)
-				: sourceColumn,
+		const text = code.split("\n")[line] ?? "";
+		const column = event.colno - 1 - (line === 0 ? prefix.length : 0);
+
+		location = mapLocation(script, line, column >= 0 && column <= text.length ? column : text.search(/\S|$/));
 	};
+
+	frame.hidden = true;
+	document.documentElement.append(frame);
+
+	// The frame hides the event from the listeners of the page, but Safari only gives the line in the page itself,
+	// where the capturing listeners are called first.
+	for (const target of [frame.contentWindow, window]) {
+		if (location) break;
+
+		const element = target.document.createElement("script");
+		element.textContent = `${prefix}${code}\n}`;
+
+		target.addEventListener("error", listener, true);
+		target.document.documentElement.append(element);
+		target.removeEventListener("error", listener, true);
+		element.remove();
+	}
+
+	frame.remove();
+	return location;
 }
 
-export function traceError(value, runPath) {
+const traced_errors = new WeakMap();
+
+/**
+ * Finds the source of an error, in the original JSX code.
+ *
+ * The description has these members:
+ * - `name`, `message` and `stack` of the error
+ * - `fileName`, `lineNumber` and `columnNumber`, or `null` if they are not known. They are counted from zero.
+ * - `lilact_source`, that is the `path` and the `code` of the file
+ * - `componentStack` and `componentStackLog`, if it has happened in a component
+ * - `_error`, the error itself
+ *
+ * {@link run.run} throws this description too, and the last one is in `Lilact.error`.
+ *
+ * @param {any} value - What is thrown.
+ * @param {string} [runPath] - The path to be reported if nothing else is known.
+ * @param {Array} [elementLocation] - The [path, line, column] of the JSX
+ * element that was being processed. It is used when the error doesn't come from
+ * the evaluated code itself.
+ * @returns {object} The description of the error. Lines and columns are counted
+ * from zero.
+ */
+export function traceError(value, runPath, elementLocation) {
 	if (value?.isTraced) return value;
 
 	const error = asError(value);
-	const source = error.lilact_source;
-	const stack = isParserError(error)
-		? null
-		: stackLocation(error.stack);
-	const browser = isParserError(error)
-		? {
-				line: number(error.lineNumber),
-				column: number(error.columnNumber),
-			}
-		: browserLocation(error);
 
-	/*
-	 * lilact_source is authoritative. In particular, it prevents a syntax
-	 * error from a nested eval from inheriting the caller's eval filename.
-	 */
-	const fileName =
-		source?.path ||
-		stack?.path ||
-		error.fileName ||
-		runPath ||
-		null;
+	if (traced_errors.has(error)) {
+		return Lilact.error = traced_errors.get(error);
+	}
 
-	const sameSource =
-		!source?.path ||
-		!stack?.path ||
-		source.path === stack.path;
-
-	let line =
-		sameSource
-		? stack?.line ?? browser.line ?? null
-		: browser.line ?? null;
-
-	let column =
-		sameSource
-		? stack?.column ?? browser.column ?? null
-		: browser.column ?? null;
+	const { path, line, column, code, desc } = findLocation(value, error, runPath, elementLocation);
 
 	const result = {
-		fileName,
-		lineNumber: line,
-		columnNumber: column,
+		fileName: path || null,
+		lineNumber: line ?? null,
+		columnNumber: column ?? null,
 		message:
 			error.message == null
 				? String(error)
 				: String(error.message),
 		name: error.name || "Error",
 		stack: error.stack || null,
-		lilact_source: source || null,
+		lilact_source: path ? { path, code } : null,
 		_error: error,
 		isTraced: true,
 	};
 
-	const module = fileName && required_scripts[fileName];
+	if (desc) result.label = desc;
 
-	if (module) {
-		const mapped = mapLocation(
-			module.mappings,
-			result.lineNumber,
-			result.columnNumber
-		);
+	traced_errors.set(error, result);
 
-		result.lineNumber = mapped.line;
-		result.columnNumber = mapped.column;
-	}
-
-	const block = blockInfo(error);
-
-	if (
-		block &&
-		(
-			result.lineNumber == null ||
-			result.columnNumber == null ||
-			!result.fileName
-		)
-	) {
-		result.fileName ||= block.path || runPath || null;
-		result.lineNumber ??= block.line;
-		result.columnNumber ??= block.column;
-		result.label = block.desc;
-	}
-
-	Lilact.error = result;
-	return result;
+	return Lilact.error = result;
 }
 
 function escapeHtml(value) {
@@ -291,10 +381,10 @@ function escapeHtml(value) {
 		.replaceAll("'", "&#39;");
 }
 
-function sourceExcerpt(module, line) {
-	if (!module || !Number.isFinite(line)) return null;
+function sourceExcerpt(code, line) {
+	if (code == null || !Number.isFinite(line)) return null;
 
-	const lines = String(module.code ?? "").split(/\r?\n/);
+	const lines = String(code).split(/\r?\n/);
 
 	return {
 		before: lines[line - 1] ?? "",
@@ -303,21 +393,29 @@ function sourceExcerpt(module, line) {
 	};
 }
 
+/**
+ * Shows an error in a dialog, with its file, line, source and component stack. The development version calls it for all
+ * the errors and rejections that are not caught. Call it yourself for the errors that you have caught.
+ *
+ * @param {any} eventOrError - The event of `error` or `unhandledrejection`, or what is thrown.
+ * @returns {object} The description of the error. See {@link traceError}.
+ *
+ * @example
+ * try { Lilact.run(code, "main.jsx"); } catch (error) { Lilact.globalErrorHandler(error); }
+ */
 export function globalErrorHandler(eventOrError) {
-	const value =
-		eventOrError?.error instanceof Error
-			? eventOrError.error
-			: eventOrError?.reason !== undefined
-				? eventOrError.reason
-				: eventOrError;
+	let value = eventOrError;
+
+	if (value instanceof PromiseRejectionEvent) value = value.reason;
+	else if (value instanceof ErrorEvent && (value.error != null || isTracedByBlock(value.error))) value = value.error;
 
 	const error = traceError(
 		value,
-		eventOrError?.fileName || null
+		eventOrError?.fileName || eventOrError?.filename || null
 	);
 
 	const excerpt = sourceExcerpt(
-		required_scripts[error.fileName],
+		error.lilact_source?.code ?? required_scripts[error.fileName]?.code,
 		error.lineNumber
 	);
 
@@ -357,8 +455,8 @@ export function globalErrorHandler(eventOrError) {
 		: "";
 
 	const componentStack =
+		error.componentStackLog ||
 		error._error?.componentStackLog ||
-		error._error?.componentStack ||
 		"";
 
 	dialog.innerHTML = `
@@ -404,22 +502,5 @@ export function globalErrorHandler(eventOrError) {
 	return error;
 }
 
-export function scanBlockLabels(code, path) {
-	for (const match of String(code).matchAll(
-		/LILACTBLOCK(\d+):(\d+),(\d+):([^*]+)\*\//gm
-	)) {
-		Lilact.blocksInfo.labels[match[1]] = {
-			path,
-			line: Number(match[2]),
-			column: Number(match[3]),
-			desc: match[4],
-		};
-	}
-}
-
-export const blocksInfo = {
-	counter: 0,
-	labels: {},
-};
-
+/** The description of the last error. See {@link traceError}. It is available as `Lilact.error`. */
 export let error = null;
