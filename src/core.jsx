@@ -33,7 +33,7 @@ import { resolveHotEntity, getHotEntityCacheToken, ComponentCache, registerCompo
 
 import { CORE, COMPONENT, TEXT, CHILD_CLASS_ADDENDUM, MEMOIZED, CLONED_STYLE, SLOTS, FORWARDED } from "./symbols.jsx"
 import { isSameProps, toBool, isClass, isThenable, isKeyed, keyOf } from "./misc.jsx";
-import { findContext, readContext } from "./hooks.jsx";
+import { findContext, readContext, HOOKS_CHANGED } from "./hooks.jsx";
 import { traceError } from "./errors.jsx";
 import { addChangeListener } from "./events.jsx";
 
@@ -332,10 +332,10 @@ export class ComponentCore
 		// must_render: its code or the state of a component in it is changed, so it can't refuse to render.
 		// is_recovering: it is rendering what replaces its crashed children.
 		// must_pass: the same, but only what is in it should be rendered. See markPath.
-		const { is_updated, must_render, must_pass, is_recovering, props, state, context, element, outlet, rendered } = this;
+		const { is_updated, must_render, must_pass, is_recovering, is_refreshing, rendered_entity, props, state, context, element, outlet, rendered } = this;
 
 		if(outlet) { // otherwise it is a new one, and it is dropped
-			onRollBack(()=>Object.assign(this, { is_updated, must_render, must_pass, props, state, context, element, outlet, rendered }));
+			onRollBack(()=>Object.assign(this, { is_updated, must_render, must_pass, is_refreshing, rendered_entity, props, state, context, element, outlet, rendered }));
 		}
 
 		this.is_updated = this.must_render = this.must_pass = this.is_recovering = false;
@@ -454,7 +454,8 @@ export class ComponentCore
 			this.state = next_state;
 
 			this.outlet = this.renderChildren(next_props);
-			this.is_crashed = false;
+			this.is_crashed = this.is_refreshing = false;
+			this.rendered_entity = this.entity;
 
 			this.scheduled_effects?.forEach(x=>x.add());
 			this.scheduled_effects = undefined;
@@ -519,21 +520,64 @@ export class ComponentCore
 		let outlet;
 
 		if(this.hooks!==undefined) {
-			this.hook_index = 0;
-			Lilact.current_component = [this, Lilact.current_component];
-
-			try {
-				outlet = this.component.render(props, ref);
-			}
-			finally {
-				Lilact.current_component = Lilact.current_component[1];
-			}
+			outlet = this.is_refreshing? this.renderWithNewCode(props, ref) : this.renderWithHooks(props, ref);
 		}
 		else {
 			outlet = this.component.render(ref);
 		}
 
 		return this.renderOutlet(outlet);
+	}
+
+	renderWithHooks(props, ref)
+	{
+		this.hook_index = 0;
+		Lilact.current_component = [this, Lilact.current_component];
+
+		try {
+			return this.component.render(props, ref);
+		}
+		finally {
+			Lilact.current_component = Lilact.current_component[1];
+		}
+	}
+
+	// The first render after a hot reload. The hooks may be changed in the component itself, or in the ones that it uses.
+	renderWithNewCode(props, ref)
+	{
+		if(hookSignature(this.rendered_entity)===hookSignature(this.entity)) {
+			this.must_match_hooks = true;
+
+			try {
+				const outlet = this.renderWithHooks(props, ref);
+				if(this.hook_index===this.hooks.length) return outlet;
+			}
+			catch(e) {
+				if(e!==HOOKS_CHANGED) throw e;
+			}
+			finally {
+				this.must_match_hooks = false;
+			}
+		}
+		this.dropHooks();
+		return this.renderWithHooks(props, ref);
+	}
+
+	// The component starts over with new hooks, when they are changed by a hot reload.
+	dropHooks()
+	{
+		const { hooks, hook_kinds } = this;
+		onRollBack(()=>Object.assign(this, { hooks, hook_kinds }));
+
+		this.hooks = [];
+		this.hook_kinds = [];
+		this.scheduled_effects?.forEach(x=>x.cancel());
+		this.scheduled_effects = this.handles = undefined;
+
+		for(const hk of hooks) this.change(()=>{
+			hk.is_dropped = true;
+			if(typeof(hk.cleanup)==='function') hk.cleanup();
+		});
 	}
 
 	renderOutlet(outlet)
@@ -887,7 +931,7 @@ export class ComponentCore
 	// it is called after all the changes are made.
 	callDidMount(core)
 	{
-		if(core.is_react && core.element && core.props.autoFocus) core.change(()=>core.element.focus());
+		if(core.element && core.props?.autoFocus) core.change(()=>core.element.focus());
 		if(core.component?.componentDidMount) core.change(()=>core.component.componentDidMount());
 	}
 	
@@ -933,6 +977,41 @@ export class ComponentCore
 
 
 
+
+// The hooks that are called in the code of a component, with what they are given to, and the initial states. If it is changed by
+// a hot reload, the hooks can't be matched with the older ones. The places in the file are left out, as they always change.
+function hookSignature(entity)
+{
+	if(!entity) return;
+
+	const code = String(entity.render ?? entity)
+		.replace(/\/\*LILACTBLOCK.*?\*\/|traceBlock\(e,\d+\)|\[Lilact\.LOCATION\]:\[[^\]]*\]/g, "").replace(/\s+/g, " ");
+
+	return [...code.matchAll(/(?:(\[[^\]=]*\]|\{[^}=]*\}|[\w$]+) ?= ?)?\b(?:[\w$]+\.)*(use[A-Z]\w*) ?\(/g)].map(({ 0: text, 1: target, 2: name, index })=>{
+		const args = name==="useState"? 0 : name==="useReducer"? 1 : Infinity;
+		return [target, name, ...argumentsAt(code, index+text.length).slice(args)].join();
+	}).join(";");
+}
+
+// The arguments of a call, as texts.
+function argumentsAt(code, begin)
+{
+	const list = [];
+	const tokens = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|[()[\]{},]/g;
+	let depth = 0, start = tokens.lastIndex = begin;
+
+	for(let x; x = tokens.exec(code); ) {
+		const is_end = /[)\]}]/.test(x[0]) && x[0].length===1;
+		if(!depth && (is_end || x[0]===",")) {
+			list.push(code.slice(start, x.index).trim());
+			start = tokens.lastIndex;
+			if(is_end) break;
+		}
+		if(is_end) depth--;
+		else if(/^[([{]$/.test(x[0])) depth++;
+	}
+	return list;
+}
 
 // What a component receives. In the elements of lilact/react, the ref of a function is one of its props, but the elements and
 // the classes don't receive it. See react.js.
@@ -1117,6 +1196,7 @@ function constructFunc(core, parent) {
 			comp = new Component(withDefaults(core.props, entity.defaultProps));
 			comp.render = entity.bind(comp);
 			comp[CORE].hooks = [];
+			comp[CORE].hook_kinds = [];
 			comp[CORE].hook_index = 0;
 		}
 		else {

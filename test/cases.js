@@ -989,7 +989,7 @@ export const cases = {
 		equal([get("width"), get("height"), get("opacity")], ["1px", "1px", "0.1"]);
 		run(app(2));
 		await settle();
-		equal([get("width"), get("height"), get("opacity")], ["2px", "2px", "0.1"], "the effect does not run again, so its style is kept");
+		equal([get("width"), get("height"), get("opacity")], ["2px", "2px", "0.2"], "the effect runs again");
 		run(app(3).replace("[]", "[3]"));
 		await settle();
 		equal([get("width"), get("opacity")], ["3px", "0.3"], "the effect runs again");
@@ -1658,5 +1658,123 @@ export const cases = {
 		equal(log, ["focusin", "submit"], "events");
 		const element = Lilact.createElement("p", { key: "k" });
 		equal([element.entity, "type" in element, element.props.key], ["p", false, "k"], "elements");
+	},
+
+	async "imports: a name that isn't exported"({ mount, run, files, equal, errors }) {
+		Object.assign(files, {
+			"look.jsx": "export const look = 1, nothing = undefined; export function draw() {}",
+			"old.jsx": "module.exports = { a: 1 };",
+			"plain.jsx": "const x = 1;",
+			"again.jsx": `export { lookk as other } from "./look.jsx";`,
+			"p.css": "p { color: red }",
+		});
+		const message = async code => (await errors(() => run(code, "main.jsx"))).map(x => [x.file, x.line, x.text.match(/"[^"]*" doesn't export "\w+"\.( It exports [^.]*\.)?/)?.[0]])[0];
+		equal(await message(`const a = 1;\nimport { look, lookk } from "./look.jsx";`), ["main.jsx", 2, `"./look.jsx" doesn't export "lookk". It exports look, nothing, draw.`]);
+		equal(await message(`import look from "./look.jsx";`), ["main.jsx", 1, `"./look.jsx" doesn't export "default". It exports look, nothing, draw.`]);
+		equal(await message(`import { b } from "./old.jsx";`), ["main.jsx", 1, `"./old.jsx" doesn't export "b". It exports a.`]);
+		equal(await message(`import { x } from "./plain.jsx";`), ["main.jsx", 1, `"./plain.jsx" doesn't export "x".`]);
+		equal((await message(`import { other } from "./again.jsx";`)).slice(0, 2), ["again.jsx", 1]);
+		equal((await message(`import { useStat } from "lilact";`))[2].startsWith(`"lilact" doesn't export "useStat". It exports `), true);
+		equal(run(`import { nothing, look as x, draw } from "./look.jsx"; import * as all from "./look.jsx"; import { a } from "./old.jsx"; import "./p.css"; import React, { useState } from "lilact"; import { css } from "@emotion/css"; import redux, { createStore } from "redux";
+			export const list = [nothing, x, typeof draw, all.lookk, a, typeof React.useState, typeof css, typeof redux.createStore].join();`).list, ",1,function,,1,function,function,function");
+	},
+
+	async "imports: files that import each other"({ run, files, equal, errors }) {
+		Object.assign(files, {
+			"a.jsx": `import * as b from "./b.jsx"; export const one = 1; export const sum = () => one + b.two;`,
+			"b.jsx": `import * as a from "./a.jsx"; export const two = 2; export const sum = () => a.one + two;`,
+			"c.jsx": `import { d } from "./d.jsx"; export const c = 1;`,
+			"d.jsx": `import { c } from "./c.jsx"; export const d = 1;`,
+		});
+		const { list } = run(`import { sum } from "./a.jsx"; import * as b from "./b.jsx"; export const list = [sum(), b.sum()];`);
+		equal(list, [3, 3]);
+		const [error] = await errors(() => run(`import { c } from "./c.jsx";`, "main.jsx"));
+		equal([error.file, error.line, error.text.includes(`"./c.jsx" and this file import each other, so its "c" isn't ready yet.`)], ["d.jsx", 1, true]);
+	},
+
+	async "hot reload: the component starts over when its hooks are changed"({ mount, run, root, settle, equal }) {
+		globalThis.log = [];
+		const app = (hooks, text, more = "") => `import React, { useState, useReducer, useEffect, useRef, useMemo } from "lilact"; ${more}
+			const Child = () => { const [n, setN] = useState(0); return <i onClick={() => setN(n + 1)}>{n}</i>; };
+			export default function App() { ${hooks} return <p><b onClick={() => setN(n + 1)}>{${text}}</b><Child/></p>; }`;
+		const show = async (...x) => { run(app(...x)); await settle(); return root.textContent; };
+		const add = async () => { root.querySelector("b").click(); await settle(); };
+		const one = `const [n, setN] = useState(7);`;
+		await mount(app(one, "n")); await add(); root.querySelector("i").click(); await settle();
+		equal(root.textContent, "81");
+		equal(await show(one, "n + '!'"), "8!1", "the same hooks");
+		equal(await show(`const [name] = useState("Ada"); ${one}`, "name + n"), "Ada71", "one more, before it");
+		await add();
+		equal(await show(`\n\n${one}   const [name] = useState("Ada");`, "name + n"), "Ada71", "another order");
+		await add();
+		equal(await show(`${one} const [name] = useState("Bob (:");`, "name + n"), "Bob (:71", "another initial state");
+		await add();
+		equal(await show(`${one} const [name] = useState("Bob (:"); /* a comment */ const add = () => setN(1);`, "name + n"), "Bob (:81", "other changes");
+		equal(await show(`const [n, setN] = React.useState(7);`, "n"), "71", "one less");
+		const effect = n => `useEffect(() => { log.push("on${n}"); return () => log.push("off${n}"); }, []);`;
+		await show(`${one} ${effect(1)}`, "n"); await add();
+		await show(`${one} const x = useRef(5); ${effect(2)}`, "n + x.current");
+		equal([root.textContent, log.splice(0)], ["121", ["on1", "off1", "on2"]], "the older effects are cleaned");
+		const own = body => `const useOwn = () => { ${body} return [n, setN]; };`;
+		await show(`const [n, setN] = useOwn();`, "n", own(one)); await add();
+		equal(await show(`const [n, setN] = useOwn();`, "n", own(one + " const y = 1;")), "81", "a hook of the project");
+		equal(await show(`const [n, setN] = useOwn();`, "n", own("const z = useRef(0); " + one)), "71", "the hooks in it");
+		await add();
+		equal(await show(`const [n, setN] = useReducer((n, x) => { return x; }, 3);`, "n"), "31");
+		await add();
+		equal(await show(`const [n, setN] = useReducer((n, x) => { return x * 2; }, 3);`, "n"), "41", "only the reducer");
+		await add();
+		equal(root.textContent, "101");
+	},
+
+	async "hot reload: a crash doesn't lose the state"({ mount, run, root, settle, equal, errors }) {
+		const app = (more, text) => `import { useState } from "lilact"; export default () => { ${more} const [n, setN] = useState(7); return <p onClick={() => setN(n + 1)}>{${text}}</p>; };`;
+		await mount(app("", "n")); root.firstChild.click(); await settle();
+		await errors(() => run(app(`const [a] = useState(1);`, "nope()"), "main.jsx"));
+		equal(root.textContent, "8", "it is still there");
+		root.firstChild.click(); await errors(() => {});
+		run(app("", "n + '!'")); await settle();
+		equal(/^(8|9)!$/.test(root.textContent), true, root.textContent);
+	},
+
+	async "hot reload: the effects and the memoized values are made again"({ mount, run, root, settle, equal }) {
+		globalThis.log = [];
+		const app = n => `import { useEffect, useLayoutEffect, useMemo, useCallback, useState, useRef, useImperativeHandle, forwardRef, memo } from "lilact";
+			const Field = memo(forwardRef((props, ref) => { useImperativeHandle(ref, () => ({ name: "handle${n}" }), []); return null; }));
+			export default function App() {
+				const [count, setCount] = useState(0); const field = useRef(null); globalThis.field = field;
+				useEffect(() => { log.push("on${n}"); return () => log.push("off${n}"); }, []);
+				useLayoutEffect(() => { log.push("layout${n}"); }, [1]);
+				const value = useMemo(() => "m${n}", []); const get = useCallback(() => "c${n}", []);
+				return <p onClick={() => setCount(count + 1)}>{count}{value}{get()}<Field ref={field}/></p>;
+			}`;
+		await mount(app(1)); root.firstChild.click(); await settle();
+		equal([root.textContent, log.splice(0), field.current.name], ["1m1c1", ["layout1", "on1"], "handle1"]);
+		run(app(2)); await settle();
+		equal([root.textContent, log.splice(0), field.current.name], ["1m2c2", ["layout2", "off1", "on2"], "handle2"]);
+		root.firstChild.click(); await settle();
+		equal([root.textContent, log], ["2m2c2", []], "only once");
+	},
+
+	async "autoFocus: also when something else has the focus"({ mount, root, settle, equal }) {
+		const other = document.createElement("input");
+		document.body.append(other);
+		other.focus();
+		await mount(`import { useState } from "lilact"; export default () => { const [on, setOn] = useState(false); globalThis.setOn = setOn;
+			return <div><input id="a" autoFocus={false}/>{on && <section><input id="b" autoFocus/></section>}<button onClick={() => {}}/></div>; };`);
+		equal(document.activeElement === other, true, "nothing yet");
+		setOn(true); await settle();
+		equal(document.activeElement.id, "b", "added");
+		other.focus(); setOn(1); await settle();
+		equal(document.activeElement === other, true, "only when it is added");
+		other.remove();
+	},
+
+	async "useActionState: the latest action"({ mount, root, settle, equal }) {
+		await mount(`import { useActionState, useState } from "lilact"; export default () => { const [n, setN] = useState(1); globalThis.setN = setN;
+			const [state, submit] = useActionState(async () => n, 0); return <form action={submit}>{state}</form>; };`);
+		setN(5); await settle();
+		root.firstChild.requestSubmit(); await settle();
+		equal(root.textContent, "5");
 	},
 };

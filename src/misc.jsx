@@ -339,6 +339,7 @@ export const forwardRef = (render)=>
 	const forwarded = function(props, ref) { return render({ ...props, ref: undefined }, ref); }
 
 	forwarded[FORWARDED] = true;
+	forwarded.render = render; // for the hot reload
 	forwarded.displayName = "Forwarded " + (render.displayName || render.name || "Component");
 	Object.defineProperty(forwarded, "name", { value: render.name });
 

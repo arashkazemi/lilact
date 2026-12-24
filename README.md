@@ -32,7 +32,7 @@ If you find Lilact useful, please consider sponsoring. Your support funds ongoin
 
 ## Overview
 
-`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `170kb` minified and around `60kb` gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The [bundled projects](#without-the-transpiler) can leave out the last two, and use a version that is around `100kb` minified and `35kb` gzipped. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
+`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `172kb` minified and around `61kb` gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The [bundled projects](#without-the-transpiler) can leave out the last two, and use a version that is around `103kb` minified and `36kb` gzipped. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
 
 `Lilact` is very fast, uses minimal resources, and handles memory very efficiently.
 
@@ -163,6 +163,8 @@ const { useState, useRef, render } = Lilact;
 
 const App = require('./App.jsx');
 ```
+
+If a file doesn't export a name that is imported, an error tells it on the line of the import. Two files can import each other, if they use the names later, like in `import * as other from "./other.jsx"` and `other.name`.
 
 To export:
 
@@ -365,6 +367,11 @@ Lilact.render(Lilact.createElement(App), "#app");
 Lilact.run(changedCode, "app.jsx");                 // from a string
 Lilact.require("app.jsx", { forceReload: true });   // or from the server
 ```
+
+As in React's Fast Refresh:
+
+- The effects run again, and the values of `useMemo` and `useCallback` are made again, whatever their dependencies are. So an edited `useEffect(..., [])` is seen too.
+- A function component starts over if its hooks are changed: when one is added, removed or moved, when what it is given to has another name, or when the initial state of `useState` or `useReducer` is different. Its older effects are cleaned up. The components that are inside it keep their state, if they aren't changed too.
 
 The global styles are updated too. When a module runs again, the styles that it has added by `injectGlobal` are replaced by the new ones, and the `.css` files that it doesn't import anymore are turned off. To update a `.css` file itself, load it again, or run its new content:
 

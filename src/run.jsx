@@ -29,7 +29,7 @@
 */
 
 import Lilact from "./lilact.jsx";
-import { isEmpty } from "./misc.jsx";
+import { isEmpty, isThenable } from "./misc.jsx";
 import { LAZY, MEMOIZED } from "./symbols.jsx";
 import { replaceAllComponentInstances } from "./cache.jsx";
 import { asError, traceError, scanBlockLabels, registerScript, forgetScript, locateSyntaxError, isTracedByBlock } from "./errors.jsx";
@@ -109,7 +109,8 @@ function loadModule(path, options = {}) {
 
 	addImport(module, options.requirer);
 
-	if (module.loaded && !options.forceReload) {
+	// the files that import each other get what is exported until now
+	if (module.is_running || module.loaded && !options.forceReload) {
 		return module.exports;
 	}
 
@@ -192,7 +193,34 @@ export function sourceOf(path) {
  */
 export function require(path, options)
 {
-	return loadModule(path, options && typeof options==="object"? options : {});
+	if(!options || typeof options!=="object") options = {};
+
+	const exports = loadModule(path, options);
+	if(options.checkExport && !isThenable(exports)) checkExports(path, exports, options);
+	return exports;
+}
+
+// Throws an error if an import names something that the other file doesn't export.
+function checkExports(path, exports, { checkExport, requirer })
+{
+	const names = exports && /^(object|function)$/.test(typeof exports)? exports : {};
+	const missing = checkExport.find(x=>!(x in names));
+	if(missing===undefined) return;
+
+	const all = Object.keys(names);
+	const is_circular = required_scripts[joinPaths(requirer?.path ?? "", path)]?.is_running;
+
+	const error = new Error(is_circular
+		? `"${path}" and this file import each other, so its "${missing}" isn't ready yet.`
+		: `"${path}" doesn't export "${missing}".${all.length? ` It exports ${all.slice(0, 10).join(", ")}${all.length>10? ", ..." : ""}.` : ""}`);
+
+	// Safari doesn't tell where it is thrown
+	const begin = requirer?.meta.import_places?.[path]?.[missing];
+	if(begin!==undefined) {
+		const lines = requirer.code.slice(0, begin).split("\n");
+		error.lilact_position = { path: requirer.path, line: lines.length-1, column: lines.at(-1).length, code: requirer.code };
+	}
+	throw error;
 }
 
 
@@ -317,6 +345,7 @@ export function run(
 	beginModule(module);
 
 	let isSuccessful = false;
+	module.is_running = true;
 
 	try {
 		globalThis.Lilact = Lilact;
@@ -361,6 +390,7 @@ export function run(
 
 		throw error;
 	} finally {
+		module.is_running = false;
 		endModule(module, isSuccessful);
 	}
 }

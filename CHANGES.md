@@ -1,5 +1,17 @@
 # Changes
 
+## 1.3.1
+
+- **An import of a name that the other file doesn't export throws an error**, on the line of the import. It was `undefined`
+  before this. If a file has such an import that is never used, it should be removed.
+- **In a hot reload, a component starts over if its hooks are changed.** The states were matched by their order, so a new
+  `useState` could get the value of another one.
+- **In a hot reload, the effects run again**, and the values of `useMemo` and `useCallback` are made again, whatever their
+  dependencies are. The older code was kept before this. See "Hot Reload" in the README.
+- **`autoFocus` works when something else has the focus.**
+- Two files can import each other, if they use the names later. It failed with an unclear error.
+- `useActionState` calls the latest function that is given to it, not the first one.
+
 ## 1.3.0
 
 - **More of the API of React**: `useSyncExternalStore`, `use`, `createRef`, `PureComponent`, `StrictMode`, and the `Consumer` of

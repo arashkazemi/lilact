@@ -35,23 +35,34 @@ import { onRollBack, catchLateError, markPath } from "./core.jsx"
 import { CORE, COMPONENT, FORWARDED } from "./symbols.jsx"
 
 
+/** @ignore It is thrown when the code of a component is replaced, and its hooks aren't the same anymore. See core.jsx. */
+export const HOOKS_CHANGED = new Error("The hooks are changed.");
+
 /**
  * Hook wrapper/primitive used to implement custom hooks.
  * Can be used by the user, but not encouraged. Only use after you
  * study how Lilact itself uses it.
  *
+ * @param {string} [kind] - The kind of the hook. In a hot reload, the component starts over if the kinds are changed.
  * @returns {hook} Hook result.
  */
-export function useHook()
+export function useHook(kind)
 {
 	const core = Lilact.current_component[0];
-	
-	if(core.hooks[core.hook_index]===undefined) {
-		core.hooks.push({});
-	}
+	const index = core.hook_index++;
+	const is_new = core.hooks[index]===undefined;
 
-	return core.hooks[core.hook_index++];
+	if(core.must_match_hooks && (is_new || core.hook_kinds[index]!==kind)) throw HOOKS_CHANGED;
+
+	if(is_new) {
+		core.hooks.push({});
+		core.hook_kinds.push(kind);
+	}
+	return core.hooks[index];
 }
+
+// Whether a hook can keep what it has. After the code is replaced, it can't.
+const isKept = (deps, hk)=>deps!==undefined && hk.deps!==undefined && !Lilact.current_component[0].is_refreshing && shallowEqual(deps, hk.deps);
 
 /**
  * Adds a state to a function component. The component is rendered again when it is set.
@@ -67,7 +78,7 @@ export function useHook()
  */
 export function useState(initialValue)
 {
-	const hk = useHook();
+	const hk = useHook("useState");
 
 	if( isEmpty(hk) ) {
 		if(typeof(initialValue)==='function') hk.value = initialValue();
@@ -106,10 +117,10 @@ export function useCallback(callback, deps)
 		throw new Error("Callback dependencies must be an array, object  or omitted.");
 	}
 
-	const hk = useHook();
+	const hk = useHook("useCallback");
 
 	if( !isEmpty(hk) ) {
-		if(deps!==undefined && hk?.deps!==undefined && shallowEqual(deps, hk.deps)) {
+		if(isKept(deps, hk)) {
 			return hk.callback;
 		}
 	}
@@ -303,7 +314,7 @@ export function useSyncExternalStore(subscribe, getSnapshot)
  */
 export function useId(prefix="N")
 {
-	const hk = useHook();
+	const hk = useHook("useId");
 
 	if( isEmpty(hk) ) {
 		hk.id = prefix+Lilact.id_num++;
@@ -325,7 +336,7 @@ export function useId(prefix="N")
  */
 export function useTransition()
 {
-	const hk = useHook();
+	const hk = useHook("useTransition");
 
 	if( isEmpty(hk) ) {
 		hk.count=0;
@@ -368,7 +379,7 @@ export function useLocalStorage(key, initialValue)
 {
 	if(Array.isArray(key)) key = key.join(":");
 
-	const hk = useHook();
+	const hk = useHook("useLocalStorage");
 	const core = Lilact.current_component[0];
 
 	if( hk.key!==key ) {
@@ -410,7 +421,7 @@ export function useLocalStorage(key, initialValue)
  */
 export function useRef(initialValue)
 {
-	const hk = useHook();
+	const hk = useHook("useRef");
 	if(!arguments.length) initialValue = null;
 
 	if( isEmpty(hk) ) {
@@ -435,11 +446,11 @@ function scheduleEffect(name, effects, effect, deps)
 {
 	checkDeps(name, deps);
 
-	const hk = useHook();
+	const hk = useHook(name);
 	const core = Lilact.current_component[0];
 
 	if( !isEmpty(hk) ) {
-		if(deps!==undefined && hk.deps!==undefined && shallowEqual(deps, hk.deps)) return;
+		if(isKept(deps, hk)) return;
 	}
 
 	// An error boundary can catch the errors. The other ones are reported as unhandled rejections, as these are async. 
@@ -460,7 +471,7 @@ function scheduleEffect(name, effects, effect, deps)
 	});
 
 	const run = ()=>attempt(async ()=>{
-		if(core.is_unmounted) return;
+		if(core.is_unmounted || hk.is_dropped) return;
 
 		if(hk.cleanup) cleanup();
 
@@ -468,7 +479,7 @@ function scheduleEffect(name, effects, effect, deps)
 		if(isThenable(result)) result = await result;
 
 		hk.cleanup = result;
-		if(core.is_unmounted) cleanup();
+		if(core.is_unmounted || hk.is_dropped) cleanup();
 	});
 
 	const scheduled = { cleanup, run };
@@ -568,10 +579,10 @@ export function useMemo(factory,deps)
 		throw new Error("Memo dependencies must be an array or omitted.");
 	}
 
-	const hk = useHook();
+	const hk = useHook("useMemo");
 
 	if( !isEmpty(hk) ) {
-		if(deps!==undefined && hk?.deps!==undefined && shallowEqual(deps, hk.deps)) {
+		if(isKept(deps, hk)) {
 			return hk.value;
 		}
 	}
@@ -599,7 +610,7 @@ export function useMemo(factory,deps)
  */
 export function useActionState(action, initialState)
 {
-	const hk = useHook();
+	const hk = useHook("useActionState");
 	const [is_pending, tran_start_func] = useTransition();
 
 	if( isEmpty(hk) ) {
@@ -612,13 +623,15 @@ export function useActionState(action, initialState)
 			tran_start_func(
 					async ()=> {
 						const form_data = new FormData(event.target, event.submitter);
-						hk.state = await action(hk.state, form_data);
+						hk.state = await hk.action(hk.state, form_data);
 					}
 				);
 
 			return false;
 		}
 	}
+
+	hk.action = action;
 
 	return [hk.state, hk.form_action, is_pending];
 }
@@ -636,7 +649,7 @@ export function useActionState(action, initialState)
  * return <button onClick={() => dispatch("add")}>{count}</button>;
  */
 export function useReducer(reducer, initialArg, init) {
-	const hk = useHook();
+	const hk = useHook("useReducer");
 
 	if(isEmpty(hk)) {
 		hk.state = init ? init(initialArg) : initialArg;
@@ -735,10 +748,10 @@ export function useImperativeHandle(ref, factory, deps)
 {
 	checkDeps("Imperative handle", deps);
 
-	const hk = useHook();
+	const hk = useHook("useImperativeHandle");
 	const core = Lilact.current_component[0];
 
-	if( hk.ref===ref && deps!==undefined && hk.deps!==undefined && shallowEqual(deps, hk.deps) ) return;
+	if( hk.ref===ref && isKept(deps, hk) ) return;
 
 	const set = ()=>{
 		hk.cleanup?.();

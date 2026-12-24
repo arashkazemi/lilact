@@ -98,6 +98,7 @@ export function processImportExports(nodes, jsx, meta, appendix, raiseError)
 {
 	meta.imports ??= {};
 	meta.imported_names ??= new Set;
+	meta.import_places ??= {}; // where each name of a file is imported
 
 	const out = [];
 
@@ -130,6 +131,11 @@ export function processImportExports(nodes, jsx, meta, appendix, raiseError)
 	};
 
 	// each one of these returns the index after the statement, or undefined if it is something else.
+
+	const setPlaces = (src, names, index)=> {
+		const places = meta.import_places[src.slice(1,-1)] ??= {};
+		for(const x of names) places[x] ??= nodes[index].begin;
+	};
 
 	const processImport = (begin)=> {
 		const defaults = [], stars = [], names = [];
@@ -164,6 +170,8 @@ export function processImportExports(nodes, jsx, meta, appendix, raiseError)
 			code.push(`const {${names.map(([a,b])=>a===b? a : `${a}:${b}`)}} = require(${src}, {checkExport: [${names.map(([a])=>`'${a}'`)}],requirer:module});`);
 		}
 		else if(!code.length) code.push(`require(${src},{requirer:module});`);
+
+		setPlaces(src, [...names.map(x=>x[0]), ...defaults.length? ['default'] : []], begin);
 
 		const imports = meta.imports[src.slice(1,-1)] ??= { import_stars: [], import_defaults: [], named_imports: {} };
 		imports.import_stars.push(...stars);
@@ -204,7 +212,8 @@ export function processImportExports(nodes, jsx, meta, appendix, raiseError)
 
 			if(is(next(i),'from') && isString(next(next(i)))) {
 				i = next(next(i));
-				out.push(code(`{ const from = require(${source(i)},{requirer:module}); ${
+				setPlaces(source(i), names.map(x=>x[0]), begin);
+				out.push(code(`{ const from = require(${source(i)},{checkExport: [${names.map(([a])=>`'${a}'`)}],requirer:module}); ${
 									names.map(([a,b])=>`module.exports.${b} = from.${a};`).join(' ')} }`));
 			}
 			else for(const [name, alias] of names) exportLater(name, alias);

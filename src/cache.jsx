@@ -173,6 +173,7 @@ function replaceComponentEntity(componentCore, nextEntity) {
 
 	componentCore.entity = newEntity;
 	componentCore.must_render = true;
+	componentCore.is_refreshing = true;
 	moveComponentCore(componentCore, oldEntity, newEntity);
 
 	return true;

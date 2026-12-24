@@ -1831,6 +1831,7 @@ function replaceComponentEntity(componentCore, nextEntity) {
   }
   componentCore.entity = newEntity;
   componentCore.must_render = true;
+  componentCore.is_refreshing = true;
   moveComponentCore(componentCore, oldEntity, newEntity);
   return true;
 }
@@ -2122,6 +2123,7 @@ var forwardRef = (render2) => {
     return render2({ ...props, ref: void 0 }, ref);
   };
   forwarded[FORWARDED] = true;
+  forwarded.render = render2;
   forwarded.displayName = "Forwarded " + (render2.displayName || render2.name || "Component");
   Object.defineProperty(forwarded, "name", { value: render2.name });
   return forwarded;
@@ -2244,6 +2246,7 @@ var eval_num = 0;
 // .tmp/src/hooks.jsx
 var hooks_exports = {};
 __export(hooks_exports, {
+  HOOKS_CHANGED: () => HOOKS_CHANGED,
   createContext: () => createContext,
   findContext: () => findContext,
   readContext: () => readContext,
@@ -2268,15 +2271,21 @@ __export(hooks_exports, {
   useSyncExternalStore: () => useSyncExternalStore,
   useTransition: () => useTransition
 });
-function useHook() {
+var HOOKS_CHANGED = new Error("The hooks are changed.");
+function useHook(kind) {
   const core = lilact_default.current_component[0];
-  if (core.hooks[core.hook_index] === void 0) {
+  const index = core.hook_index++;
+  const is_new = core.hooks[index] === void 0;
+  if (core.must_match_hooks && (is_new || core.hook_kinds[index] !== kind)) throw HOOKS_CHANGED;
+  if (is_new) {
     core.hooks.push({});
+    core.hook_kinds.push(kind);
   }
-  return core.hooks[core.hook_index++];
+  return core.hooks[index];
 }
+var isKept = (deps, hk) => deps !== void 0 && hk.deps !== void 0 && !lilact_default.current_component[0].is_refreshing && shallowEqual(deps, hk.deps);
 function useState(initialValue) {
-  const hk = useHook();
+  const hk = useHook("useState");
   if (isEmpty(hk)) {
     if (typeof initialValue === "function") hk.value = initialValue();
     else hk.value = initialValue;
@@ -2293,9 +2302,9 @@ function useCallback(callback, deps) {
   if (deps !== void 0 && !Array.isArray(deps) && deps !== null && typeof deps !== "object") {
     throw new Error("Callback dependencies must be an array, object  or omitted.");
   }
-  const hk = useHook();
+  const hk = useHook("useCallback");
   if (!isEmpty(hk)) {
-    if (deps !== void 0 && hk?.deps !== void 0 && shallowEqual(deps, hk.deps)) {
+    if (isKept(deps, hk)) {
       return hk.callback;
     }
   }
@@ -2393,14 +2402,14 @@ function useSyncExternalStore(subscribe, getSnapshot) {
   return value;
 }
 function useId(prefix2 = "N") {
-  const hk = useHook();
+  const hk = useHook("useId");
   if (isEmpty(hk)) {
     hk.id = prefix2 + lilact_default.id_num++;
   }
   return hk.id;
 }
 function useTransition() {
-  const hk = useHook();
+  const hk = useHook("useTransition");
   if (isEmpty(hk)) {
     hk.count = 0;
     hk.func = (async function(core, hk2, fn) {
@@ -2422,7 +2431,7 @@ function useTransition() {
 }
 function useLocalStorage(key, initialValue) {
   if (Array.isArray(key)) key = key.join(":");
-  const hk = useHook();
+  const hk = useHook("useLocalStorage");
   const core = lilact_default.current_component[0];
   if (hk.key !== key) {
     let value;
@@ -2447,7 +2456,7 @@ function useLocalStorage(key, initialValue) {
   return [hk.value, hk.set_func];
 }
 function useRef(initialValue) {
-  const hk = useHook();
+  const hk = useHook("useRef");
   if (!arguments.length) initialValue = null;
   if (isEmpty(hk)) {
     hk.current = initialValue;
@@ -2461,10 +2470,10 @@ function checkDeps(name, deps) {
 }
 function scheduleEffect(name, effects, effect, deps) {
   checkDeps(name, deps);
-  const hk = useHook();
+  const hk = useHook(name);
   const core = lilact_default.current_component[0];
   if (!isEmpty(hk)) {
-    if (deps !== void 0 && hk.deps !== void 0 && shallowEqual(deps, hk.deps)) return;
+    if (isKept(deps, hk)) return;
   }
   const attempt = async (func) => {
     try {
@@ -2479,12 +2488,12 @@ function scheduleEffect(name, effects, effect, deps) {
     if (typeof func === "function") return func();
   });
   const run2 = () => attempt(async () => {
-    if (core.is_unmounted) return;
+    if (core.is_unmounted || hk.is_dropped) return;
     if (hk.cleanup) cleanup();
     let result = effect();
     if (isThenable(result)) result = await result;
     hk.cleanup = result;
-    if (core.is_unmounted) cleanup();
+    if (core.is_unmounted || hk.is_dropped) cleanup();
   });
   const scheduled = { cleanup, run: run2 };
   const previous_deps = hk.deps;
@@ -2512,9 +2521,9 @@ function useMemo(factory, deps) {
   if (deps !== void 0 && !Array.isArray(deps) && deps !== null && typeof deps !== "object") {
     throw new Error("Memo dependencies must be an array or omitted.");
   }
-  const hk = useHook();
+  const hk = useHook("useMemo");
   if (!isEmpty(hk)) {
-    if (deps !== void 0 && hk?.deps !== void 0 && shallowEqual(deps, hk.deps)) {
+    if (isKept(deps, hk)) {
       return hk.value;
     }
   }
@@ -2523,7 +2532,7 @@ function useMemo(factory, deps) {
   return hk.value;
 }
 function useActionState(action, initialState) {
-  const hk = useHook();
+  const hk = useHook("useActionState");
   const [is_pending, tran_start_func] = useTransition();
   if (isEmpty(hk)) {
     hk.state = initialState;
@@ -2532,16 +2541,17 @@ function useActionState(action, initialState) {
       tran_start_func(
         async () => {
           const form_data = new FormData(event.target, event.submitter);
-          hk.state = await action(hk.state, form_data);
+          hk.state = await hk.action(hk.state, form_data);
         }
       );
       return false;
     };
   }
+  hk.action = action;
   return [hk.state, hk.form_action, is_pending];
 }
 function useReducer(reducer, initialArg, init) {
-  const hk = useHook();
+  const hk = useHook("useReducer");
   if (isEmpty(hk)) {
     hk.state = init ? init(initialArg) : initialArg;
     hk.dispatch = function(core, hk2, action) {
@@ -2587,9 +2597,9 @@ function useDeferredValue(value, initialValue) {
 }
 function useImperativeHandle(ref, factory, deps) {
   checkDeps("Imperative handle", deps);
-  const hk = useHook();
+  const hk = useHook("useImperativeHandle");
   const core = lilact_default.current_component[0];
-  if (hk.ref === ref && deps !== void 0 && hk.deps !== void 0 && shallowEqual(deps, hk.deps)) return;
+  if (hk.ref === ref && isKept(deps, hk)) return;
   const set = () => {
     hk.cleanup?.();
     hk.cleanup = void 0;
@@ -5108,7 +5118,7 @@ function loadModule(path, options = {}) {
   const module = getOrCreateModule(path, {});
   const isImported = true;
   addImport(module, options.requirer);
-  if (module.loaded && !options.forceReload) {
+  if (module.is_running || module.loaded && !options.forceReload) {
     return module.exports;
   }
   if (path.startsWith("#")) {
@@ -5158,7 +5168,24 @@ function sourceOf(path) {
   );
 }
 function require2(path, options) {
-  return loadModule(path, options && typeof options === "object" ? options : {});
+  if (!options || typeof options !== "object") options = {};
+  const exports = loadModule(path, options);
+  if (options.checkExport && !isThenable(exports)) checkExports(path, exports, options);
+  return exports;
+}
+function checkExports(path, exports, { checkExport, requirer }) {
+  const names = exports && /^(object|function)$/.test(typeof exports) ? exports : {};
+  const missing = checkExport.find((x) => !(x in names));
+  if (missing === void 0) return;
+  const all = Object.keys(names);
+  const is_circular = required_scripts[joinPaths(requirer?.path ?? "", path)]?.is_running;
+  const error2 = new Error(is_circular ? `"${path}" and this file import each other, so its "${missing}" isn't ready yet.` : `"${path}" doesn't export "${missing}".${all.length ? ` It exports ${all.slice(0, 10).join(", ")}${all.length > 10 ? ", ..." : ""}.` : ""}`);
+  const begin = requirer?.meta.import_places?.[path]?.[missing];
+  if (begin !== void 0) {
+    const lines = requirer.code.slice(0, begin).split("\n");
+    error2.lilact_position = { path: requirer.path, line: lines.length - 1, column: lines.at(-1).length, code: requirer.code };
+  }
+  throw error2;
 }
 function exportEntries(value) {
   return value && typeof value === "object" ? value : { default: value };
@@ -5226,6 +5253,7 @@ function run(jsx, path = `InlineJSX-${++lilact_default.eval_num}`, options = {})
   scanBlockLabels(processed, path, script);
   beginModule(module);
   let isSuccessful = false;
+  module.is_running = true;
   try {
     globalThis.Lilact = lilact_default;
     globalThis.createComponent = lilact_default.createComponent;
@@ -5255,6 +5283,7 @@ function run(jsx, path = `InlineJSX-${++lilact_default.eval_num}`, options = {})
     module.error = error2;
     throw error2;
   } finally {
+    module.is_running = false;
     endModule(module, isSuccessful);
   }
 }
@@ -6592,9 +6621,9 @@ var ComponentCore = class {
       return;
     }
     const start = savePoint();
-    const { is_updated, must_render, must_pass, is_recovering, props, state, context, element: element2, outlet, rendered } = this;
+    const { is_updated, must_render, must_pass, is_recovering, is_refreshing, rendered_entity, props, state, context, element: element2, outlet, rendered } = this;
     if (outlet) {
-      onRollBack(() => Object.assign(this, { is_updated, must_render, must_pass, props, state, context, element: element2, outlet, rendered }));
+      onRollBack(() => Object.assign(this, { is_updated, must_render, must_pass, is_refreshing, rendered_entity, props, state, context, element: element2, outlet, rendered }));
     }
     this.is_updated = this.must_render = this.must_pass = this.is_recovering = false;
     const skip = () => {
@@ -6679,7 +6708,8 @@ var ComponentCore = class {
       this.props = next_props;
       this.state = next_state;
       this.outlet = this.renderChildren(next_props);
-      this.is_crashed = false;
+      this.is_crashed = this.is_refreshing = false;
+      this.rendered_entity = this.entity;
       this.scheduled_effects?.forEach((x) => x.add());
       this.scheduled_effects = void 0;
       if (this.element) this.change(() => this.arrangeOutlet());
@@ -6724,17 +6754,49 @@ var ComponentCore = class {
     const ref = this.entity[FORWARDED] ? props.ref ?? null : this.is_react ? void 0 : { current: this.element || this.component };
     let outlet;
     if (this.hooks !== void 0) {
-      this.hook_index = 0;
-      lilact_default.current_component = [this, lilact_default.current_component];
-      try {
-        outlet = this.component.render(props, ref);
-      } finally {
-        lilact_default.current_component = lilact_default.current_component[1];
-      }
+      outlet = this.is_refreshing ? this.renderWithNewCode(props, ref) : this.renderWithHooks(props, ref);
     } else {
       outlet = this.component.render(ref);
     }
     return this.renderOutlet(outlet);
+  }
+  renderWithHooks(props, ref) {
+    this.hook_index = 0;
+    lilact_default.current_component = [this, lilact_default.current_component];
+    try {
+      return this.component.render(props, ref);
+    } finally {
+      lilact_default.current_component = lilact_default.current_component[1];
+    }
+  }
+  // The first render after a hot reload. The hooks may be changed in the component itself, or in the ones that it uses.
+  renderWithNewCode(props, ref) {
+    if (hookSignature(this.rendered_entity) === hookSignature(this.entity)) {
+      this.must_match_hooks = true;
+      try {
+        const outlet = this.renderWithHooks(props, ref);
+        if (this.hook_index === this.hooks.length) return outlet;
+      } catch (e) {
+        if (e !== HOOKS_CHANGED) throw e;
+      } finally {
+        this.must_match_hooks = false;
+      }
+    }
+    this.dropHooks();
+    return this.renderWithHooks(props, ref);
+  }
+  // The component starts over with new hooks, when they are changed by a hot reload.
+  dropHooks() {
+    const { hooks, hook_kinds } = this;
+    onRollBack(() => Object.assign(this, { hooks, hook_kinds }));
+    this.hooks = [];
+    this.hook_kinds = [];
+    this.scheduled_effects?.forEach((x) => x.cancel());
+    this.scheduled_effects = this.handles = void 0;
+    for (const hk of hooks) this.change(() => {
+      hk.is_dropped = true;
+      if (typeof hk.cleanup === "function") hk.cleanup();
+    });
   }
   renderOutlet(outlet) {
     this.rendered = outlet;
@@ -6986,7 +7048,7 @@ ${componentStackLog}` : error2.componentStack;
   }
   // it is called after all the changes are made.
   callDidMount(core) {
-    if (core.is_react && core.element && core.props.autoFocus) core.change(() => core.element.focus());
+    if (core.element && core.props?.autoFocus) core.change(() => core.element.focus());
     if (core.component?.componentDidMount) core.change(() => core.component.componentDidMount());
   }
   arrangeOutlet() {
@@ -7018,6 +7080,30 @@ ${componentStackLog}` : error2.componentStack;
     return func(this.state);
   }
 };
+function hookSignature(entity) {
+  if (!entity) return;
+  const code = String(entity.render ?? entity).replace(/\/\*LILACTBLOCK.*?\*\/|traceBlock\(e,\d+\)|\[Lilact\.LOCATION\]:\[[^\]]*\]/g, "").replace(/\s+/g, " ");
+  return [...code.matchAll(/(?:(\[[^\]=]*\]|\{[^}=]*\}|[\w$]+) ?= ?)?\b(?:[\w$]+\.)*(use[A-Z]\w*) ?\(/g)].map(({ 0: text, 1: target, 2: name, index }) => {
+    const args = name === "useState" ? 0 : name === "useReducer" ? 1 : Infinity;
+    return [target, name, ...argumentsAt(code, index + text.length).slice(args)].join();
+  }).join(";");
+}
+function argumentsAt(code, begin) {
+  const list = [];
+  const tokens = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|[()[\]{},]/g;
+  let depth = 0, start = tokens.lastIndex = begin;
+  for (let x; x = tokens.exec(code); ) {
+    const is_end = /[)\]}]/.test(x[0]) && x[0].length === 1;
+    if (!depth && (is_end || x[0] === ",")) {
+      list.push(code.slice(start, x.index).trim());
+      start = tokens.lastIndex;
+      if (is_end) break;
+    }
+    if (is_end) depth--;
+    else if (/^[([{]$/.test(x[0])) depth++;
+  }
+  return list;
+}
 function propsOf(element2, core) {
   if (!element2.$$typeof || typeof core.entity === "function" && !isClass(core.entity)) return element2.props;
   const { ref, ...props } = element2.props;
@@ -7138,6 +7224,7 @@ function constructFunc(core, parent) {
       comp = new Component(withDefaults(core.props, entity.defaultProps));
       comp.render = entity.bind(comp);
       comp[CORE].hooks = [];
+      comp[CORE].hook_kinds = [];
       comp[CORE].hook_index = 0;
     } else {
       throw new Error(`Error in constructing component (${String(core.entity)}).`);
@@ -8864,6 +8951,7 @@ function expressionEnd(nodes, index, is_statement) {
 function processImportExports(nodes, jsx, meta, appendix, raiseError2) {
   meta.imports ??= {};
   meta.imported_names ??= /* @__PURE__ */ new Set();
+  meta.import_places ??= {};
   const out = [];
   const next2 = (i, step = 1) => {
     do
@@ -8888,6 +8976,10 @@ function processImportExports(nodes, jsx, meta, appendix, raiseError2) {
       names.push([name, alias]);
     }
     return names;
+  };
+  const setPlaces = (src, names, index) => {
+    const places = meta.import_places[src.slice(1, -1)] ??= {};
+    for (const x of names) places[x] ??= nodes[index].begin;
   };
   const processImport = (begin) => {
     const defaults = [], stars = [], names = [];
@@ -8916,6 +9008,7 @@ function processImportExports(nodes, jsx, meta, appendix, raiseError2) {
     if (names.length) {
       code.push(`const {${names.map(([a, b]) => a === b ? a : `${a}:${b}`)}} = require(${src}, {checkExport: [${names.map(([a]) => `'${a}'`)}],requirer:module});`);
     } else if (!code.length) code.push(`require(${src},{requirer:module});`);
+    setPlaces(src, [...names.map((x) => x[0]), ...defaults.length ? ["default"] : []], begin);
     const imports = meta.imports[src.slice(1, -1)] ??= { import_stars: [], import_defaults: [], named_imports: {} };
     imports.import_stars.push(...stars);
     imports.import_defaults.push(...defaults);
@@ -8947,7 +9040,8 @@ function processImportExports(nodes, jsx, meta, appendix, raiseError2) {
       const names = parseNames(nodes[i], "export");
       if (is(next2(i), "from") && isString(next2(next2(i)))) {
         i = next2(next2(i));
-        out.push(code(`{ const from = require(${source(i)},{requirer:module}); ${names.map(([a, b]) => `module.exports.${b} = from.${a};`).join(" ")} }`));
+        setPlaces(source(i), names.map((x) => x[0]), begin);
+        out.push(code(`{ const from = require(${source(i)},{checkExport: [${names.map(([a]) => `'${a}'`)}],requirer:module}); ${names.map(([a, b]) => `module.exports.${b} = from.${a};`).join(" ")} }`));
       } else for (const [name, alias] of names) exportLater(name, alias);
       return i + 1;
     }
@@ -9850,7 +9944,7 @@ function hasCode(piece) {
 
 // .tmp/src/lilact.jsx
 var Lilact2 = {
-  VERSION: "1.3.0",
+  VERSION: "1.3.1",
   // Configuration
   // Shows the errors that are not caught in a dialog, and checks the PropTypes and the types of TypeScript. It can be changed at any time. It is on
   // from the beginning if the script is loaded like lilact.min.js?debug, or globalThis.LILACT_DEBUG is set before it.
@@ -9926,6 +10020,7 @@ export {
   ErrorBoundary,
   FORWARDED,
   Fragment2 as Fragment,
+  HOOKS_CHANGED,
   HTMLComponent,
   HashRouter,
   IDX,
