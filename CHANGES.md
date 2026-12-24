@@ -1,5 +1,24 @@
 # Changes
 
+## 1.2.0
+
+- **TypeScript files run directly**, in the browser and in `lilact-bundler`: `.ts`, `.tsx`, and `<script type="text/tsx">`.
+- **The common type errors are found** if the debug switch is on, and by `lilact-bundler`. See "TypeScript" in the README for
+  what is checked and what isn't. `checkTypes` gives the errors, and `typeErrorHandler` can be replaced to show them.
+- **The package has the types of its API**, for `tsc` and the editors.
+- There are two new examples, and the example page marks the type errors.
+- **`lilact-bundler --runtime` leaves the transpiler and the type checker out of the bundle.** It is off by default. The bundle
+  gets around `25kb` smaller when it is gzipped, and doesn't need `unsafe-eval`. For the other bundlers, there is
+  `lilact/runtime`. See "Without the transpiler" in the README.
+- **The scripts of the page don't see the names inside of the library anymore.** Before this, the short names of the minified
+  file hid the globals of the page that had the same names, like the `L` of Leaflet. `this` is `undefined` at the top of
+  a script, like in any other module.
+- The script is larger, from `43kb` to `58kb` gzipped. Without the transpiler and the type checker it is `33kb`.
+- The syntax of the files of `dist` is newer. They need Safari 15.4, Chrome 94 or Firefox 93. `1.1` needed nearly the same, as
+  it used `Array.at`. `lilact-bundler` still changes the syntax for the older browsers.
+
+The tests run on GitHub for every push, in Chromium, Firefox and WebKit.
+
 ## 1.1.0
 
 - **`pauseUpdates` and `resumeUpdates` are added.** They pause the updates of a component and all of its descendants, while
@@ -33,8 +52,6 @@
 - **`getDerivedStateFromError` is enough for an error boundary.** `componentDidCatch` is optional.
 - **An error boundary isn't called for what is still loading** in a `lazy` component. It is left to `Suspense`.
 - **`lilact-bundler --mode production` doesn't include the development version** of Lilact anymore.
-
-The tests run on GitHub for every push, in Chromium, Firefox and WebKit.
 
 ## 1.0.0
 

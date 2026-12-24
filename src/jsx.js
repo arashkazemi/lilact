@@ -50,6 +50,7 @@
 import * as vlq from './vlq.js' 
 import {processImportExports, expressionEnd, isBlank} from './expscan.js'
 import {decodeEntities} from './entities.js'
+import {parseTypeScript} from './typescript.js'
 
 const LOCATION = Symbol.for('LILACT:LOCATION'); // it is also defined in symbols.jsx. 
 
@@ -140,7 +141,7 @@ function parseRegex(code, index, container)
 			// if not, that slash can be inside a regexp so we continue, until we reach an endline
 			// or a true end of a regexp.
 			try {
-				eval("const x="+code.slice(b.begin, index+1));
+				new RegExp(code.slice(b.begin+1, index));
 				b.end = index+1;
 				if(container) container.children.push(b);
 				return b;
@@ -338,7 +339,7 @@ function preprocessPragmas(node, context)
 	vine_traverse(node);
 
 	const cmd = segments.join('\n');
-	eval(cmd);
+	new Function('push_scope', 'pop_scope', 'clone_block', 'clone_attr', `"use strict";${cmd}`)(push_scope, pop_scope, clone_block, clone_attr);
 
 	return segments;
 }
@@ -1014,9 +1015,7 @@ export function transpileJSX( jsx, {
 	transpilerConfig.preprocessorDelimiter ??= 'ʔ'; // alt+shift+. on apple abc extended layout  
 	injectTraceLabels = transpilerConfig.injectTraceLabels ?? injectTraceLabels;
 
-	jsx+='\n';
-
-	const eols = scanEOLs(jsx);
+	const eols = scanEOLs(jsx+'\n');
 
 	open_tags = [];
 	unclosed = undefined;
@@ -1035,6 +1034,13 @@ export function transpileJSX( jsx, {
 		er.lilact_trace = 'parse';
 		throw er;
 	};
+
+	if(/\.tsx?$/.test(path)) {
+		const { js, ...tree } = parseTypeScript(jsx, raiseError);
+		meta.tree = tree;
+		jsx = js;
+	}
+	jsx+='\n';
 
 	const json = parseJS(jsx);
 

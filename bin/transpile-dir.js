@@ -66,7 +66,7 @@ function walkJsxFiles(dir) {
   for (const ent of entries) {
     const full = path.join(dir, ent.name);
     if (ent.isDirectory()) out.push(...walkJsxFiles(full));
-    else if (ent.isFile() && (ent.name.endsWith(".js") || ent.name.endsWith(".jsx") ) ) out.push(full);
+    else if (ent.isFile() && /(?<!\.d)\.(jsx?|tsx?)$/.test(ent.name) ) out.push(full);
   }
   return out;
 }
@@ -88,9 +88,7 @@ for (const inputPath of files) {
 
   let targetOutFile = path.join(outDir, relPath); // file-level destination
 
-  if(targetOutFile.endsWith('.jsx')) {
-    targetOutFile = targetOutFile.slice(0,targetOutFile.length-1);
-  }
+  targetOutFile = targetOutFile.replace(/\.(jsx|tsx?)$/, ".js");
 
   if (fs.existsSync(targetOutFile)) {
     fs.unlinkSync(targetOutFile);

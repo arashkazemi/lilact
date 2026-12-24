@@ -55,12 +55,10 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */ globalThis.LILACT_DEBUG === undefined && (globalThis.LILACT_DEBUG = true);
 
 var __defProp = Object.defineProperty;
-var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __export = (target, all) => {
   for (var name in all)
     __defProp(target, name, { get: all[name], enumerable: true });
 };
-var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 
 // node_modules/redux/dist/redux.mjs
 var redux_exports = {};
@@ -333,8 +331,8 @@ function assertReducerShape(reducers) {
 function combineReducers(reducers) {
   const reducerKeys = Object.keys(reducers);
   const finalReducers = {};
-  for (let i2 = 0; i2 < reducerKeys.length; i2++) {
-    const key = reducerKeys[i2];
+  for (let i = 0; i < reducerKeys.length; i++) {
+    const key = reducerKeys[i];
     if (true) {
       if (typeof reducers[key] === "undefined") {
         warning(`No reducer provided for key "${key}"`);
@@ -367,8 +365,8 @@ function combineReducers(reducers) {
     }
     let hasChanged = false;
     const nextState = {};
-    for (let i2 = 0; i2 < finalReducerKeys.length; i2++) {
-      const key = finalReducerKeys[i2];
+    for (let i = 0; i < finalReducerKeys.length; i++) {
+      const key = finalReducerKeys[i];
       const reducer = finalReducers[key];
       const previousStateForKey = state[key];
       const nextStateForKey = reducer(previousStateForKey, action);
@@ -411,7 +409,7 @@ function compose(...funcs) {
   if (funcs.length === 1) {
     return funcs[0];
   }
-  return funcs.reduce((a, b2) => (...args) => a(b2(...args)));
+  return funcs.reduce((a, b) => (...args) => a(b(...args)));
 }
 function applyMiddleware(...middlewares) {
   return (createStore2) => (reducer, preloadedState) => {
@@ -456,25 +454,25 @@ function sheetForTag(tag) {
   if (tag.sheet) {
     return tag.sheet;
   }
-  for (var i2 = 0; i2 < document.styleSheets.length; i2++) {
-    if (document.styleSheets[i2].ownerNode === tag) {
-      return document.styleSheets[i2];
+  for (var i = 0; i < document.styleSheets.length; i++) {
+    if (document.styleSheets[i].ownerNode === tag) {
+      return document.styleSheets[i];
     }
   }
   return void 0;
 }
-function createStyleElement(options2) {
+function createStyleElement(options) {
   var tag = document.createElement("style");
-  tag.setAttribute("data-emotion", options2.key);
-  if (options2.nonce !== void 0) {
-    tag.setAttribute("nonce", options2.nonce);
+  tag.setAttribute("data-emotion", options.key);
+  if (options.nonce !== void 0) {
+    tag.setAttribute("nonce", options.nonce);
   }
   tag.appendChild(document.createTextNode(""));
   tag.setAttribute("data-s", "");
   return tag;
 }
 var StyleSheet = /* @__PURE__ */ (function() {
-  function StyleSheet2(options2) {
+  function StyleSheet2(options) {
     var _this = this;
     this._insertTag = function(tag) {
       var before;
@@ -492,14 +490,14 @@ var StyleSheet = /* @__PURE__ */ (function() {
       _this.container.insertBefore(tag, before);
       _this.tags.push(tag);
     };
-    this.isSpeedy = options2.speedy === void 0 ? !isDevelopment : options2.speedy;
+    this.isSpeedy = options.speedy === void 0 ? !isDevelopment : options.speedy;
     this.tags = [];
     this.ctr = 0;
-    this.nonce = options2.nonce;
-    this.key = options2.key;
-    this.container = options2.container;
-    this.prepend = options2.prepend;
-    this.insertionPoint = options2.insertionPoint;
+    this.nonce = options.nonce;
+    this.key = options.key;
+    this.container = options.container;
+    this.prepend = options.prepend;
+    this.insertionPoint = options.insertionPoint;
     this.before = null;
   }
   var _proto = StyleSheet2.prototype;
@@ -563,8 +561,8 @@ function replace(value, pattern, replacement) {
 function indexof(value, search) {
   return value.indexOf(search);
 }
-function charat(value, index2) {
-  return value.charCodeAt(index2) | 0;
+function charat(value, index) {
+  return value.charCodeAt(index) | 0;
 }
 function substr(value, begin, end) {
   return value.slice(begin, end);
@@ -589,11 +587,11 @@ var length = 0;
 var position = 0;
 var character = 0;
 var characters = "";
-function node2(value, root, parent, type, props, children, length2) {
+function node(value, root, parent, type, props, children, length2) {
   return { value, root, parent, type, props, children, line, column, length: length2, return: "" };
 }
 function copy(root, props) {
-  return assign(node2("", null, null, "", null, null, 0), root, { length: -root.length }, props);
+  return assign(node("", null, null, "", null, null, 0), root, { length: -root.length }, props);
 }
 function char() {
   return character;
@@ -674,11 +672,11 @@ function whitespace(type) {
       break;
   return token(type) > 2 || token(character) > 3 ? "" : " ";
 }
-function escaping(index2, count) {
+function escaping(index, count) {
   while (--count && next())
     if (character < 48 || character > 102 || character > 57 && character < 65 || character > 70 && character < 97)
       break;
-  return slice(index2, caret() + (count < 6 && peek() == 32 && next() == 32));
+  return slice(index, caret() + (count < 6 && peek() == 32 && next() == 32));
 }
 function delimiter(type) {
   while (next())
@@ -704,18 +702,18 @@ function delimiter(type) {
     }
   return position;
 }
-function commenter(type, index2) {
+function commenter(type, index) {
   while (next())
     if (type + character === 47 + 10)
       break;
     else if (type + character === 42 + 42 && peek() === 47)
       break;
-  return "/*" + slice(index2, position - 1) + "*" + from(type === 47 ? type : next());
+  return "/*" + slice(index, position - 1) + "*" + from(type === 47 ? type : next());
 }
-function identifier(index2) {
+function identifier(index) {
   while (!token(peek()))
     next();
-  return slice(index2, position);
+  return slice(index, position);
 }
 
 // node_modules/stylis/src/Parser.js
@@ -723,7 +721,7 @@ function compile(value) {
   return dealloc(parse("", null, null, null, [""], value = alloc(value), 0, [0], value));
 }
 function parse(value, root, parent, rule, rules, rulesets, pseudo, points, declarations) {
-  var index2 = 0;
+  var index = 0;
   var offset = 0;
   var length2 = pseudo;
   var atrule = 0;
@@ -777,7 +775,7 @@ function parse(value, root, parent, rule, rules, rulesets, pseudo, points, decla
         break;
       // {
       case 123 * variable:
-        points[index2++] = strlen(characters2) * ampersand;
+        points[index++] = strlen(characters2) * ampersand;
       // } ; \0
       case 125 * variable:
       case 59:
@@ -798,7 +796,7 @@ function parse(value, root, parent, rule, rules, rulesets, pseudo, points, decla
             characters2 += ";";
           // { rule/at-rule
           default:
-            append(reference = ruleset(characters2, root, parent, index2, offset, rules, points, type, props = [], children = [], length2), rulesets);
+            append(reference = ruleset(characters2, root, parent, index, offset, rules, points, type, props = [], children = [], length2), rulesets);
             if (character2 === 123)
               if (offset === 0)
                 parse(characters2, root, reference, reference, props, rulesets, length2, points, children);
@@ -815,7 +813,7 @@ function parse(value, root, parent, rule, rules, rulesets, pseudo, points, decla
                     parse(characters2, reference, reference, reference, [""], children, 0, points, children);
                 }
         }
-        index2 = offset = property = 0, variable = ampersand = 1, type = characters2 = "", length2 = pseudo;
+        index = offset = property = 0, variable = ampersand = 1, type = characters2 = "", length2 = pseudo;
         break;
       // :
       case 58:
@@ -834,7 +832,7 @@ function parse(value, root, parent, rule, rules, rulesets, pseudo, points, decla
             break;
           // ,
           case 44:
-            points[index2++] = (strlen(characters2) - 1) * ampersand, ampersand = 1;
+            points[index++] = (strlen(characters2) - 1) * ampersand, ampersand = 1;
             break;
           // @
           case 64:
@@ -850,32 +848,32 @@ function parse(value, root, parent, rule, rules, rulesets, pseudo, points, decla
     }
   return rulesets;
 }
-function ruleset(value, root, parent, index2, offset, rules, points, type, props, children, length2) {
+function ruleset(value, root, parent, index, offset, rules, points, type, props, children, length2) {
   var post = offset - 1;
   var rule = offset === 0 ? rules : [""];
   var size = sizeof(rule);
-  for (var i2 = 0, j = 0, k = 0; i2 < index2; ++i2)
-    for (var x = 0, y = substr(value, post + 1, post = abs(j = points[i2])), z = value; x < size; ++x)
+  for (var i = 0, j = 0, k = 0; i < index; ++i)
+    for (var x = 0, y = substr(value, post + 1, post = abs(j = points[i])), z = value; x < size; ++x)
       if (z = trim(j > 0 ? rule[x] + " " + y : replace(y, /&\f/g, rule[x])))
         props[k++] = z;
-  return node2(value, root, parent, offset === 0 ? RULESET : type, props, children, length2);
+  return node(value, root, parent, offset === 0 ? RULESET : type, props, children, length2);
 }
 function comment(value, root, parent) {
-  return node2(value, root, parent, COMMENT, from(char()), substr(value, 2, -2), 0);
+  return node(value, root, parent, COMMENT, from(char()), substr(value, 2, -2), 0);
 }
 function declaration(value, root, parent, length2) {
-  return node2(value, root, parent, DECLARATION, substr(value, 0, length2), substr(value, length2 + 1, -1), length2);
+  return node(value, root, parent, DECLARATION, substr(value, 0, length2), substr(value, length2 + 1, -1), length2);
 }
 
 // node_modules/stylis/src/Serializer.js
 function serialize(children, callback) {
   var output = "";
   var length2 = sizeof(children);
-  for (var i2 = 0; i2 < length2; i2++)
-    output += callback(children[i2], i2, children, callback) || "";
+  for (var i = 0; i < length2; i++)
+    output += callback(children[i], i, children, callback) || "";
   return output;
 }
-function stringify(element2, index2, children, callback) {
+function stringify(element2, index, children, callback) {
   switch (element2.type) {
     case LAYER:
       if (element2.children.length) break;
@@ -895,10 +893,10 @@ function stringify(element2, index2, children, callback) {
 // node_modules/stylis/src/Middleware.js
 function middleware(collection) {
   var length2 = sizeof(collection);
-  return function(element2, index2, children, callback) {
+  return function(element2, index, children, callback) {
     var output = "";
-    for (var i2 = 0; i2 < length2; i2++)
-      output += collection[i2](element2, index2, children, callback) || "";
+    for (var i = 0; i < length2; i++)
+      output += collection[i](element2, index, children, callback) || "";
     return output;
   };
 }
@@ -921,14 +919,14 @@ function memoize(fn) {
 }
 
 // node_modules/@emotion/cache/dist/emotion-cache.browser.esm.js
-var identifierWithPointTracking = function identifierWithPointTracking2(begin, points, index2) {
+var identifierWithPointTracking = function identifierWithPointTracking2(begin, points, index) {
   var previous = 0;
   var character2 = 0;
   while (true) {
     previous = character2;
     character2 = peek();
     if (previous === 38 && character2 === 12) {
-      points[index2] = 1;
+      points[index] = 1;
     }
     if (token(character2)) {
       break;
@@ -938,28 +936,28 @@ var identifierWithPointTracking = function identifierWithPointTracking2(begin, p
   return slice(begin, position);
 };
 var toRules = function toRules2(parsed, points) {
-  var index2 = -1;
+  var index = -1;
   var character2 = 44;
   do {
     switch (token(character2)) {
       case 0:
         if (character2 === 38 && peek() === 12) {
-          points[index2] = 1;
+          points[index] = 1;
         }
-        parsed[index2] += identifierWithPointTracking(position - 1, points, index2);
+        parsed[index] += identifierWithPointTracking(position - 1, points, index);
         break;
       case 2:
-        parsed[index2] += delimit(character2);
+        parsed[index] += delimit(character2);
         break;
       case 4:
         if (character2 === 44) {
-          parsed[++index2] = peek() === 58 ? "&\f" : "";
-          points[index2] = parsed[index2].length;
+          parsed[++index] = peek() === 58 ? "&\f" : "";
+          points[index] = parsed[index].length;
           break;
         }
       // fallthrough
       default:
-        parsed[index2] += from(character2);
+        parsed[index] += from(character2);
     }
   } while (character2 = next());
   return parsed;
@@ -991,9 +989,9 @@ var compat = function compat2(element2) {
   var points = [];
   var rules = getRules(value, points);
   var parentRules = parent.props;
-  for (var i2 = 0, k = 0; i2 < rules.length; i2++) {
+  for (var i = 0, k = 0; i < rules.length; i++) {
     for (var j = 0; j < parentRules.length; j++, k++) {
-      element2.props[k] = points[i2] ? rules[i2].replace(/&\f/g, parentRules[j]) : parentRules[j] + " " + rules[i2];
+      element2.props[k] = points[i] ? rules[i].replace(/&\f/g, parentRules[j]) : parentRules[j] + " " + rules[i];
     }
   }
 };
@@ -1152,7 +1150,7 @@ function prefix(value, length2) {
   }
   return value;
 }
-var prefixer = function prefixer2(element2, index2, children, callback) {
+var prefixer = function prefixer2(element2, index, children, callback) {
   if (element2.length > -1) {
     if (!element2["return"]) switch (element2.type) {
       case DECLARATION:
@@ -1187,35 +1185,35 @@ var prefixer = function prefixer2(element2, index2, children, callback) {
   }
 };
 var defaultStylisPlugins = [prefixer];
-var createCache = function createCache2(options2) {
-  var key = options2.key;
+var createCache = function createCache2(options) {
+  var key = options.key;
   if (key === "css") {
     var ssrStyles = document.querySelectorAll("style[data-emotion]:not([data-s])");
-    Array.prototype.forEach.call(ssrStyles, function(node3) {
-      var dataEmotionAttribute = node3.getAttribute("data-emotion");
+    Array.prototype.forEach.call(ssrStyles, function(node2) {
+      var dataEmotionAttribute = node2.getAttribute("data-emotion");
       if (dataEmotionAttribute.indexOf(" ") === -1) {
         return;
       }
-      document.head.appendChild(node3);
-      node3.setAttribute("data-s", "");
+      document.head.appendChild(node2);
+      node2.setAttribute("data-s", "");
     });
   }
-  var stylisPlugins = options2.stylisPlugins || defaultStylisPlugins;
+  var stylisPlugins = options.stylisPlugins || defaultStylisPlugins;
   var inserted = {};
-  var container2;
+  var container;
   var nodesToHydrate = [];
   {
-    container2 = options2.container || document.head;
+    container = options.container || document.head;
     Array.prototype.forEach.call(
       // this means we will ignore elements which don't have a space in them which
       // means that the style elements we're looking at are only Emotion 11 server-rendered style elements
       document.querySelectorAll('style[data-emotion^="' + key + ' "]'),
-      function(node3) {
-        var attrib = node3.getAttribute("data-emotion").split(" ");
-        for (var i2 = 1; i2 < attrib.length; i2++) {
-          inserted[attrib[i2]] = true;
+      function(node2) {
+        var attrib = node2.getAttribute("data-emotion").split(" ");
+        for (var i = 1; i < attrib.length; i++) {
+          inserted[attrib[i]] = true;
         }
-        nodesToHydrate.push(node3);
+        nodesToHydrate.push(node2);
       }
     );
   }
@@ -1242,13 +1240,13 @@ var createCache = function createCache2(options2) {
     key,
     sheet: new StyleSheet({
       key,
-      container: container2,
-      nonce: options2.nonce,
-      speedy: options2.speedy,
-      prepend: options2.prepend,
-      insertionPoint: options2.insertionPoint
+      container,
+      nonce: options.nonce,
+      speedy: options.speedy,
+      prepend: options.prepend,
+      insertionPoint: options.insertionPoint
     }),
-    nonce: options2.nonce,
+    nonce: options.nonce,
     inserted,
     registered: {},
     insert: _insert
@@ -1260,9 +1258,9 @@ var createCache = function createCache2(options2) {
 // node_modules/@emotion/hash/dist/emotion-hash.esm.js
 function murmur2(str) {
   var h = 0;
-  var k, i2 = 0, len = str.length;
-  for (; len >= 4; ++i2, len -= 4) {
-    k = str.charCodeAt(i2) & 255 | (str.charCodeAt(++i2) & 255) << 8 | (str.charCodeAt(++i2) & 255) << 16 | (str.charCodeAt(++i2) & 255) << 24;
+  var k, i = 0, len = str.length;
+  for (; len >= 4; ++i, len -= 4) {
+    k = str.charCodeAt(i) & 255 | (str.charCodeAt(++i) & 255) << 8 | (str.charCodeAt(++i) & 255) << 16 | (str.charCodeAt(++i) & 255) << 24;
     k = /* Math.imul(k, m): */
     (k & 65535) * 1540483477 + ((k >>> 16) * 59797 << 16);
     k ^= /* k >>> r: */
@@ -1273,11 +1271,11 @@ function murmur2(str) {
   }
   switch (len) {
     case 3:
-      h ^= (str.charCodeAt(i2 + 2) & 255) << 16;
+      h ^= (str.charCodeAt(i + 2) & 255) << 16;
     case 2:
-      h ^= (str.charCodeAt(i2 + 1) & 255) << 8;
+      h ^= (str.charCodeAt(i + 1) & 255) << 8;
     case 1:
-      h ^= str.charCodeAt(i2) & 255;
+      h ^= str.charCodeAt(i) & 255;
       h = /* Math.imul(h, m): */
       (h & 65535) * 1540483477 + ((h >>> 16) * 59797 << 16);
   }
@@ -1417,9 +1415,9 @@ function handleInterpolation(mergedProps, registered, interpolation) {
     case "function": {
       if (mergedProps !== void 0) {
         var previousCursor = cursor;
-        var result2 = interpolation(mergedProps);
+        var result = interpolation(mergedProps);
         cursor = previousCursor;
-        return handleInterpolation(mergedProps, registered, result2);
+        return handleInterpolation(mergedProps, registered, result);
       }
       break;
     }
@@ -1434,8 +1432,8 @@ function handleInterpolation(mergedProps, registered, interpolation) {
 function createStringFromObject(mergedProps, registered, obj) {
   var string = "";
   if (Array.isArray(obj)) {
-    for (var i2 = 0; i2 < obj.length; i2++) {
-      string += handleInterpolation(mergedProps, registered, obj[i2]) + ";";
+    for (var i = 0; i < obj.length; i++) {
+      string += handleInterpolation(mergedProps, registered, obj[i]) + ";";
     }
   } else {
     for (var key in obj) {
@@ -1492,11 +1490,11 @@ function serializeStyles(args, registered, mergedProps) {
     var asTemplateStringsArr = strings;
     styles += asTemplateStringsArr[0];
   }
-  for (var i2 = 1; i2 < args.length; i2++) {
-    styles += handleInterpolation(mergedProps, registered, args[i2]);
+  for (var i = 1; i < args.length; i++) {
+    styles += handleInterpolation(mergedProps, registered, args[i]);
     if (stringMode) {
       var templateStringsArr = strings;
-      styles += templateStringsArr[i2];
+      styles += templateStringsArr[i];
     }
   }
   labelPattern.lastIndex = 0;
@@ -1569,8 +1567,8 @@ function merge(registered, css2, className) {
   }
   return rawClassName + css2(registeredStyles);
 }
-var createEmotion = function createEmotion2(options2) {
-  var cache3 = createCache(options2);
+var createEmotion = function createEmotion2(options) {
+  var cache3 = createCache(options);
   cache3.sheet.speedy = function(value) {
     this.isSpeedy = value;
   };
@@ -1631,8 +1629,8 @@ var createEmotion = function createEmotion2(options2) {
 };
 var classnames = function classnames2(args) {
   var cls = "";
-  for (var i2 = 0; i2 < args.length; i2++) {
-    var arg = args[i2];
+  for (var i = 0; i < args.length; i++) {
+    var arg = args[i];
     if (arg == null) continue;
     var toAdd = void 0;
     switch (typeof arg) {
@@ -1740,7 +1738,7 @@ var [
 
 // .tmp/src/cache.jsx
 function getComponentEntity(entity) {
-  return (entity == null ? void 0 : entity[MEMOIZED]) ? entity.component : entity;
+  return entity?.[MEMOIZED] ? entity.component : entity;
 }
 var hotEntityAliases = /* @__PURE__ */ new Map();
 var hotEntityCacheTokens = /* @__PURE__ */ new WeakMap();
@@ -1837,7 +1835,6 @@ function replaceComponentEntity(componentCore, nextEntity) {
   return true;
 }
 function replaceAllComponentInstances(replacements) {
-  var _a7;
   const updated = /* @__PURE__ */ new Set();
   let count = 0;
   for (let [oldEntity, newEntity] of replacements) {
@@ -1850,7 +1847,7 @@ function replaceAllComponentInstances(replacements) {
     hotEntityCacheTokens.set(oldEntity, cacheToken);
     hotEntityCacheTokens.set(newEntity, cacheToken);
     hotEntityAliases.set(oldEntity, newEntity);
-    for (const core of [...(_a7 = componentInstances.get(oldEntity)) != null ? _a7 : []]) {
+    for (const core of [...componentInstances.get(oldEntity) ?? []]) {
       updated.add(core.container || core);
       if (replaceComponentEntity(core, newEntity)) count++;
     }
@@ -1864,11 +1861,11 @@ function isCompatible(oldEntity, newEntity, is_reloading2) {
   return typeof oldEntity === "function" && typeof newEntity === "function" && isClass(oldEntity) === isClass(newEntity) && (is_reloading2 && oldEntity.name === newEntity.name || resolveHotEntity(oldEntity) === newEntity);
 }
 var ComponentCache = class {
+  owner;
+  current_map = /* @__PURE__ */ new Map();
+  new_map = /* @__PURE__ */ new Map();
+  picked = /* @__PURE__ */ new Set();
   constructor(owner) {
-    __publicField(this, "owner");
-    __publicField(this, "current_map", /* @__PURE__ */ new Map());
-    __publicField(this, "new_map", /* @__PURE__ */ new Map());
-    __publicField(this, "picked", /* @__PURE__ */ new Set());
     this.owner = owner;
   }
   /** Begins a new round of picks. The previous one may not be committed, if a component has crashed. */
@@ -1888,14 +1885,13 @@ var ComponentCache = class {
    * @param {boolean} [is_reloading] - Whether the code is reloaded.
    */
   pick(key, slot, construct_func, nextEntity, is_reloading2) {
-    var _a7;
     const newEntity = resolveHotEntity(nextEntity);
     let bucket = this.current_map.get(key);
     let componentCore;
     if (bucket) {
       while (this.picked.has(bucket[bucket[IDX]])) bucket[IDX]++;
       let candidate = bucket[bucket[IDX]];
-      if (slot !== void 0 && (candidate == null ? void 0 : candidate.slot) !== slot) {
+      if (slot !== void 0 && candidate?.slot !== slot) {
         candidate = bucket.find((x) => x.slot === slot && !this.picked.has(x));
       }
       if (candidate && isCompatible(getComponentEntity(candidate.entity), newEntity, is_reloading2)) {
@@ -1904,7 +1900,7 @@ var ComponentCache = class {
         if (newEntity) replaceComponentEntity(componentCore, newEntity);
       }
     }
-    componentCore != null ? componentCore : componentCore = construct_func();
+    componentCore ??= construct_func();
     bucket = this.new_map.get(key);
     if (bucket) {
       bucket.push(componentCore);
@@ -1913,7 +1909,7 @@ var ComponentCache = class {
       this.new_map.set(key, bucket);
       bucket[IDX] = 0;
     }
-    (_a7 = componentCore.parent) != null ? _a7 : componentCore.parent = this.owner;
+    componentCore.parent ??= this.owner;
     return componentCore;
   }
   /** Ends the round, and returns the cores that are not picked. */
@@ -1961,8 +1957,7 @@ var isValidComponent = (value) => {
 };
 var isValidElement = isValidComponent;
 var findDOMNode = (component) => {
-  var _a7, _b;
-  if (!((_b = (_a7 = component[CORE]) == null ? void 0 : _a7.element) == null ? void 0 : _b.parentNode)) throw new Error("findDOMNode only works on mounted components.");
+  if (!component[CORE]?.element?.parentNode) throw new Error("findDOMNode only works on mounted components.");
   return component[CORE].element;
 };
 function Fragment2({ children }) {
@@ -2044,7 +2039,7 @@ var Children = {
   map(children, fn) {
     const arr = this.toArray(children);
     const out = [];
-    for (let i2 = 0; i2 < arr.length; i2++) out.push(fn(arr[i2], i2));
+    for (let i = 0; i < arr.length; i++) out.push(fn(arr[i], i));
     return out;
   },
   /**
@@ -2054,7 +2049,7 @@ var Children = {
    */
   forEach(children, fn) {
     const arr = this.toArray(children);
-    for (let i2 = 0; i2 < arr.length; i2++) fn(arr[i2], i2);
+    for (let i = 0; i < arr.length; i++) fn(arr[i], i);
   },
   /**
    * Finds the first child for which predicate returns true.
@@ -2065,8 +2060,8 @@ var Children = {
    */
   find(children, predicate) {
     const arr = this.toArray(children);
-    for (let i2 = 0; i2 < arr.length; i2++) {
-      if (predicate(arr[i2], i2)) return arr[i2];
+    for (let i = 0; i < arr.length; i++) {
+      if (predicate(arr[i], i)) return arr[i];
     }
     return void 0;
   },
@@ -2082,10 +2077,10 @@ var Children = {
     const arr = this.toArray(children);
     let found;
     let matches = 0;
-    for (let i2 = 0; i2 < arr.length; i2++) {
-      if (predicate(arr[i2], i2)) {
+    for (let i = 0; i < arr.length; i++) {
+      if (predicate(arr[i], i)) {
         matches++;
-        found = arr[i2];
+        found = arr[i];
         if (matches > 1) break;
       }
     }
@@ -2150,7 +2145,7 @@ function getComponentUnderPointer() {
   return pr;
 }
 function isEmpty(value) {
-  for (let i2 in value) return false;
+  for (let i in value) return false;
   return true;
 }
 var shallowEqual = (source, target, ignore) => {
@@ -2165,7 +2160,7 @@ var shallowEqual = (source, target, ignore) => {
       return false;
     }
     return source.every(
-      (value, index2) => index2 === ignore || Object.is(value, target[index2])
+      (value, index) => index === ignore || Object.is(value, target[index])
     );
   }
   if (typeOf(source) === "object") {
@@ -2191,7 +2186,7 @@ function deepEqual(source, target) {
     if (source.length !== target.length) {
       return false;
     }
-    return source.every((entry, index2) => deepEqual(entry, target[index2]));
+    return source.every((entry, index) => deepEqual(entry, target[index]));
   } else if (typeOf(source) === "object") {
     if (Object.keys(source).length !== Object.keys(target).length) {
       return false;
@@ -2231,8 +2226,7 @@ function toBool(value) {
   return Boolean(value);
 }
 function isKeyed(element2) {
-  var _a7;
-  const key = (_a7 = element2 == null ? void 0 : element2.props) == null ? void 0 : _a7.key;
+  const key = element2?.props?.key;
   return key !== void 0 && key !== null && !String(key).startsWith("::");
 }
 var id_num = Math.floor(Math.random() * 1e4);
@@ -2244,12 +2238,14 @@ __export(errors_exports, {
   asError: () => asError,
   blocksInfo: () => blocksInfo,
   error: () => error,
+  escapeHtml: () => escapeHtml,
   forgetScript: () => forgetScript,
   globalErrorHandler: () => globalErrorHandler,
   isTracedByBlock: () => isTracedByBlock,
   locateSyntaxError: () => locateSyntaxError,
   registerScript: () => registerScript,
   scanBlockLabels: () => scanBlockLabels,
+  showDialog: () => showDialog,
   traceBlock: () => traceBlock,
   traceError: () => traceError
 });
@@ -2257,12 +2253,2420 @@ __export(errors_exports, {
 // .tmp/src/run.jsx
 var run_exports = {};
 __export(run_exports, {
+  joinPaths: () => joinPaths,
   lazy: () => lazy,
   require: () => require2,
   required_scripts: () => required_scripts,
   run: () => run,
-  runScripts: () => runScripts
+  runScripts: () => runScripts,
+  sourceOf: () => sourceOf
 });
+
+// .tmp/src/evaluate.js
+var evaluate = globalThis.eval(`(function(module) { "use strict"; return eval(arguments[1]); })`);
+
+// .tmp/src/typescript.js
+function parseTypeScript(code, raise) {
+  const PUNCTUATION = /\?\?=|\.\.\.|===|!==|\*\*=|<<=|&&=|\|\|=|=>|\?\?|\?\.(?!\d)|==|!=|<=|<<|\+\+|--|\+=|-=|\*=|\/=|%=|&=|\|=|\^=|\*\*|&&|\|\||[{}()[\];,<>=!~?:.+\-*/%&|^@#]/y;
+  const SPACES = /(?:\s|\/\/.*|\/\*[^]*?\*\/)*/y;
+  const NAME = /#?(?:[\w$\u0080-\uffff]|\\u\{?\w+\}?)+/y;
+  const NUMBER = /0[xob][\da-f_]+n?|(?:\d[\d_]*\.?[\d_]*|\.\d[\d_]*)(?:e[+-]?[\d_]+)?n?/iy;
+  const STRING = /"(?:[^"\\\n]|\\[^])*"|'(?:[^'\\\n]|\\[^])*'/y;
+  const REGEX = /\/(?:[^\\/[\n]|\\.|\[(?:[^\]\\\n]|\\.)*\])+\/\w*/y;
+  const CLOSING_ARROW = />[>=]*/y;
+  const PREFIX = /^(?:[!~+-]|\+\+|--|typeof|void|delete|await)$/;
+  const MODIFIER = /^(?:public|private|protected|override|abstract|readonly|declare)$/;
+  const precedence = {};
+  ["??", "||", "&&", "|", "^", "&", "== != === !==", "< > <= >= in instanceof as satisfies", "<< >> >>>", "+ -", "* / %", "**"].forEach((names, i) => names.split(" ").forEach((x) => {
+    precedence[x] = i + 1;
+  }));
+  let pos = 0, start = 0, end = 0, text = "", kind = "", has_endline = false;
+  const edits = [];
+  const not_arrows = /* @__PURE__ */ new Set();
+  const used = /* @__PURE__ */ new Set();
+  const tested = /* @__PURE__ */ new Set();
+  const imports = [], local_exports = [];
+  class Mismatch extends Error {
+    index = start;
+  }
+  const fail = (message) => {
+    throw new Mismatch(message ?? (text ? `Unexpected ${text}` : "Unexpected end of the code"));
+  };
+  const match2 = (re) => {
+    re.lastIndex = pos;
+    return re.exec(code)?.[0];
+  };
+  function next2() {
+    end = pos;
+    pos += match2(SPACES).length;
+    has_endline = code.slice(end, pos).includes("\n");
+    start = pos;
+    const c = code[pos];
+    if (c === void 0) {
+      text = "";
+      kind = "end";
+      return;
+    }
+    if (c === "`") {
+      text = c;
+      kind = "template";
+      pos++;
+      return;
+    }
+    if (c === '"' || c === "'") {
+      kind = "string";
+      text = match2(STRING);
+    } else if (text = /[\d.]/.test(c) && match2(NUMBER)) kind = "number";
+    else if (text = match2(NAME)) kind = "name";
+    else {
+      kind = "punctuation";
+      text = match2(PUNCTUATION);
+    }
+    if (!text) {
+      text = c;
+      fail();
+    }
+    pos += text.length;
+  }
+  const is = (x) => text === x && kind !== "string";
+  const isName = () => kind === "name";
+  const eat = (x) => is(x) && (next2(), true);
+  const need = (x) => eat(x) || fail();
+  const take = () => {
+    const x = text;
+    next2();
+    return x;
+  };
+  const name = () => isName() ? take() : fail();
+  const save = () => [pos, start, end, text, kind, has_endline, edits.length];
+  const restore = (s) => {
+    [pos, start, end, text, kind, has_endline] = s;
+    edits.length = s[6];
+  };
+  const node2 = (t, begin, props) => ({ t, begin, end, ...props });
+  const peek2 = (test, skip = next2) => {
+    const s = save();
+    try {
+      skip();
+      return test();
+    } finally {
+      restore(s);
+    }
+  };
+  function attempt(parse2) {
+    const s = save();
+    try {
+      const result = parse2();
+      if (result) return result;
+    } catch (e) {
+      if (!(e instanceof Mismatch)) throw e;
+    }
+    restore(s);
+  }
+  const edit = (begin, end2, text2 = "") => {
+    edits.push([begin, end2, text2]);
+  };
+  function remove(parse2, text2) {
+    const begin = start, { length: length2 } = edits;
+    const result = parse2();
+    edits.length = length2;
+    edit(begin, end, text2);
+    return result;
+  }
+  function list(close, parse2) {
+    const items = [];
+    while (!is(close)) {
+      items.push(parse2());
+      if (!eat(",") && !is(close)) fail();
+    }
+    return items;
+  }
+  function template(parse2) {
+    const parts = [];
+    for (; ; ) {
+      const c = code[pos++];
+      if (c === void 0) fail("Unterminated string");
+      if (c === "\\") pos++;
+      else if (c === "`") {
+        next2();
+        return parts;
+      } else if (c === "$" && code[pos] === "{") {
+        pos++;
+        next2();
+        parts.push(parse2());
+        if (!is("}")) fail();
+      }
+    }
+  }
+  function skipBrackets() {
+    const close = { "{": "}", "[": "]", "(": ")" }[text] ?? fail();
+    next2();
+    while (!is(close)) {
+      if (kind === "end") fail();
+      if (kind === "template") template(type);
+      else if (kind === "punctuation" && "{[(".includes(text)) skipBrackets();
+      else next2();
+    }
+    next2();
+  }
+  function typeArguments() {
+    need("<");
+    const args = list(">", type);
+    pos = start + 1;
+    next2();
+    return args;
+  }
+  function typeParameters() {
+    if (!eat("<")) return;
+    const params = list(">", () => {
+      while (/^(const|in|out)$/.test(text) && peek2(isName)) next2();
+      return { name: name(), extends: eat("extends") && type(), default: eat("=") && type() };
+    });
+    next2();
+    return params;
+  }
+  function signature(begin = start) {
+    return node2("function type", begin, { type_params: typeParameters(), params: parameters(), returns: (eat(":") || eat("=>")) && type() });
+  }
+  function members() {
+    const type_node = node2("object type", start, { members: [] });
+    need("{");
+    while (!eat("}")) {
+      const begin = start;
+      while (/^(readonly|get|set|static|[+-])$/.test(text) && peek2(() => isName() || kind === "string" || is("["))) next2();
+      if (is("[") && peek2(() => is(":") || is("in"), () => {
+        next2();
+        next2();
+      })) {
+        next2();
+        next2();
+        if (eat("in")) type_node.is_open = true;
+        else next2();
+        type();
+        if (eat("as")) type();
+        need("]");
+        if (is("+") || is("-")) next2();
+        eat("?");
+        const value = eat(":") && type();
+        if (!type_node.is_open) type_node.index = value;
+      } else if (is("(") || is("<")) (type_node.calls ??= []).push(signature());
+      else if (is("new") && peek2(() => is("(") || is("<"))) {
+        next2();
+        signature();
+        type_node.is_open = true;
+      } else {
+        if (is("[")) type_node.is_open = true;
+        const key = propertyName();
+        const optional = eat("?");
+        type_node.members.push(node2("member", begin, { name: key, optional, type: is("(") || is("<") ? signature() : eat(":") && type() }));
+      }
+      if (!eat(",") && !eat(";") && !is("}") && !has_endline) fail();
+    }
+    type_node.end = end;
+    return type_node;
+  }
+  function primaryType() {
+    const begin = start;
+    if (is("(")) {
+      if (peek2(() => is(")") || is("...") || is("{") || is("[") || isName()) && peek2(() => is("=>"), skipBrackets)) return signature();
+      next2();
+      const inner = type();
+      need(")");
+      return inner;
+    }
+    if (is("<")) return signature();
+    if (is("{")) return members();
+    if (is("[")) {
+      next2();
+      const items = list("]", () => {
+        const rest = eat("...");
+        if (isName() && peek2(() => is(":") || is("?") && peek2(() => is(":")))) next2();
+        let optional = eat("?");
+        eat(":");
+        const item = type();
+        optional = eat("?") || optional;
+        return { type: item, optional, rest };
+      });
+      next2();
+      return node2("tuple type", begin, { items });
+    }
+    if (kind === "template") {
+      template(type);
+      return node2("name type", begin, { name: "string" });
+    }
+    if (kind === "string" || kind === "number" || is("-")) {
+      const sign = eat("-") ? -1 : 1;
+      const value = kind === "string" ? unquote(take()) : sign * parseFloat(take().replace(/_/g, ""));
+      return node2("literal type", begin, { value });
+    }
+    if (!isName()) fail();
+    if ((is("abstract") || is("new")) && peek2(() => is("new") || is("(") || is("<"))) {
+      next2();
+      eat("new");
+      signature();
+      return node2("any type", begin);
+    }
+    if (/^(keyof|unique|readonly|infer|asserts)$/.test(text) && peek2(() => !has_endline && (kind !== "punctuation" || /^[{[(]$/.test(text)))) {
+      const operator = take();
+      const inner = suffixedType();
+      if (operator === "infer" && is("extends")) attempt(() => {
+        next2();
+        type(true);
+        return !is("?");
+      });
+      return operator === "readonly" ? inner : operator === "asserts" ? node2("guard type", begin, { is_void: true }) : node2(operator === "keyof" ? "keyof type" : "any type", begin, { type: inner });
+    }
+    if (is("typeof") || is("import")) {
+      const is_import = is("import");
+      next2();
+      if (is_import || is("import")) {
+        eat("import");
+        skipBrackets();
+        while (eat(".")) next2();
+        if (is("<")) typeArguments();
+        return node2("any type", begin);
+      }
+      const path = [take()];
+      while (eat(".")) path.push(take());
+      if (is("<") && !has_endline) typeArguments();
+      return node2("typeof type", begin, { path });
+    }
+    let full = take();
+    while (eat(".")) full += "." + take();
+    if (is("is") && !has_endline) {
+      next2();
+      type();
+      return node2("guard type", begin);
+    }
+    if (/^(true|false|null|undefined)$/.test(full)) return node2("literal type", begin, { value: { true: true, false: false, null: null }[full] });
+    return node2("name type", begin, { name: full, args: is("<") && !has_endline ? typeArguments() : [] });
+  }
+  function suffixedType() {
+    const begin = start;
+    let result = primaryType();
+    while (is("[") && !has_endline) {
+      next2();
+      if (eat("]")) result = node2("array type", begin, { item: result });
+      else {
+        const index = type();
+        need("]");
+        result = node2("index type", begin, { object: result, index });
+      }
+    }
+    return result;
+  }
+  function combinedType(operator, parse2) {
+    const begin = start;
+    eat(operator);
+    const types2 = [parse2()];
+    while (eat(operator)) types2.push(parse2());
+    return types2.length === 1 ? types2[0] : node2(operator === "|" ? "union type" : "intersection type", begin, { types: types2 });
+  }
+  function type(is_condition) {
+    const begin = start;
+    const result = combinedType("|", () => combinedType("&", suffixedType));
+    if (is_condition === true || has_endline || !eat("extends")) return result;
+    type(true);
+    need("?");
+    type();
+    need(":");
+    type();
+    return node2("any type", begin);
+  }
+  const annotation = () => is(":") ? remove(() => {
+    next2();
+    return type();
+  }) : void 0;
+  const removedTypeParameters = () => is("<") ? remove(typeParameters) : void 0;
+  const removedTypeArguments = () => remove(typeArguments);
+  function pattern() {
+    const begin = start;
+    if (eat("{")) {
+      const items = list("}", () => {
+        const begin2 = start;
+        if (eat("...")) return { rest: true, target: pattern() };
+        const is_name = isName();
+        const key = propertyName();
+        const target = eat(":") ? pattern() : is_name ? node2("name", begin2, { name: key }) : fail();
+        return { name: key, begin: begin2, target, default: eat("=") && assignment() };
+      });
+      next2();
+      return node2("object pattern", begin, { items });
+    }
+    if (eat("[")) {
+      const items = [];
+      while (!eat("]")) {
+        if (eat(",")) {
+          items.push(null);
+          continue;
+        }
+        items.push({ rest: eat("..."), target: pattern(), default: eat("=") && assignment() });
+        if (!eat(",") && !is("]")) fail();
+      }
+      return node2("array pattern", begin, { items });
+    }
+    return node2("name", begin, { name: name() });
+  }
+  function propertyName() {
+    if (eat("[")) {
+      const inner = assignment();
+      need("]");
+      return inner.t === "literal" ? String(inner.value) : void 0;
+    }
+    if (kind === "punctuation" || kind === "end" || kind === "template") fail();
+    return kind === "string" ? unquote(take()) : take();
+  }
+  function parameters() {
+    const params = [];
+    need("(");
+    while (!eat(")")) {
+      decorators();
+      if (is("this")) {
+        remove(() => {
+          next2();
+          if (eat(":")) type();
+          eat(",");
+        });
+        continue;
+      }
+      const begin = start;
+      let is_property = false;
+      while (MODIFIER.test(text) && peek2(() => isName() || is("{") || is("["))) {
+        remove(next2);
+        is_property = true;
+      }
+      const rest = eat("...");
+      const target = pattern();
+      const optional = is("?") && (remove(next2), true);
+      const type_node = annotation();
+      params.push(node2("param", begin, { target, rest, optional, is_property, type: type_node, default: eat("=") && assignment() }));
+      if (!eat(",") && !is(")")) fail();
+    }
+    return params;
+  }
+  const functionBody = () => is("{") ? block() : assignment();
+  function arrow(is_in_condition, props) {
+    if (not_arrows.has(start)) return;
+    const begin = start;
+    const result = attempt(() => {
+      const type_params = removedTypeParameters();
+      const open = start;
+      const params = parameters();
+      const close = end - 1;
+      const returns = annotation();
+      if (!is("=>") || has_endline) return;
+      if (props?.is_async && code.slice(begin, open).includes("\n")) {
+        edits.find((x) => x[0] === begin)[2] = "(";
+        edit(open, open + 1);
+      }
+      if (returns && code.slice(close, end).includes("\n")) {
+        edits.pop();
+        edit(close, end - 1);
+        edit(end - 1, end, ")");
+      }
+      next2();
+      const body2 = functionBody();
+      return !(returns && is_in_condition && !is(":")) && node2("function", begin, { is_arrow: true, type_params, params, returns, body: body2, ...props });
+    });
+    if (!result) not_arrows.add(begin);
+    return result;
+  }
+  function func(props) {
+    const begin = start;
+    need("function");
+    const is_generator = eat("*");
+    const name_begin = start;
+    const fn_name = isName() ? take() : void 0;
+    return Object.assign(method(), { begin, name: fn_name, name_begin, is_generator, has_own_this: true, ...props });
+  }
+  function method(has_properties) {
+    const begin = start;
+    const type_params = removedTypeParameters(), params = parameters(), returns = annotation();
+    const properties = has_properties ? params.filter((x) => x.is_property).map((x) => x.target.name) : [];
+    const body2 = is("{") ? block(properties) : void 0;
+    return node2("function", begin, { type_params, params, returns, body: body2 });
+  }
+  function decorators() {
+    while (eat("@")) {
+      if (is("(")) primary();
+      else operand();
+    }
+  }
+  function expression() {
+    const begin = start;
+    const items = [assignment()];
+    while (eat(",")) items.push(assignment());
+    return items.length === 1 ? items[0] : node2("sequence", begin, { items });
+  }
+  function assignment(is_in_condition) {
+    const begin = start;
+    if (is("yield")) {
+      next2();
+      eat("*");
+      return node2("yield", begin, { value: has_endline || /^[)\]};,:]?$/.test(text) ? void 0 : assignment() });
+    }
+    if (is("async") && peek2(() => !has_endline && (is("(") || is("<") || isName() && peek2(() => is("=>"))))) {
+      const result = attempt(() => {
+        next2();
+        if (!isName()) return arrow(is_in_condition, { is_async: true, begin });
+        return singleArrow(begin, { is_async: true });
+      });
+      if (result) return result;
+    }
+    if (is("(") || is("<")) {
+      const result = arrow(is_in_condition);
+      if (result) return result;
+    }
+    if (isName() && peek2(() => is("=>") && !has_endline)) return singleArrow(begin);
+    const left = binary(1);
+    if (eat("?")) {
+      const yes = assignment(true);
+      need(":");
+      return node2("condition", begin, { test: left, yes, no: assignment(is_in_condition) });
+    }
+    const operator = is(">") ? operatorAt() : text;
+    if (kind !== "punctuation" || !/^(?:[+\-*/%&|^]|\*\*|<<|>>>?|&&|\|\||\?\?)?=$/.test(operator)) return left;
+    pos = start + operator.length;
+    next2();
+    return node2("assignment", begin, { operator, left, right: assignment(is_in_condition) });
+  }
+  function singleArrow(begin, props) {
+    const params = [node2("param", start, { target: node2("name", start, { name: name() }) })];
+    need("=>");
+    const body2 = functionBody();
+    return node2("function", begin, { is_arrow: true, params, body: body2, ...props });
+  }
+  const operatorAt = () => {
+    CLOSING_ARROW.lastIndex = start;
+    return CLOSING_ARROW.exec(code)[0];
+  };
+  function binary(level) {
+    const begin = start;
+    let left = operand();
+    for (; ; ) {
+      const operator = is(">") ? operatorAt() : text;
+      const own = kind === "string" ? 0 : precedence[operator];
+      if (!own || own < level || !Object.hasOwn(precedence, operator)) return left;
+      if (operator === "as" || operator === "satisfies") {
+        if (has_endline) return left;
+        left = remove(() => {
+          next2();
+          if (eat("const")) return node2("as", begin, { value: left, is_const: true });
+          const type_node = type();
+          return node2("as", begin, { value: left, type: type_node, is_check: operator === "satisfies" });
+        });
+        continue;
+      }
+      pos = start + operator.length;
+      next2();
+      const right = binary(own + 1);
+      left = node2("binary", begin, { operator, left, right });
+    }
+  }
+  function operand() {
+    const begin = start;
+    if (kind !== "string" && PREFIX.test(text)) {
+      const operator = take();
+      const value = operand();
+      return node2("unary", begin, { operator, value });
+    }
+    let left = primary();
+    for (; ; ) {
+      if (is("!") && !has_endline) {
+        remove(next2);
+        left = node2("nonnull", begin, { value: left });
+      } else if ((is("++") || is("--")) && !has_endline) {
+        next2();
+        left = node2("unary", begin, { operator: "++", value: left });
+      } else if (is(".") || is("?.")) {
+        const is_optional = eat("?.") || !eat(".");
+        if (is_optional && !isName()) {
+          left.is_optional = true;
+          continue;
+        }
+        const name_begin = start;
+        const property = name();
+        left = node2("member", begin, { object: left, name: property, name_begin, is_optional: is_optional || left.is_optional });
+      } else if (is("[")) {
+        next2();
+        const index = expression();
+        need("]");
+        left = node2("index", begin, { object: left, index, is_optional: left.is_optional });
+      } else if (is("(")) {
+        const args = callArguments();
+        left = node2("call", begin, { callee: left, args, is_optional: left.is_optional });
+      } else if (kind === "template") {
+        template(expression);
+        left = node2("unknown", begin, { items: [left] });
+      } else if (is("<")) {
+        const type_args = attempt(() => {
+          const args2 = removedTypeArguments();
+          return (is("(") || kind === "template" || kind === "end" || has_endline || kind === "punctuation" && !/^[<\-+/{[!~]/.test(text)) && args2;
+        });
+        if (!type_args) return left;
+        if (!is("(")) continue;
+        const args = callArguments();
+        left = node2("call", begin, { callee: left, type_args, args });
+      } else return left;
+    }
+  }
+  function callArguments() {
+    need("(");
+    const args = list(")", spreadable);
+    next2();
+    return args;
+  }
+  function spreadable() {
+    const begin = start;
+    if (!eat("...")) return assignment();
+    const value = assignment();
+    return node2("spread", begin, { value });
+  }
+  function primary() {
+    const begin = start;
+    if (kind === "template") {
+      const items = template(expression);
+      return node2("template", begin, { items });
+    }
+    if (kind === "string") {
+      const value = unquote(take());
+      return node2("literal", begin, { value });
+    }
+    if (kind === "number") {
+      const x = take();
+      return node2("literal", begin, { value: x.endsWith("n") && !/^0x/i.test(x) ? void 0 : Number(x.replace(/_/g, "")) });
+    }
+    if (isName()) {
+      switch (text) {
+        case "function":
+          return func();
+        case "async":
+          if (peek2(() => is("function") && !has_endline)) {
+            next2();
+            return func({ is_async: true, begin });
+          }
+          break;
+        case "class":
+          return classBody();
+        case "new": {
+          next2();
+          if (eat(".")) {
+            next2();
+            return node2("unknown", begin, { items: [] });
+          }
+          let callee = primary();
+          for (; ; ) {
+            if (eat(".")) callee = node2("member", begin, { object: callee, name_begin: start, name: name() });
+            else if (is("[")) {
+              next2();
+              expression();
+              need("]");
+              callee = node2("unknown", begin, { items: [callee] });
+            } else break;
+          }
+          const type_args = is("<") ? removedTypeArguments() : void 0;
+          const args = is("(") ? callArguments() : [];
+          return node2("new", begin, { callee, type_args, args });
+        }
+        case "true":
+        case "false":
+        case "null": {
+          const value2 = { true: true, false: false, null: null }[take()];
+          return node2("literal", begin, { value: value2 });
+        }
+        case "import":
+          next2();
+          if (eat(".")) next2();
+          return node2("unknown", begin, { items: [] });
+      }
+      const value = take();
+      used.add(value);
+      if (!is(".")) tested.add(value);
+      return node2("name", begin, { name: value });
+    }
+    switch (text) {
+      case "(": {
+        next2();
+        const inner = expression();
+        need(")");
+        return inner;
+      }
+      case "[": {
+        next2();
+        const items = [];
+        while (!eat("]")) {
+          if (eat(",")) {
+            items.push(void 0);
+            continue;
+          }
+          items.push(spreadable());
+          if (!eat(",") && !is("]")) fail();
+        }
+        return node2("array", begin, { items });
+      }
+      case "{":
+        return object();
+      case "<": {
+        const element2 = jsx();
+        next2();
+        return element2;
+      }
+      case "@":
+        decorators();
+        return classBody();
+      case "/":
+      case "/=":
+        pos = start;
+        text = match2(REGEX) ?? fail();
+        pos += text.length;
+        next2();
+        return node2("unknown", begin, { items: [] });
+    }
+    fail();
+  }
+  function object() {
+    const begin = start;
+    next2();
+    const items = list("}", () => {
+      const begin2 = start;
+      if (eat("...")) {
+        const value2 = assignment();
+        return node2("spread", begin2, { value: value2 });
+      }
+      let accessor;
+      while (/^(async|get|set)$/.test(text) && peek2(() => kind !== "punctuation" || /^[[*]$/.test(text))) accessor = take();
+      const is_generator = eat("*");
+      const is_name = isName();
+      const key = propertyName();
+      let value;
+      if (is("(") || is("<")) {
+        value = Object.assign(method(), { is_async: accessor === "async", is_generator });
+        if (accessor === "get" || accessor === "set") value = node2("unknown", begin2, { items: [value] });
+      } else if (eat(":")) value = assignment();
+      else if (!is_name) fail();
+      else {
+        value = node2("name", begin2, { name: key });
+        used.add(key);
+        if (eat("=")) assignment();
+      }
+      return node2("property", begin2, { name: key, value });
+    });
+    next2();
+    return node2("object", begin, { items });
+  }
+  function jsx() {
+    const begin = start;
+    const close = (props2) => {
+      pos = start + 1;
+      end = pos;
+      return node2("jsx", begin, props2);
+    };
+    const tagName = () => {
+      const begin2 = start;
+      if (isName()) next2();
+      while (kind === "punctuation" && /^(\.|--?|:|-=)$/.test(text)) {
+        next2();
+        if (isName() || kind === "number") next2();
+      }
+      return node2("tag", begin2, { name: code.slice(begin2, end) });
+    };
+    const braces = (parse2) => {
+      next2();
+      const value = parse2();
+      if (!is("}")) fail();
+      return value;
+    };
+    next2();
+    const tag = tagName();
+    used.add(tag.name.split(".")[0]);
+    const type_args = is("<") ? removedTypeArguments() : void 0;
+    const attributes = [], children = [];
+    while (!is(">") && !is("/")) {
+      if (is("{")) {
+        attributes.push(braces(spreadable));
+        next2();
+      } else if (isName()) {
+        const attribute = tagName();
+        attribute.t = "attribute";
+        if (is("=")) {
+          pos += match2(SPACES).length;
+          const c = code[pos];
+          if (c === '"' || c === "'") {
+            const begin2 = pos;
+            pos = code.indexOf(c, pos + 1) + 1 || fail("Unterminated string");
+            next2();
+            attribute.value = node2("literal", begin2, { value: code.slice(begin2 + 1, end - 1) });
+          } else {
+            next2();
+            attribute.value = is("{") ? braces(expression) : jsx();
+            next2();
+          }
+        }
+        attributes.push(attribute);
+      } else fail();
+    }
+    const props = { tag, type_args, attributes, children };
+    if (eat("/")) return is(">") ? close(props) : fail();
+    pos = start + 1;
+    for (let text_begin = pos; ; ) {
+      const c = code[pos];
+      if (c === void 0) {
+        start = begin;
+        fail(`Unclosed tag <${tag.name}>`);
+      }
+      if (c !== "{" && c !== "<") {
+        pos++;
+        continue;
+      }
+      if (/\S/.test(code.slice(text_begin, pos))) children.push({ t: "literal", begin: text_begin, end: pos, value: "" });
+      if (c === "{") {
+        next2();
+        const child = braces(() => is("}") ? void 0 : is("...") ? spreadable() : expression());
+        if (child) children.push(child);
+      } else {
+        next2();
+        if (peek2(() => is("/"))) {
+          next2();
+          next2();
+          const closing = tagName();
+          if (!is(">")) fail();
+          if (closing.name !== tag.name) {
+            start = begin;
+            fail(`Unclosed tag <${tag.name}>`);
+          }
+          return close(props);
+        }
+        children.push(jsx());
+      }
+      text_begin = pos;
+    }
+  }
+  function classBody() {
+    const begin = start, items = [];
+    need("class");
+    const name_begin = start;
+    const class_name = isName() && !is("extends") && !is("implements") ? take() : void 0;
+    const type_params = removedTypeParameters();
+    let parent, parent_args;
+    if (eat("extends")) {
+      parent = operand();
+      if (is("<")) parent_args = removedTypeArguments();
+    }
+    if (is("implements")) remove(() => {
+      do {
+        next2();
+        type();
+      } while (is(","));
+    });
+    need("{");
+    while (!eat("}")) {
+      if (eat(";")) continue;
+      decorators();
+      const begin2 = start, { length: length2 } = edits;
+      const isMember = () => kind !== "punctuation" || /^[[{*]$/.test(text);
+      const modifiers = [];
+      while (/^(static|async|get|set|accessor)$/.test(text) || MODIFIER.test(text)) {
+        if (!peek2(isMember)) break;
+        modifiers.push(text);
+        if (MODIFIER.test(text)) remove(next2);
+        else next2();
+      }
+      const has = (x) => modifiers.includes(x);
+      let is_declared = has("declare") || has("abstract");
+      if (is("{")) {
+        items.push({ t: "field", value: block() });
+        continue;
+      }
+      const is_generator = eat("*");
+      if (is("[") && peek2(() => is(":"), () => {
+        next2();
+        next2();
+      })) {
+        next2();
+        next2();
+        next2();
+        type();
+        need("]");
+        annotation();
+        is_declared = true;
+        items.push({ t: "index" });
+      } else {
+        const member = { name: propertyName(), is_static: has("static"), accessor: has("get") ? "get" : has("set") ? "set" : void 0 };
+        if (is("?")) member.optional = true;
+        if (is("?") || is("!")) remove(next2);
+        if (is("(") || is("<")) {
+          const value = Object.assign(method(member.name === "constructor"), { is_async: has("async"), is_generator });
+          is_declared ||= !value.body;
+          items.push(node2("method", begin2, { ...member, value }));
+        } else {
+          const type_node = annotation();
+          items.push(node2("field", begin2, { ...member, type: type_node, value: eat("=") && assignment() }));
+        }
+      }
+      if (is_declared) {
+        eat(";");
+        edits.length = length2;
+        edit(begin2, end, ";");
+      }
+    }
+    return node2("class", begin, { name: class_name, name_begin, type_params, parent, parent_args, items });
+  }
+  function block(properties = []) {
+    const begin = start, items = [];
+    need("{");
+    let after = end;
+    while (!is("}")) {
+      const is_super = is("super");
+      items.push(statement());
+      if (is_super) after = end;
+    }
+    if (properties.length) edit(after, after, ";" + properties.map((x) => `this.${x}=${x};`).join(""));
+    next2();
+    return node2("block", begin, { items });
+  }
+  function variables() {
+    const begin = start, keyword = take(), items = [];
+    do {
+      const begin2 = start;
+      const target = pattern();
+      if (is("!")) remove(next2);
+      const type_node = annotation();
+      const loop = (is("of") || is("in")) && take();
+      items.push(node2("variable", begin2, { target, type: type_node, loop, value: loop ? expression() : eat("=") && assignment() }));
+    } while (eat(","));
+    return node2("variables", begin, { keyword, items });
+  }
+  function enumeration() {
+    const begin = start, items = [];
+    eat("const");
+    need("enum");
+    const name_begin = start, enum_name = name();
+    need("{");
+    const { length: length2 } = edits;
+    const endlines = (a, b) => code.slice(a, b).replace(/[^\n]/g, "");
+    let out = `var ${enum_name};(function(${enum_name}){let _=-1;`, last = begin;
+    while (!is("}")) {
+      const begin2 = start, key = propertyName(), quoted = JSON.stringify(key);
+      let value, js = "_+1";
+      if (eat("=")) {
+        value = assignment();
+        js = code.slice(value.begin, value.end);
+        if (value.t !== "literal") js = js.replace(/[."'`]?[A-Za-z_$][\w$]*/g, (x) => items.some((y) => y.name === x) ? `${enum_name}.${x}` : x);
+      }
+      items.push(node2("enum member", begin2, { name: key, value }));
+      out += `${endlines(last, begin2)}_=${enum_name}[${quoted}]=${js};if(typeof _=="number")${enum_name}[_]=${quoted};`;
+      last = begin2;
+      if (!eat(",") && !is("}")) fail();
+    }
+    next2();
+    edits.length = length2;
+    edit(begin, end, `${out}${endlines(last, end)}})(${enum_name}||(${enum_name}={}));`);
+    return node2("enum", begin, { name: enum_name, name_begin, items });
+  }
+  function moduleNames() {
+    need("{");
+    const names = list("}", () => {
+      const begin = start;
+      const is_type = is("type") && peek2(() => !is(",") && !is("}") && (!is("as") || peek2(() => is("as") || isName() && peek2(() => is("as")))));
+      if (is_type) next2();
+      const name2 = moduleName();
+      const item = { begin, name: name2, as: eat("as") ? moduleName() : name2 };
+      if (is_type) item.is_type = true;
+      item.end = is(",") ? pos : end;
+      return item;
+    });
+    next2();
+    return names;
+  }
+  const moduleName = () => kind === "string" ? unquote(take()) : take();
+  function importStatement(begin) {
+    next2();
+    const names = [];
+    const is_type = is("type") && peek2(() => is("{") || is("*") || isName() && (!is("from") || peek2(() => is("from"))));
+    if (is_type) next2();
+    if (isName()) {
+      names.push({ begin: start, name: "default", as: take(), end: is(",") ? pos : end });
+      if (is("=")) {
+        edit(begin, begin + 6, "const ");
+        next2();
+        expression();
+        eat(";");
+        return node2("import", begin, { names, from: void 0 });
+      }
+      eat(",");
+    }
+    if (is("{")) names.push(...moduleNames());
+    else if (eat("*")) {
+      need("as");
+      names.push({ begin: start, name: "*", as: take() });
+    }
+    if (kind !== "string") need("from");
+    const from2 = unquote(take());
+    if (is("with") || is("assert") && !has_endline) {
+      next2();
+      skipBrackets();
+    }
+    eat(";");
+    const result = node2("import", begin, { names, from: from2 });
+    if (is_type) {
+      edit(begin, end, ";");
+      names.forEach((x) => {
+        x.is_type = true;
+      });
+    } else if (names.length) imports.push(result);
+    return result;
+  }
+  function exportStatement(begin) {
+    next2();
+    const is_type = is("type") && peek2(() => is("{") || is("*"));
+    if (is_type) next2();
+    if (is("{") || is("*")) {
+      const names = is("{") ? moduleNames() : (next2(), [{ name: "*", as: eat("as") ? moduleName() : void 0 }]);
+      const from2 = eat("from") ? unquote(take()) : void 0;
+      eat(";");
+      if (is_type) edit(begin, end, ";");
+      else if (!from2) {
+        names.forEach((x) => used.add(x.name));
+        local_exports.push(...names);
+      } else for (const x of names) if (x.is_type) edit(x.begin, x.end);
+      return node2("export", begin, { names, from: from2 });
+    }
+    if (eat("=")) {
+      edit(begin, begin + 6, "module.exports");
+      const value2 = expression();
+      eat(";");
+      return value2;
+    }
+    const is_default = eat("default");
+    const { length: length2 } = edits, inner = start;
+    let value;
+    if (is_default && !/^(interface|abstract|class|function|@)$/.test(text) && !(is("async") && peek2(() => is("function")))) {
+      value = node2("default", begin, { value: assignment() });
+      eat(";");
+    } else value = statement();
+    const last = edits.at(-1);
+    if (edits.length > length2 && last[0] === inner && last[2] === ";") last[0] = begin;
+    value.is_exported = true;
+    value.is_default = is_default;
+    return value;
+  }
+  function typeStatement() {
+    const begin = start;
+    const isBeforeName = () => peek2(() => isName() && !has_endline && !/^(in|instanceof|as|satisfies|of)$/.test(text));
+    if (is("interface") && isBeforeName()) return remove(() => {
+      next2();
+      const name2 = take(), type_params = typeParameters(), parents = [];
+      if (eat("extends")) do
+        parents.push(type());
+      while (eat(","));
+      return node2("interface", begin, { name: name2, type_params, parents, type: members() });
+    }, ";");
+    if (is("type") && isBeforeName()) return remove(() => {
+      next2();
+      const name2 = take(), type_params = typeParameters();
+      need("=");
+      const value = type();
+      eat(";");
+      return node2("alias", begin, { name: name2, type_params, type: value });
+    }, ";");
+    if ((is("namespace") || is("module")) && isBeforeName()) return remove(() => {
+      const { length: length2 } = text;
+      do
+        next2();
+      while (!is("{"));
+      const { items } = block();
+      if (items.some((x) => !/^(alias|interface|ambient)$/.test(x.t))) {
+        start = begin;
+        text = code.substr(begin, length2);
+        fail("A namespace can only have types");
+      }
+      return node2("ambient", begin);
+    }, ";");
+    if (is("declare") && isBeforeName()) return remove(() => {
+      next2();
+      if (is("global") || is("module") || is("namespace")) {
+        while (!is("{") && !eat(";")) next2();
+        if (is("{")) skipBrackets();
+        return node2("ambient", begin);
+      }
+      const value = statement(true);
+      value.is_declared = true;
+      return value;
+    }, ";");
+  }
+  function group(begin, ...items) {
+    return node2("block", begin, { items: items.filter(Boolean) });
+  }
+  function condition() {
+    need("(");
+    const value = expression();
+    need(")");
+    return value;
+  }
+  function statement(is_declared) {
+    const begin = start;
+    const declaration2 = isName() && typeStatement();
+    if (declaration2) return declaration2;
+    if (isName() || kind === "punctuation") switch (text) {
+      case "{":
+        return block();
+      case ";":
+        next2();
+        return group(begin);
+      case "@":
+        decorators();
+        return statement();
+      case "let":
+      case "using":
+        if (!peek2(() => isName() && !is("in") && !is("instanceof") || is("{") || is("["))) break;
+      // fallthrough
+      case "var":
+      case "const": {
+        if (is("const") && peek2(() => is("enum"))) return enumeration();
+        const result = variables();
+        eat(";");
+        return result;
+      }
+      case "enum":
+        if (peek2(isName)) return enumeration();
+        break;
+      case "async":
+        if (!peek2(() => is("function") && !has_endline)) break;
+        next2();
+        return functionStatement(begin, true);
+      case "function":
+        return functionStatement(begin);
+      case "abstract":
+        if (!peek2(() => is("class"))) break;
+        remove(next2);
+        return Object.assign(classBody(), { is_abstract: true });
+      case "class":
+        return classBody();
+      case "if": {
+        next2();
+        const test = condition(), yes = statement();
+        return group(begin, test, yes, eat("else") && statement());
+      }
+      case "while":
+      case "with": {
+        next2();
+        const test = condition();
+        return group(begin, test, statement());
+      }
+      case "do": {
+        next2();
+        const body2 = statement();
+        need("while");
+        const test = condition();
+        eat(";");
+        return group(begin, body2, test);
+      }
+      case "for": {
+        next2();
+        eat("await");
+        need("(");
+        const items = [];
+        if (/^(var|let|const|using)$/.test(text)) items.push(variables());
+        else if (!is(";")) {
+          items.push(expression());
+          if (eat("of")) items.push(expression());
+        }
+        if (eat(";")) {
+          if (!is(";")) items.push(expression());
+          need(";");
+          if (!is(")")) items.push(expression());
+        }
+        need(")");
+        return group(begin, ...items, statement());
+      }
+      case "switch": {
+        next2();
+        const items = [condition()];
+        need("{");
+        while (!eat("}")) {
+          if (eat("case")) {
+            items.push(expression());
+            need(":");
+          } else if (is("default") && peek2(() => is(":"))) {
+            next2();
+            next2();
+          } else items.push(statement());
+        }
+        return group(begin, ...items);
+      }
+      case "try": {
+        next2();
+        const items = [block()];
+        if (eat("catch")) {
+          const param = eat("(") && node2("variables", start, { keyword: "let", items: [node2("variable", start, { target: pattern() })] });
+          if (param) {
+            annotation();
+            need(")");
+          }
+          items.push(group(start, param, block()));
+        }
+        if (eat("finally")) items.push(block());
+        return group(begin, ...items);
+      }
+      case "return":
+      case "throw": {
+        const is_return = take() === "return";
+        const value2 = !has_endline && !is(";") && !is("}") && kind !== "end" ? expression() : void 0;
+        eat(";");
+        return is_return ? node2("return", begin, { value: value2 }) : Object.assign(group(begin, value2), { is_throw: true });
+      }
+      case "break":
+      case "continue":
+        next2();
+        if (!has_endline && isName()) next2();
+        eat(";");
+        return group(begin);
+      case "debugger":
+        next2();
+        eat(";");
+        return group(begin);
+      case "import":
+        if (peek2(() => is("(") || is("."))) break;
+        return importStatement(begin);
+      case "export":
+        return exportStatement(begin);
+    }
+    if (isName() && peek2(() => is(":"))) {
+      next2();
+      next2();
+      return statement();
+    }
+    const value = expression();
+    if (!eat(";") && !has_endline && !is("}") && kind !== "end" && !is_declared) fail();
+    return value;
+  }
+  function functionStatement(begin, is_async) {
+    const { length: length2 } = edits;
+    const result = func({ is_async, is_statement: true, begin });
+    if (!result.body) {
+      eat(";");
+      edits.length = length2;
+      edit(begin, end, ";");
+    }
+    return result;
+  }
+  function applyEdits(code2, edits2) {
+    let out = "", last = 0;
+    for (const [begin, end2, text2] of edits2.sort((a, b) => a[0] - b[0] || b[1] - a[1])) {
+      if (begin < last) continue;
+      const is_code = text2.includes("\n") || text2.length > end2 - begin;
+      out += code2.slice(last, begin) + text2 + (is_code ? "" : code2.slice(begin + text2.length, end2).replace(/[^\r\n\t]/g, " "));
+      last = end2;
+    }
+    return out + code2.slice(last);
+  }
+  function unquote(text2) {
+    return text2.slice(1, -1).replace(/\\(u\{[\da-f]+\}|u[\da-f]{4}|x[\da-f]{2}|[^])/gi, (_, x) => /^[ux]./i.test(x) ? String.fromCodePoint(parseInt(x.replace(/[^\da-f]/gi, ""), 16)) : { n: "\n", t: "	", r: "\r" }[x] ?? x);
+  }
+  const body = [];
+  try {
+    if (code.startsWith("#!")) pos = code.indexOf("\n");
+    next2();
+    while (kind !== "end") body.push(statement());
+  } catch (e) {
+    if (e instanceof Mismatch) raise?.(e.message, e.index);
+    throw e;
+  }
+  const types = new Set(body.filter((x) => x.t === "alias" || x.t === "interface").map((x) => x.name));
+  for (const x of body) if (x.t !== "alias" && x.t !== "interface") types.delete(x.name);
+  for (const x of local_exports) if (x.is_type || types.has(x.name)) edit(x.begin, x.end);
+  for (const { begin, end: end2, names } of imports) {
+    const removed = names.filter((x) => x.is_type || !used.has(x.as));
+    if (removed.length === names.length) edit(begin, end2, ";");
+    else for (const x of removed) edit(x.begin, x.end);
+  }
+  return { body, used, tested, js: applyEdits(code, edits) };
+}
+
+// .tmp/src/typecheck.js
+var LIBRARY = `
+interface Array<T>{length:number;at(i:number):T;concat(...x:any[]):T[];every(f:(x:T,i:number,all:T[])=>any):boolean;fill(x:T,a?:number,b?:number):T[];filter(f:(x:T,i:number,all:T[])=>any):T[];find(f:(x:T,i:number,all:T[])=>any):T|undefined;findIndex(f:(x:T,i:number,all:T[])=>any):number;flatMap<U>(f:(x:T,i:number,all:T[])=>U|U[]):U[];forEach(f:(x:T,i:number,all:T[])=>any):void;includes(x:T,a?:number):boolean;indexOf(x:T,a?:number):number;join(x?:string):string;map<U>(f:(x:T,i:number,all:T[])=>U):U[];pop():T|undefined;push(...x:T[]):number;reverse():T[];shift():T|undefined;slice(a?:number,b?:number):T[];some(f:(x:T,i:number,all:T[])=>any):boolean;sort(f?:(a:T,b:T)=>number):T[];unshift(...x:T[]):number}
+interface String{length:number;charAt(i:number):string;charCodeAt(i:number):number;endsWith(x:string,a?:number):boolean;includes(x:string,a?:number):boolean;indexOf(x:string,a?:number):number;padEnd(n:number,x?:string):string;padStart(n:number,x?:string):string;repeat(n:number):string;slice(a?:number,b?:number):string;split(x:any,n?:number):string[];startsWith(x:string,a?:number):boolean;substring(a:number,b?:number):string;toLowerCase():string;toUpperCase():string;trim():string}
+interface Number{toFixed(n?:number):string;toString(n?:number):string}
+interface Promise<T>{then:any;catch:any;finally:any}
+function parseInt(x:string,n?:number):number
+function parseFloat(x:string):number
+function isNaN(x:number):boolean
+`;
+var LILACT = `
+interface RefObject<T>{current:T}
+type FC<P={}>=(props:P)=>any
+type FunctionComponent<P={}>=FC<P>
+class Component<P,S>{props:P;state:S;context:any;setState(x:any,f?:()=>void):void;forceUpdate(f?:()=>void):void;constructor(props:P)}
+function useState<T>(x:T|(()=>T)):[T,(x:T|((x:T)=>T))=>void]
+function useState<T=undefined>():[T|undefined,(x:T|undefined|((x:T|undefined)=>T|undefined))=>void]
+function useRef<T>(x?:T|null|undefined):RefObject<T>
+function useMemo<T>(f:()=>T,d:any):T
+function useCallback<T>(f:T,d:any):T
+function useEffect(f:()=>any,d?:any):void
+function useLayoutEffect(f:()=>any,d?:any):void
+function useInsertionEffect(f:()=>any,d?:any):void
+function useReducer<S,A>(f:(s:S,a:A)=>S,x:S,g?:any):[S,(a:A)=>void]
+function useId(x?:string):string
+function useDeferredValue<T>(x:T):T
+function createContext<T>(x?:T):{Provider:FC<{value:T,children?:any}>,default:T,displayName?:any}
+function useContext<T>(x:{default:T}):T
+function memo<T>(x:T,f?:(a:any,b:any)=>any):T
+function forwardRef<R,P>(f:(props:P,ref:any)=>any):FC<P>
+`;
+var library_tree;
+var lilact_tree;
+var lilactTypes = () => lilact_tree ??= { ...parseTypeScript(LILACT), is_partial: true };
+function findTypeErrors(path, code, tree, host2) {
+  if (/^\s*\/\/\s*@ts-nocheck/m.test(code)) return [];
+  const lines = code.split("\n");
+  return checkTypes(path, tree, host2).map(({ index, message }) => {
+    const before = code.slice(0, index).split("\n");
+    return { message, lineNumber: before.length - 1, columnNumber: before.at(-1).length };
+  }).filter((x) => !/@ts-(ignore|expect-error)/.test(lines[x.lineNumber - 1]));
+}
+function checkTypes(path, tree, host2) {
+  const primitive = (name) => ({ k: "primitive", name });
+  const ANY = primitive("any"), NEVER = primitive("never"), VOID = primitive("void"), OBJECT = primitive("object");
+  const STRING = primitive("string"), NUMBER = primitive("number"), BOOLEAN = primitive("boolean");
+  const literal = (value) => ({ k: "literal", value });
+  const NULL = literal(null), UNDEFINED = literal(void 0);
+  const PRIMITIVES = {
+    any: ANY,
+    unknown: ANY,
+    never: NEVER,
+    void: VOID,
+    object: OBJECT,
+    string: STRING,
+    number: NUMBER,
+    boolean: BOOLEAN,
+    bigint: primitive("bigint"),
+    symbol: primitive("symbol")
+  };
+  const PROTOTYPES = {
+    string: String.prototype,
+    number: Number.prototype,
+    boolean: Boolean.prototype,
+    bigint: BigInt.prototype,
+    symbol: Symbol.prototype,
+    array: [],
+    tuple: [],
+    function: Function.prototype
+  };
+  const lazy2 = (get) => ({ k: "lazy", get });
+  const array = (item) => ({ k: "array", item });
+  const object = (props, more) => ({ k: "object", props, ...more });
+  const signature = (more) => ({ params: [], returns: ANY, ...more });
+  const func = (...signatures) => ({ k: "function", signatures });
+  function real(type) {
+    while (type?.k === "lazy") {
+      if (type.is_busy) return ANY;
+      if (!type.value) {
+        type.is_busy = true;
+        try {
+          type.value = type.get() ?? ANY;
+        } finally {
+          type.is_busy = false;
+        }
+      }
+      type = type.value;
+    }
+    return type || ANY;
+  }
+  const isAny = (type) => real(type) === ANY;
+  const isNothing = (type) => type === NULL || type === UNDEFINED || type === VOID;
+  const membersOf = (type) => (type = real(type)).k === "union" ? type.types : [type];
+  const withoutNothing = (type) => union(membersOf(type).filter((x) => !isNothing(x)));
+  function union(types) {
+    const all = [];
+    for (const x of types.flatMap(membersOf)) {
+      if (x === ANY) return ANY;
+      if (x !== NEVER && !all.some((y) => y === x || x.k === y.k && (x.k === "literal" ? x.value === y.value : x.k === "primitive" && x.name === y.name))) all.push(x);
+    }
+    return all.length > 1 ? { k: "union", types: all } : all[0] ?? NEVER;
+  }
+  function widen(type) {
+    type = real(type);
+    if (isNothing(type)) return ANY;
+    if (type.k === "literal") return type.enum ? type.enum() : { ...primitive(typeof type.value), is_loose: true };
+    return type.k === "union" ? union(type.types.map(widen)) : type;
+  }
+  const nameOf = (type) => type.k === "literal" ? typeof type.value : type.name;
+  function show(type, depth2 = 0) {
+    type = real(type);
+    const inner = (x) => show(x, depth2 + 1);
+    const params = ({ params: params2, returns }) => `(${params2.map((x) => `${x.rest ? "..." : ""}${x.name}${x.optional ? "?" : ""}: ${inner(x.type)}`).join(", ")}) => ${inner(returns)}`;
+    if (type.name && !(type.k === "object" && depth2 > 9)) return type.name;
+    if (depth2 > 3) return "...";
+    switch (type.k) {
+      case "literal":
+        return typeof type.value === "string" ? JSON.stringify(type.value) : String(type.value);
+      case "union":
+        return type.types.map(inner).join(" | ");
+      case "array":
+        return real(type.item).k === "union" ? `(${inner(type.item)})[]` : `${inner(type.item)}[]`;
+      case "tuple":
+        return `[${type.items.map(inner).join(", ")}]`;
+      case "function":
+        return params(type.signatures[0]);
+      case "object": {
+        if (type.of) return `Promise<${inner(type.of)}>`;
+        const props = Object.entries(type.props).map(([name, x]) => `${name}${x.optional ? "?" : ""}: ${inner(x.type)};`);
+        return props.length ? `{ ${props.slice(0, 5).join(" ")}${props.length > 5 ? " ..." : ""} }` : "{}";
+      }
+    }
+    return "any";
+  }
+  let steps;
+  const has = (object2, name) => Object.hasOwn(object2, name);
+  function explain({ a, b, missing, name, reason }) {
+    if (missing) return `Property '${missing}' is missing in type '${show(a)}' but required in type '${show(b)}'.`;
+    return `Type '${show(a)}' is not assignable to type '${show(b)}'.${reason ? ` The types of '${name}' are incompatible: ${explain(reason)}` : ""}`;
+  }
+  function mismatch(a, b) {
+    steps = 0;
+    return compare(a, b, 0);
+  }
+  const required = ({ params }) => params.filter((x) => !x.optional && !x.rest && !(x.is_typed && membersOf(x.type).some((y) => y === VOID || y === ANY || y.k === "parameter"))).length;
+  function compare(a, b, depth2) {
+    a = real(a);
+    b = real(b);
+    if (a === b || ++steps > 999 || a === ANY || b === ANY || a === NEVER || b === NEVER || a.k === "parameter" || b.k === "parameter" || depth2 > 4) return;
+    const no = (more) => ({ a, b, ...more });
+    if (a.k === "union") return a.types.some((x) => !compare(x, b, depth2)) ? void 0 : no();
+    if (b.k === "union") {
+      if (b.types.some((x) => !compare(a, x, depth2))) return;
+      const types = b.types.filter((x) => !isNothing(x));
+      return types.length === 1 ? compare(a, types[0], depth2) : no();
+    }
+    if (b === VOID) return a === UNDEFINED ? void 0 : no();
+    if (isNothing(a) || isNothing(b)) return a.k === "literal" && b.k === "literal" && a.value === b.value || a === VOID && b === UNDEFINED ? void 0 : no();
+    if (b.k === "literal") return a.k === "literal" ? a.value === b.value ? void 0 : no() : a.k === "primitive" && a.is_loose && a.name === typeof b.value ? void 0 : no();
+    if (b === OBJECT) return PROTOTYPES[nameOf(a)] && a.k !== "object" ? no() : void 0;
+    if (b.k === "primitive") return nameOf(a) === b.name && a.k !== "object" ? void 0 : no();
+    if (a === OBJECT) return;
+    if (b.k === "function") {
+      if (a.k === "class" || a.k === "object" && (a.is_open || a.signatures)) return;
+      if (a.k !== "function") return no();
+      const [x, y] = [a.signatures[0], b.signatures[0]];
+      if (a.signatures.length > 1 || b.signatures.length > 1 || x.type_params || y.type_params) return;
+      if (!y.params.some((p) => p.rest) && required(x) > y.params.length) return no();
+      if (x.params.some((p, i) => y.params[i] && !p.rest && !y.params[i].rest && compare(p.type, y.params[i].type, depth2 + 1) && compare(y.params[i].type, p.type, depth2 + 1))) return no();
+      const returns = real(y.returns);
+      return returns !== VOID && compare(x.returns, returns, depth2 + 1) ? no() : void 0;
+    }
+    const items = b.k === "array" ? () => b.item : (i) => b.items[i];
+    if (b.k === "array" || b.k === "tuple") {
+      if (a.k === "array") return b.k === "array" && compare(a.item, b.item, depth2 + 1) ? no() : void 0;
+      if (b.is_open) return;
+      if (a.k === "tuple") return b.k === "tuple" && a.items.length < b.required || a.items.some((x, i) => items(i) && compare(x, items(i), depth2 + 1)) || b.k === "tuple" && !b.is_open && a.items.length > b.items.length ? no() : void 0;
+      return a.k === "object" && a.is_open ? void 0 : no();
+    }
+    if (b.k !== "object") return;
+    if (a.k !== "object") {
+      if (a.k === "function" || a.k === "class" || b.is_open) return;
+      const prototype = PROTOTYPES[a.k === "primitive" || a.k === "literal" ? nameOf(a) : a.k] ?? {};
+      return Object.keys(b.props).some((x) => !b.props[x].optional && !(x in prototype)) ? no() : void 0;
+    }
+    for (const name in b.props) {
+      const { type, optional } = b.props[name];
+      if (!has(a.props, name)) {
+        if (optional || a.is_open || a.index) continue;
+        return no({ missing: name });
+      }
+      const { type: own, optional: is_own_optional } = a.props[name];
+      const reason = compare(own, optional || is_own_optional ? union([type, UNDEFINED]) : type, depth2 + 1);
+      if (reason) return no({ name, reason });
+    }
+    if (b.index) {
+      for (const name in a.props) if (compare(a.props[name].type, b.index, depth2 + 1)) return no();
+    }
+  }
+  function instantiate(type, map) {
+    type = real(type);
+    const inner = (x) => x && lazy2(() => instantiate(x, map));
+    if (type.is_closed) return type;
+    switch (type.k) {
+      case "parameter":
+        return map.has(type) ? map.get(type) : type;
+      case "union":
+        return union(type.types.map((x) => instantiate(x, map)));
+      case "array":
+        return array(inner(type.item));
+      case "tuple":
+        return { ...type, items: type.items.map(inner) };
+      case "function":
+        return func(...type.signatures.map((x) => ({ ...x, params: x.params.map((p) => ({ ...p, type: inner(p.type) })), returns: inner(x.returns) })));
+      case "object":
+        if (type.is_open && !Object.keys(type.props).length) return type;
+        return {
+          ...type,
+          name: void 0,
+          index: inner(type.index),
+          of: inner(type.of),
+          props: Object.fromEntries(Object.entries(type.props).map(([name, x]) => [name, { ...x, type: inner(x.type) }]))
+        };
+    }
+    return type;
+  }
+  function infer(type, given, map, depth2 = 0) {
+    type = real(type);
+    given = real(given);
+    if (!depth2) steps = 0;
+    if (depth2 > 4 || ++steps > 999) return;
+    const go = (a, b) => infer(a, b, map, depth2 + 1);
+    if (given === NEVER) return;
+    if (type.k === "parameter") {
+      if (!map.has(type)) return;
+      const known2 = map.get(type);
+      map.set(type, !known2 ? given : !mismatch(given, known2) ? known2 : union([known2, given]));
+    } else if (type.k === "union") {
+      const others = type.types.filter((x) => x.k !== "parameter" && x !== ANY);
+      const rest = union(membersOf(given).filter((x) => !others.some((y) => x === y || x.k === y.k && /^(function|array)$/.test(x.k))));
+      for (const x of type.types) if (x.k !== "parameter") go(x, given);
+      else if (rest !== NEVER) go(x, rest);
+    } else if (type.k === "array") go(type.item, given.k === "tuple" ? union(given.items) : given.item ?? ANY);
+    else if (type.k === "tuple" && given.k === "tuple") type.items.forEach((x, i) => given.items[i] && go(x, given.items[i]));
+    else if (type.k === "function" && given.k === "function") {
+      const [a, b] = [type.signatures[0], given.signatures[0]];
+      a.params.forEach((x, i) => b.params[i] && !isAny(b.params[i].type) && go(x.type, b.params[i].type));
+      go(a.returns, b.returns);
+    } else if (type.k === "object" && given.k === "object") {
+      for (const name in type.props) if (has(given.props, name)) go(type.props[name].type, given.props[name].type);
+      if (type.of && given.of) go(type.of, given.of);
+    } else if (given === ANY) {
+      for (const x of [type.item, ...type.items ?? [], type.of]) if (x) go(x, ANY);
+    }
+  }
+  class Scope {
+    values = /* @__PURE__ */ new Map();
+    types = /* @__PURE__ */ new Map();
+    // home is the scope of the module, and body is the one of the function, that has the variables that are declared by var
+    constructor(parent, more) {
+      const { home: home2 = this, body = this, this_type } = parent?.path === "" ? {} : parent ?? {};
+      Object.assign(this, { parent, home: home2, body, this_type, ...more });
+    }
+    find(kind, name) {
+      return this[kind].get(name) ?? this.parent?.find(kind, name);
+    }
+  }
+  const errors = [];
+  const known = /* @__PURE__ */ new Map();
+  const modules = /* @__PURE__ */ new Map();
+  const patterns = /* @__PURE__ */ new Map();
+  const pending = [];
+  let depth = 0;
+  let library, root;
+  let home;
+  const report2 = ({ begin }, message) => {
+    if (home === root && !errors.some((x) => x.index === begin)) errors.push({ index: begin, message });
+  };
+  function within(scope, read) {
+    const outer = home;
+    home = scope.home;
+    depth++;
+    try {
+      return read();
+    } finally {
+      home = outer;
+      depth--;
+    }
+  }
+  function moduleOf2(path2, tree2) {
+    const scope = new Scope(path2 ? library : void 0, { path: path2, tree: tree2 });
+    declareAll(tree2.body, scope);
+    return scope;
+  }
+  function importedModule(from2, scope) {
+    const loaded = from2 === void 0 ? void 0 : host2.load(from2, scope.home.path);
+    if (!loaded?.tree) return loaded;
+    if (loaded.path === root?.path) return root;
+    if (!modules.has(loaded.path)) modules.set(loaded.path, Object.assign(moduleOf2(loaded.path, loaded.tree), { names: loaded.names }));
+    return modules.get(loaded.path);
+  }
+  function exported(module, kind, name, seen = []) {
+    if (!module?.tree || seen.includes(module)) return;
+    const unknown = { type: ANY, make: () => ANY };
+    if (module.tree.is_partial) return module[kind].get(name) ?? (module.names && !(name in module.names) ? void 0 : unknown);
+    for (const x of module.tree.body) {
+      if (x.t === "default" && name === "default") return kind === "values" ? { type: lazy2(() => widen(typeOf2(x.value, module))) } : x.value.t === "name" ? module.find(kind, x.value.name) : void 0;
+      if (x.t === "export") for (const y of x.names) {
+        if ((y.as ?? name) !== name) continue;
+        if (x.from === void 0) {
+          const own = module.find(kind, y.name);
+          if (own) return own;
+          continue;
+        }
+        if (y.name === "*" && y.as) return unknown;
+        const source = importedModule(x.from, module);
+        const other = source?.tree && exported(source, kind, y.name === "*" ? name : y.name, [...seen, module]) || y.name !== "*" && !source?.tree && unknown;
+        if (other) return other;
+      }
+      else if (x.is_exported) {
+        if (x.is_default ? name === "default" : x.name === name) {
+          const own = module[kind].get(x.name ?? "default");
+          if (own) return own;
+        }
+        if (x.t === "variables" && !x.is_default && module[kind].has(name) && x.items.some((y) => namesOf(y.target).includes(name))) return module[kind].get(name);
+      }
+    }
+  }
+  const isComplete = (module, seen = []) => module?.tree && (seen.includes(module) || module.tree.body.every((x) => x.t !== "ambient" && !(x.t === "export" && x.from !== void 0 && x.names.some((y) => y.name === "*" && !isComplete(importedModule(x.from, module), [...seen, module])))));
+  function namesOf(target) {
+    return target.t === "name" ? [target.name] : target.items.flatMap((x) => x ? namesOf(x.target) : []);
+  }
+  function declareAll(items, scope) {
+    for (const x of items) declare(x, scope, items);
+  }
+  function declare(x, scope, items) {
+    const { name = "default" } = x;
+    switch (x.t) {
+      case "variables": {
+        const items2 = [];
+        patterns.set(x, items2);
+        for (const y of x.items) {
+          const type = lazy2(() => {
+            if (y.type) return convert(y.type, scope);
+            if (y.loop) return y.loop === "in" ? STRING : itemOf(typeOf2(y.value, scope));
+            if (!y.value) return ANY;
+            const given = typeOf2(y.value, scope);
+            return x.keyword === "const" && !isNothing(real(given)) ? given : widen(given);
+          });
+          declarePattern(y.target, type, x.keyword === "var" ? scope.body : scope, items2, { is_constant: x.keyword === "const", may_be_tested: x.keyword !== "const" || !y.type && !/call|unary/.test(y.value?.t) });
+        }
+        break;
+      }
+      case "function": {
+        const type = functionType(x, scope);
+        const others = scope.values.get(name)?.signatures;
+        if (others) {
+          if (!x.body || !others.is_overloaded) others.push(type.signatures[0]);
+        } else {
+          const signatures = [type.signatures[0]];
+          signatures.is_overloaded = !x.body;
+          scope.values.set(name, { type: { k: "function", signatures }, signatures });
+        }
+        break;
+      }
+      case "class": {
+        const type = lazy2(() => classType(x, scope));
+        scope.values.set(name, { type });
+        if (items.some((y) => y.t === "interface" && y.name === name)) x.is_merged = true;
+        scope.types.set(name, { params: x.type_params, make: (args) => instanceOf(real(type), args) });
+        break;
+      }
+      case "alias":
+      case "interface": {
+        const previous = scope.types.get(name);
+        const make = (args) => {
+          const inner = withTypeParameters(x.type_params, scope, args);
+          let type = convert(x.type, inner);
+          if (x.t === "interface") {
+            for (const y of [...x.parents.map((y2) => convert(y2, inner)), previous?.make(args)]) if (y) type = merge3(y, type);
+          }
+          return args.length ? type : named(type, name, scope === scope.home && !x.type_params);
+        };
+        let own;
+        scope.types.set(name, { params: x.type_params, make: (args) => args.length ? make(args) : own ??= lazy2(() => make(args)) });
+        break;
+      }
+      case "enum": {
+        let last = -1;
+        const props = {};
+        for (const y of x.items) {
+          last = !y.value ? typeof last === "number" ? last + 1 : void 0 : y.value.t === "literal" ? y.value.value : void 0;
+          props[y.name] = { type: last === void 0 ? ANY : { ...literal(last), name: `${name}.${y.name}`, enum: () => all } };
+        }
+        const all = union(Object.values(props).map((y) => y.type));
+        if (!isAny(all)) all.name = name;
+        scope.values.set(name, { type: object(props, { name: `typeof ${name}` }), is_constant: true });
+        scope.types.set(name, { make: () => all });
+        break;
+      }
+      case "import":
+        for (const { begin, name: name2, as } of x.names) {
+          const get = (kind) => {
+            const module = importedModule(x.from, scope);
+            if (!module) return;
+            if (name2 === "*") return kind === "values" && module.tree ? { type: ANY } : void 0;
+            const found = exported(module, kind, name2);
+            const other = kind === "types" ? "values" : "types";
+            if (!found && kind === "values" && (module.names ? tree.used.has(as) && !(name2 in module.names) : isComplete(module) && !exported(module, other, name2))) {
+              if (scope === root) report2({ begin }, `Module '${JSON.stringify(x.from)}' has no exported member '${name2}'.`);
+            }
+            return found;
+          };
+          scope.values.set(as, { type: lazy2(() => get("values")?.type), is_constant: true });
+          scope.types.set(as, { make: (args) => get("types")?.make(args) ?? ANY });
+        }
+        break;
+    }
+    if (x.is_default && name !== "default" && !scope.values.has("default")) {
+      for (const kind of ["values", "types"]) if (scope[kind].has(name)) scope[kind].set("default", scope[kind].get(name));
+    }
+  }
+  function named(type, name, is_closed) {
+    type = real(type);
+    return type.k !== "parameter" && !type.name ? { ...type, name, is_closed } : type;
+  }
+  function declarePattern(target, type, scope, items, more) {
+    if (target.t === "name") {
+      scope.values.set(target.name, { type, ...more });
+      return;
+    }
+    target.items.forEach((x, i) => {
+      if (!x) return;
+      const item = lazy2(() => within(scope, () => {
+        const whole = real(type);
+        if (whole === ANY || x.rest) return x.rest && whole.k === "array" ? whole : ANY;
+        let found = target.t === "array pattern" ? whole.k === "tuple" ? whole.items[i] : itemOf(whole) : x.name === void 0 ? ANY : property(whole, x.name, x);
+        if (x.default) found = union([withoutNothing(found), widen(typeOf2(x.default, scope, found))]);
+        return found;
+      }));
+      items.push(item);
+      declarePattern(x.target, item, scope, items, more);
+    });
+  }
+  const itemOf = (type) => {
+    type = real(type);
+    return type.k === "array" ? type.item : type.k === "tuple" ? union(type.items) : nameOf(type) === "string" ? STRING : ANY;
+  };
+  function withTypeParameters(params, scope, args) {
+    if (!params?.length) return scope;
+    const inner = new Scope(scope);
+    inner.type_params = params.map((x, i) => {
+      const type = args ? args[i] ?? (x.default ? lazy2(() => convert(x.default, inner)) : ANY) : { k: "parameter", name: x.name, default: x.default && lazy2(() => convert(x.default, inner)) };
+      inner.types.set(x.name, { make: () => type });
+      return type;
+    });
+    return inner;
+  }
+  function merge3(a, b) {
+    a = real(a);
+    b = real(b);
+    if (a.k !== "object" || b.k !== "object") return a === ANY || b === ANY || a.k === "parameter" || b.k === "parameter" ? object({ ...a.props, ...b.props }, { is_open: true }) : ANY;
+    const props = { ...a.props, ...b.props };
+    for (const x in props) if (has(a.props, x) && has(b.props, x)) {
+      const [y, z] = [a.props[x], b.props[x]];
+      props[x] = { type: lazy2(() => real(y.type).k === "object" && real(z.type).k === "object" ? merge3(y.type, z.type) : z.type), optional: y.optional && z.optional };
+    }
+    return object(props, { is_open: a.is_open || b.is_open, index: a.index ?? b.index, signatures: a.signatures ?? b.signatures });
+  }
+  function convert(node2, scope) {
+    const type = !node2 || depth > 200 ? ANY : within(scope, () => convertNode(node2, scope));
+    return type === NEVER && node2.name !== "never" ? ANY : type;
+  }
+  function convertNode(node2, scope) {
+    const later = (x) => x && lazy2(() => convert(x, scope));
+    switch (node2.t) {
+      case "literal type":
+        return node2.value === null ? NULL : node2.value === void 0 ? UNDEFINED : literal(node2.value);
+      case "array type":
+        return array(later(node2.item));
+      case "tuple type":
+        return {
+          k: "tuple",
+          items: node2.items.filter((x) => !x.rest).map((x) => x.optional ? lazy2(() => union([convert(x.type, scope), UNDEFINED])) : later(x.type)),
+          required: node2.items.filter((x) => !x.rest && !x.optional).length,
+          is_open: node2.items.some((x) => x.rest)
+        };
+      case "union type":
+        return union(node2.types.map((x) => convert(x, scope)));
+      case "intersection type":
+        return node2.types.map((x) => convert(x, scope)).reduce(merge3);
+      case "guard type":
+        return node2.is_void ? VOID : BOOLEAN;
+      case "function type":
+        return func(signatureOf(node2, scope));
+      case "object type": {
+        const props = {};
+        for (const x of node2.members) {
+          if (x.name === void 0) continue;
+          const type = later(x.type);
+          const { type: other } = has(props, x.name) ? props[x.name] : {};
+          props[x.name] = { type: other ? lazy2(() => func(...real(other).signatures ?? [], ...real(type).signatures ?? [])) : type, optional: x.optional };
+        }
+        return node2.calls && !node2.members.length ? func(...node2.calls.map((x) => signatureOf(x, scope))) : object(props, { is_open: node2.is_open, index: later(node2.index), signatures: node2.calls });
+      }
+      case "keyof type": {
+        const type = real(convert(node2.type, scope));
+        return type.k === "object" && !type.is_open && !type.index ? union(Object.keys(type.props).map(literal)) : ANY;
+      }
+      case "typeof type": {
+        const [first, ...rest] = node2.path;
+        return rest.reduce((type, name) => property(type, name) ?? ANY, scope.find("values", first)?.type ?? ANY);
+      }
+      case "index type": {
+        const type = real(convert(node2.object, scope)), index = real(convert(node2.index, scope));
+        if (index === NUMBER) return itemOf(type);
+        return type.k === "object" ? union(membersOf(index).map((x) => x.k === "literal" && property(type, x.value) || ANY)) : ANY;
+      }
+      case "name type": {
+        const { name } = node2;
+        if (has(PRIMITIVES, name)) return PRIMITIVES[name];
+        const args = node2.args.map(later);
+        const [a, b] = args;
+        const found = scope.find("types", name);
+        if (found && !found.is_builtin && scope.find("types", name) !== library?.types.get(name)) return found.make(args);
+        switch (name) {
+          case "Array":
+          case "ReadonlyArray":
+            return array(a);
+          case "Promise":
+            return object({}, { is_open: true, of: a ?? ANY });
+          case "Record": {
+            const keys = membersOf(a);
+            return keys.every((x) => x.k === "literal") ? object(Object.fromEntries(keys.map((x) => [x.value, { type: b }]))) : object({}, { index: b });
+          }
+          case "Partial":
+          case "Required":
+          case "Readonly":
+          case "Pick":
+          case "Omit": {
+            const type = real(a);
+            if (type.k !== "object" || type.signatures) return ANY;
+            const names = b && membersOf(b).map((x) => x.value);
+            if (names?.includes(void 0)) return ANY;
+            const props = {};
+            for (const x in type.props) if (!names || names.includes(x) === (name === "Pick")) props[x] = { ...type.props[x], optional: name === "Partial" || name !== "Required" && type.props[x].optional };
+            return object(props, { is_open: type.is_open, index: type.index && (name === "Partial" ? ANY : type.index) });
+          }
+          case "NonNullable":
+            return withoutNothing(a);
+          case "Exclude":
+          case "Extract":
+            return membersOf(b).includes(ANY) ? a : union(membersOf(a).filter((x) => Boolean(mismatch(x, b)) === (name === "Exclude")));
+          case "ReturnType":
+            return real(a).signatures?.[0].returns ?? ANY;
+        }
+        return found?.make(args) ?? ANY;
+      }
+    }
+    return ANY;
+  }
+  function signatureOf(node2, scope) {
+    const inner = withTypeParameters(node2.type_params, scope);
+    return signature({
+      type_params: inner === scope ? void 0 : inner.type_params,
+      params: node2.params.map((x, i) => parameter(x, i, lazy2(() => x.type ? convert(x.type, inner) : ANY))),
+      returns: node2.returns ? lazy2(() => convert(node2.returns, inner)) : ANY,
+      is_guard: node2.returns?.t === "guard type"
+    });
+  }
+  const parameter = (x, i, type) => ({ name: x.target.name ?? `x${i}`, type, optional: x.optional || Boolean(x.default), rest: x.rest, is_typed: Boolean(x.type) });
+  function functionType(node2, scope, expected) {
+    if (known.has(node2)) return known.get(node2);
+    const inner = new Scope(withTypeParameters(node2.type_params, scope));
+    inner.body = inner;
+    if (node2.has_own_this) inner.this_type = ANY;
+    const wanted = real(expected).signatures?.[0];
+    const items = [];
+    const params = node2.params.map((x, i) => {
+      const given = wanted?.params[i] ?? wanted?.params.findLast((y) => y.rest);
+      const from2 = lazy2(() => x.type ? convert(x.type, inner) : given ? given.rest && !x.rest ? itemOf(given.type) : given.type : x.default && x.target.t === "name" ? widen(typeOf2(x.default, inner)) : x.rest ? array(ANY) : ANY);
+      declarePattern(x.target, x.optional && !x.default ? lazy2(() => union([from2, UNDEFINED])) : from2, inner, items);
+      return parameter(x, i, from2);
+    });
+    const promise = (type2) => object({}, { is_open: true, of: type2 });
+    const declared = node2.returns && lazy2(() => convert(node2.returns, inner));
+    const wanted_return = lazy2(() => {
+      const type2 = real(declared ?? wanted?.returns);
+      return node2.is_generator ? ANY : node2.is_async ? type2.of ?? ANY : type2;
+    });
+    let returned;
+    const analyze = () => returned ?? within(inner, () => {
+      returned = [];
+      if (!node2.body) return returned;
+      items.forEach(real);
+      for (const x of node2.params) if (x.default) verify(x.default, inner, x.type ? convert(x.type, inner) : void 0);
+      inner.returned = returned;
+      inner.wanted_return = declared ? wanted_return : void 0;
+      inner.expected_return = wanted_return;
+      if (node2.body.t === "block") check(node2.body.items, inner);
+      else {
+        returned.push(typeOf2(node2.body, inner, wanted_return));
+        if (declared && !real(returned[0]).of) verify(node2.body, inner, wanted_return);
+      }
+      return returned;
+    });
+    const type = func(signature({
+      type_params: inner.parent === scope ? void 0 : inner.parent.type_params,
+      params,
+      is_guard: node2.returns?.t === "guard type",
+      returns: node2.is_generator || node2.body?.items?.at(-1)?.is_throw ? ANY : declared ?? lazy2(() => {
+        const types = analyze().map((x) => real(x));
+        const result = types.length ? union(types.map((x) => x.of && node2.is_async ? x.of : x)) : node2.body ? VOID : ANY;
+        return node2.is_async ? promise(widenLiterals(result)) : widenLiterals(result);
+      })
+    }));
+    known.set(node2, type);
+    if (node2.body) pending.push([scope.home, analyze]);
+    return type;
+  }
+  const widenLiterals = (type) => membersOf(type).length > 1 || isNothing(real(type)) ? type : widen(type);
+  function classType(node2, scope) {
+    const type = { k: "class", name: node2.name && `typeof ${node2.name}`, node: node2, scope, statics: {} };
+    type.parent = node2.parent ? lazy2(() => typeOf2(node2.parent, scope)) : void 0;
+    for (const x of node2.items) if (x.is_static && x.name !== void 0) type.statics[x.name] = { type: lazy2(() => memberType(x, scope, type)) };
+    return type;
+  }
+  function memberType(x, scope, this_type, is_generic) {
+    const inner = new Scope(scope, { this_type });
+    if (x.t === "method") {
+      const type = is_generic ? func(signatureOf(x.value, inner)) : functionType(x.value, inner);
+      return x.accessor ? x.accessor === "get" ? type.signatures[0].returns : ANY : type;
+    }
+    return x.type ? convert(x.type, inner) : x.value ? widen(typeOf2(x.value, inner)) : ANY;
+  }
+  function instanceOf(type, args = []) {
+    if (type.k !== "class") return ANY;
+    const { node: node2, scope } = type;
+    if (!args.length && type.instance) return type.instance;
+    const props = {};
+    const result = object(props, { name: node2.name, is_open: node2.is_merged, is_closed: scope === scope.home && !node2.type_params });
+    if (!args.length) type.instance = result;
+    const inner = withTypeParameters(node2.type_params, scope, args);
+    if (node2.parent) {
+      const parent = real(type.parent);
+      const base = real(instanceOf(parent, (node2.parent_args ?? []).map((x) => lazy2(() => convert(x, inner)))));
+      Object.assign(props, base.props);
+      result.is_open ||= base.k !== "object" || base.is_open;
+      type.base = base;
+    }
+    for (const x of node2.items) {
+      if (x.t === "index" || x.name === void 0 && x.t) result.is_open ||= x.t === "index" || x.value?.t !== "block";
+      else if (x.name === "constructor") {
+        for (const y of x.value.params) if (y.is_property) props[y.target.name] = { type: lazy2(() => convert(y.type, inner)) };
+      } else if (!x.is_static && !(x.accessor === "set" && has(props, x.name))) {
+        const { type: other } = has(props, x.name) ? props[x.name] : {};
+        props[x.name] = { type: x.t === "field" && !x.type && !x.value && other ? other : lazy2(() => memberType(x, inner, result, args.length)), optional: x.optional };
+      }
+    }
+    return result;
+  }
+  function constructorsOf(type) {
+    for (let x = real(type); x.k === "class"; x = real(x.parent)) {
+      const nodes = x.node.items.filter((y) => y.name === "constructor" && y.value);
+      const scope = withTypeParameters(x.node.type_params, x.scope, x.node.type_params?.map(() => ANY));
+      if (nodes.length) return (nodes.length > 1 ? nodes.filter((y) => !y.value.body) : nodes).map((y) => signatureOf({ ...y.value, returns: void 0 }, scope));
+      if (!x.parent) return [signature()];
+    }
+  }
+  function property(type, name, node2) {
+    type = real(type);
+    if (type === ANY || type.k === "parameter" || type === OBJECT) return ANY;
+    if (type.k === "union") {
+      const found = [];
+      for (const x of type.types) if (!isNothing(x)) {
+        const y = property(x, name);
+        if (y) found.push(y);
+      }
+      if (found.length || type.types.every(isNothing)) return found.length ? union(found) : ANY;
+    } else if (isNothing(type)) return ANY;
+    else if (type.k === "object" || type.k === "class") {
+      const props = type.props ?? type.statics;
+      if (has(props, name)) return props[name].optional ? union([props[name].type, UNDEFINED]) : props[name].type;
+      if (type.index) return type.index;
+      if (type.props && !Object.keys(props).length) return ANY;
+      if (type.is_open || type.signatures || name in {} || type.k === "class" && (type.parent || name in Function.prototype)) return ANY;
+    } else {
+      const kind = type.k === "literal" || type.k === "primitive" ? nameOf(type) : type.k;
+      const builtin = { string: "String", number: "Number", array: "Array", tuple: "Array" }[kind];
+      const declared = builtin && real(library.types.get(builtin).make(builtin === "Array" ? [itemOf(type)] : [])).props;
+      if (declared && has(declared, name)) return declared[name].type;
+      if (kind === "function" || !PROTOTYPES[kind] || name in PROTOTYPES[kind]) return ANY;
+    }
+    if (node2) {
+      const names = Object.keys(type.props ?? {});
+      report2({ begin: node2.name_begin ?? node2.begin }, `Property '${name}' does not exist on type '${show(type)}'.${suggest(name, names)}`);
+    }
+    return node2 ? ANY : void 0;
+  }
+  function suggest(name, names) {
+    const letters = (x) => [...x.toLowerCase()].sort().join("");
+    const isNear = (x) => {
+      if (letters(x) === letters(name)) return true;
+      const [long, short] = x.length > name.length ? [x, name] : [name, x];
+      let i = 0;
+      while (short[i] === long[i] && i < short.length) i++;
+      return name.length > 2 && (long.slice(i + 1) === short.slice(i) || long.slice(i + 1) === short.slice(i + 1));
+    };
+    const found = names.find(isNear);
+    return found ? ` Did you mean '${found}'?` : "";
+  }
+  function typeOf2(node2, scope, expected) {
+    if (!node2) return UNDEFINED;
+    if (known.has(node2)) return known.get(node2);
+    if (depth > 200) return ANY;
+    const type = within(scope, () => typeOfNode(node2, scope, expected)) ?? ANY;
+    known.set(node2, type);
+    return type;
+  }
+  function typeOfNode(node2, scope, expected) {
+    const of = (x, wanted) => typeOf2(x, scope, wanted);
+    switch (node2.t) {
+      case "literal":
+        return node2.value === null ? NULL : node2.value === void 0 ? ANY : literal(node2.value);
+      case "template":
+        node2.items.forEach((x) => of(x));
+        return STRING;
+      case "unknown":
+        node2.items.forEach((x) => of(x));
+        return ANY;
+      case "yield":
+        of(node2.value);
+        return ANY;
+      case "sequence":
+        return node2.items.map((x) => of(x)).at(-1);
+      case "spread":
+        return of(node2.value);
+      case "function":
+        return functionType(node2, scope, expected && union(membersOf(expected).filter((x) => x.signatures)));
+      case "class": {
+        const type = classType(node2, scope);
+        checkClass(node2, scope, type);
+        return type;
+      }
+      case "jsx":
+        return elementType(node2, scope);
+      case "nonnull":
+        return withoutNothing(of(node2.value));
+      case "name": {
+        const { name } = node2;
+        if (name === "undefined") return UNDEFINED;
+        if (name === "this") return scope.this_type ?? ANY;
+        const found = scope.find("values", name);
+        if (!found && host2.isGlobal && scope.home === root && !/^(arguments|super)$/.test(name) && !host2.isGlobal(name)) report2(node2, `Cannot find name '${name}'.`);
+        return found?.type;
+      }
+      case "as": {
+        const type = node2.type && convert(node2.type, scope);
+        if (node2.is_check) {
+          verify(node2.value, scope, type);
+          return of(node2.value);
+        }
+        if (node2.is_const) return of(node2.value, { k: "constant" });
+        of(node2.value, type);
+        return type;
+      }
+      case "object": {
+        const props = {}, wanted = real(expected);
+        let is_open = false;
+        for (const x of node2.items) {
+          if (x.t === "spread") {
+            const type = real(of(x.value));
+            if (type.k === "object" && !type.is_open) Object.assign(props, type.props);
+            else is_open = true;
+          } else {
+            const known_type = x.name !== void 0 && wanted !== ANY && wanted.k !== "constant" ? union(membersOf(wanted).map((y) => y.props && has(y.props, x.name) ? y.props[x.name].type : y.index ?? NEVER)) : wanted.k === "constant" ? wanted : void 0;
+            const type = of(x.value, known_type === NEVER ? void 0 : known_type);
+            if (x.name === void 0) is_open = true;
+            else props[x.name] = { type: known_type && known_type !== NEVER ? type : widenLiteral(type) };
+          }
+        }
+        return object(props, { is_open });
+      }
+      case "array": {
+        const wanted = real(expected);
+        const candidates = membersOf(wanted);
+        const tuple = wanted.k === "constant" ? wanted : candidates.find((x) => x.k === "tuple");
+        const item = candidates.find((x) => x.k === "array")?.item;
+        const types = node2.items.map((x, i) => {
+          const type = of(x, wanted.k === "constant" ? wanted : tuple ? tuple.items[i] : item);
+          return x?.t === "spread" ? itemOf(type) : tuple || item ? type : widenLiteral(type);
+        });
+        if (tuple && !node2.items.some((x) => x?.t === "spread")) return { k: "tuple", items: types, required: types.length };
+        return array(types.length ? union(types) : ANY);
+      }
+      case "member": {
+        const type = of(node2.object);
+        if (node2.object.t === "name" && !node2.is_optional && !tree.tested?.has(node2.object.name) && !scope.find("values", node2.object.name)?.may_be_tested) {
+          const nothing = membersOf(type).find(isNothing);
+          if (nothing) {
+            report2(node2.object, `'${node2.object.name}' is possibly '${show(nothing)}'.`);
+            return ANY;
+          }
+        }
+        return node2.object.name === "super" ? ANY : property(type, node2.name, node2);
+      }
+      case "index": {
+        const type = real(of(node2.object)), index = real(of(node2.index));
+        if (index.k === "literal" && typeof index.value === "string") return property(type, index.value) ?? ANY;
+        if (type.k === "tuple" && index.k === "literal") return type.items[index.value];
+        return nameOf(index) === "number" ? itemOf(type) : type.index;
+      }
+      case "unary": {
+        const type = of(node2.value);
+        switch (node2.operator) {
+          case "await":
+            return union(membersOf(type).map((x) => x.of ?? x));
+          case "!":
+          case "delete":
+            return BOOLEAN;
+          case "typeof":
+            return STRING;
+          case "void":
+            return UNDEFINED;
+          case "-":
+            if (typeof node2.value.value === "number") return literal(-node2.value.value);
+        }
+        return NUMBER;
+      }
+      case "condition":
+        of(node2.test);
+        return union([of(node2.yes, expected), of(node2.no, expected)]);
+      case "binary": {
+        const { operator } = node2;
+        const a = real(of(node2.left)), b = real(of(node2.right, /^(\|\||&&|\?\?)$/.test(operator) ? expected : void 0));
+        if (operator === "&&") return union([...membersOf(a).filter((x) => x !== BOOLEAN && !/^(object|function|class|array|tuple)$/.test(x.k)), b]);
+        if (operator === "||" || operator === "??") return union([withoutNothing(a), b]);
+        if (/^[=!]==?$/.test(operator)) {
+          for (const x of [node2.left, node2.right]) if (x.t === "name") {
+            const found = scope.find("values", x.name), type = real(found?.type);
+            if (type.k === "primitive" && type !== ANY) found.type = { ...type, is_loose: true };
+          }
+          if (![...membersOf(a), ...membersOf(b)].some((x) => isNothing(x) || x === ANY || x === OBJECT || x.k !== "literal" && x.k !== "primitive") && mismatch(a, b) && mismatch(b, a)) {
+            report2(node2, `This comparison appears to be unintentional because the types '${show(a)}' and '${show(b)}' have no overlap.`);
+          }
+          return BOOLEAN;
+        }
+        if (/^i/.test(operator)) loosen(operator === "in" ? node2.right : node2.left, scope);
+        if (/^([<>]=?|in|instanceof)$/.test(operator)) return BOOLEAN;
+        if (operator === "+") {
+          const names = [a, b].map((x) => membersOf(x).every((y) => nameOf(y) === "number") ? "number" : membersOf(x).every((y) => nameOf(y) === "string") && "string");
+          return names.includes("string") ? STRING : names[0] === "number" && names[1] === "number" ? NUMBER : ANY;
+        }
+        [a, b].forEach((x, i) => {
+          if (membersOf(x).every((y) => /^(string|boolean)$/.test(nameOf(y)) && (y.k === "literal" || y.k === "primitive"))) report2(i ? node2.right : node2.left, `The ${i ? "right" : "left"}-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.`);
+        });
+        return NUMBER;
+      }
+      case "assignment": {
+        const { left, right, operator } = node2;
+        const found = left.t === "name" ? scope.find("values", left.name) : void 0;
+        if (found?.is_constant) report2(left, `Cannot assign to '${left.name}' because it is a constant.`);
+        const wanted = left.t === "object" || left.t === "array" ? ANY : of(left);
+        if (!/^([&|?]{2})?=$/.test(operator)) {
+          of(right);
+          return ANY;
+        }
+        if (!(left.name === "current" && isNothing(real(of(right))))) verify(right, scope, wanted);
+        return of(right);
+      }
+      case "call":
+      case "new":
+        return callType(node2, scope, expected);
+    }
+  }
+  const widenLiteral = (type) => {
+    const x = real(type);
+    return x.k === "literal" && !isNothing(x) ? widen(x) : type;
+  };
+  function callType(node2, scope, expected) {
+    const is_new = node2.t === "new";
+    const callee = real(typeOf2(node2.callee, scope));
+    let signatures = callee.signatures;
+    if (is_new) signatures = callee.k === "class" ? constructorsOf(callee) : void 0;
+    else if (callee.k === "class" && node2.callee.name !== "super") report2(node2, `Value of type '${show(callee)}' is not callable. Did you mean to include 'new'?`);
+    else if (callee.k === "literal" && !isNothing(callee) || callee === STRING || callee === NUMBER || callee === BOOLEAN || callee.k === "array") report2(node2, `This expression is not callable. Type '${show(callee)}' has no call signatures.`);
+    const instance = () => callee.k === "class" ? instanceOf(callee, node2.type_args?.map((x) => convert(x, scope)) ?? callee.node.type_params?.map(() => ANY)) : ANY;
+    if (!signatures?.length || typeof signatures[0].params?.[0] === "string") {
+      node2.args.forEach((x) => typeOf2(x, scope));
+      return is_new ? instance() : ANY;
+    }
+    const { args } = node2, has_spread = args.some((x) => x.t === "spread");
+    const accepts = (x) => has_spread || args.length >= required(x) && (args.length <= x.params.length || x.params.some((p) => p.rest));
+    const [chosen, ...others] = signatures.filter(accepts);
+    if (others.length) {
+      args.forEach((x) => typeOf2(x, scope));
+      return is_new ? instance() : ANY;
+    }
+    if (!chosen) {
+      const counts = signatures.flatMap((x) => [required(x), x.params.length]);
+      const [least, most] = [Math.min(...counts), Math.max(...counts)];
+      report2(args.length > most ? args[most] : node2.callee.name_begin ? { begin: node2.callee.name_begin } : node2, `Expected ${least === most ? least : `${least}-${most}`} arguments, but got ${args.length}.`);
+      args.forEach((x) => typeOf2(x, scope));
+      return is_new ? instance() : signatures[0].type_params ? ANY : signatures[0].returns;
+    }
+    const { type_params, params, returns } = chosen;
+    if (chosen.is_guard) {
+      for (let x = args[0]; x; x = x.object) if (x.t === "name") loosen(x, scope);
+    }
+    const map = /* @__PURE__ */ new Map();
+    type_params?.forEach((x, i) => map.set(x, node2.type_args?.[i] && convert(node2.type_args[i], scope)));
+    const is_free = type_params && !node2.type_args;
+    const known_map = () => new Map([...map].filter((x) => x[1]));
+    const wantedOf = (i) => {
+      const param = params[i] ?? params.at(-1);
+      return !param ? ANY : param.rest ? itemOf(param.type) : param.type;
+    };
+    if (is_free && expected && !isAny(expected)) {
+      const hint = new Map(map);
+      infer(returns, expected, hint);
+      for (const [x, y] of hint) if (y && !isAny(y) && real(y).k !== "parameter" && real(y).k !== "constant") map.set(x, y);
+    }
+    const hinted = new Set(known_map().keys());
+    const isFunction = (x) => x.t === "function" && x.params.some((p) => !p.type);
+    for (const x of [...args.filter((x2) => !isFunction(x2)), ...args.filter(isFunction)]) {
+      if (x.t === "spread") {
+        typeOf2(x, scope);
+        break;
+      }
+      const wanted = wantedOf(args.indexOf(x));
+      const given = typeOf2(x, scope, type_params ? isFunction(x) ? instantiate(wanted, new Map([...map].map(([a, b]) => [a, b ? widenLiteral(widenAll(b)) : ANY]))) : instantiate(wanted, known_map()) : wanted);
+      if (is_free) {
+        const own = new Map([...map].map(([a, b]) => [a, hinted.has(a) ? void 0 : b]));
+        infer(wanted, given, own);
+        for (const [a, b] of own) if (b && !(hinted.has(a) && !mismatch(b, map.get(a)))) {
+          map.set(a, b);
+          hinted.delete(a);
+        }
+      }
+    }
+    for (const [x, y] of map) map.set(x, !y ? x.default || ANY : hinted.has(x) || node2.type_args ? y : isNothing(real(y)) ? ANY : widenLiteral(widenAll(y)));
+    if (!has_spread) args.forEach((x, i) => {
+      const wanted = wantedOf(i), type = type_params ? instantiate(wanted, map) : wanted;
+      if (is_free && membersOf(wanted).some((y) => y.k === "parameter")) return;
+      verify(x, scope, params[i]?.optional ? union([type, UNDEFINED]) : type, (a, b) => `Argument of type '${show(a)}' is not assignable to parameter of type '${show(b)}'.`);
+    });
+    return is_new ? instance() : type_params ? instantiate(returns, map) : returns;
+  }
+  function loosen(node2, scope) {
+    const found = node2.t === "name" && scope.find("values", node2.name);
+    if (found && !found.signatures) found.type = ANY;
+  }
+  const widenAll = (type) => {
+    const x = real(type);
+    return x.k === "union" ? union(x.types.map(widenLiteral)) : type;
+  };
+  function verify(node2, scope, expected, message) {
+    const given = typeOf2(node2, scope, expected);
+    if (!expected) return true;
+    const wanted = real(expected), target = withoutNothing(wanted);
+    if (node2.t === "condition") return [node2.yes, node2.no].every((x) => verify(x, scope, expected, message));
+    if (node2.t === "object" && target.k === "object") {
+      let is_right = true;
+      const names = Object.keys(target.props);
+      for (const x of node2.items) {
+        if (x.t !== "property" || x.name === void 0) continue;
+        if (has(target.props, x.name)) is_right = verify(x.value, scope, target.props[x.name].optional ? union([target.props[x.name].type, UNDEFINED]) : target.props[x.name].type) && is_right;
+        else if (names.length && !target.index && !target.is_open && !target.signatures && !(x.name in {})) {
+          report2(x, `Object literal may only specify known properties, and '${x.name}' does not exist in type '${show(target)}'.${suggest(x.name, names)}`);
+          is_right = false;
+        }
+      }
+      if (!is_right) return false;
+    }
+    if (node2.t === "array" && target.k === "array" && !node2.items.every((x) => !x || x.t === "spread" || verify(x, scope, target.item))) return false;
+    if (node2.t === "function" && node2.is_arrow && node2.body.t !== "block" && !node2.returns && !node2.is_async && target.k === "function" && target.signatures.length === 1) {
+      const returns = real(target.signatures[0].returns);
+      if (returns !== VOID && !verify(node2.body, functionScope(node2, scope), returns)) return false;
+    }
+    const reason = mismatch(given, wanted);
+    if (!reason) return true;
+    report2(node2, !reason.missing && message?.(given, wanted) || explain(reason));
+    return false;
+  }
+  const functionScope = (node2, scope) => {
+    real(functionType(node2, scope).signatures[0].returns);
+    return scope;
+  };
+  function elementType(node2, scope) {
+    const { tag, attributes, children } = node2;
+    const path2 = tag.name.split(".");
+    const is_html = !tag.name || path2.length === 1 && !/^[A-Z_$]/.test(tag.name);
+    const attributeType = (x) => x.value ? void 0 : literal(true);
+    let props;
+    if (!is_html) {
+      const names = path2.slice(1).reduce((x, name) => ({ t: "member", object: x, name, begin: tag.begin }), { t: "name", name: path2[0], begin: tag.begin });
+      props = propsOf(real(typeOf2(names, scope)), node2, scope);
+    }
+    const target = props && real(props);
+    const is_known = target?.k === "object";
+    const given = {};
+    let is_open = false, is_wrong = false;
+    for (const x of attributes) {
+      if (x.t === "spread") {
+        const type2 = real(typeOf2(x.value, scope));
+        if (type2.k === "object" && !type2.is_open) Object.assign(given, type2.props);
+        else is_open = true;
+        continue;
+      }
+      const name = x.name;
+      if (is_known && has(target.props, name)) {
+        const { type: type2, optional } = target.props[name];
+        const wanted = optional ? union([type2, UNDEFINED]) : type2;
+        given[name] = { type: ANY };
+        if (x.value) verify(x.value, scope, wanted, (a, b) => `Type '${show(a)}' is not assignable to type '${show(b)}'.`);
+        else {
+          const reason = mismatch(literal(true), wanted);
+          if (reason) report2(x, explain(reason));
+        }
+        continue;
+      }
+      const type = attributeType(x) ?? typeOf2(x.value, scope);
+      given[name] = { type: widenLiteral(type) };
+      if (is_html) {
+        if (/^on[A-Z]/.test(name) && !isAny(type) && membersOf(type).every((y) => !isNothing(y) && (y.k === "literal" ? y.value !== false : y === STRING || y === NUMBER))) report2(x, `Type '${show(type)}' is not assignable to a function.`);
+      } else if (is_known && !target.is_open && !target.index && !/^(key|ref)$|-/.test(name)) {
+        report2(x, `Property '${name}' does not exist on type '${show(target)}'.${suggest(name, Object.keys(target.props))}`);
+        is_wrong = true;
+      }
+    }
+    for (const x of children) typeOf2(x, scope, is_known && has(target.props, "children") ? target.props.children.type : void 0);
+    if (is_known && !target.is_open) {
+      if (children.length) {
+        if (has(target.props, "children")) given.children = { type: ANY };
+        else if (!target.index) report2(tag, `Property 'children' does not exist on type '${show(target)}'.`);
+      }
+      const missing = Object.keys(target.props).filter((x) => !target.props[x].optional && !has(given, x) && !membersOf(target.props[x].type).includes(UNDEFINED));
+      if (missing.length && !is_open && !is_wrong) report2(tag, missing.length === 1 ? `Property '${missing[0]}' is missing in type '${show(object(given))}' but required in type '${show(target)}'.` : `Type '${show(object(given))}' is missing the following properties from type '${show(target)}': ${missing.join(", ")}`);
+    }
+    return ANY;
+  }
+  function propsOf(component, node2, scope) {
+    if (component.k === "class") return property(instanceOf(component, node2.type_args?.map((x) => convert(x, scope)) ?? component.node.type_params?.map(() => ANY)), "props");
+    if (component.k !== "function" || component.signatures.length > 1) return;
+    const { params, type_params } = component.signatures[0];
+    if (!params.length) return object({}, { name: "{}" });
+    if (!type_params) return params[0].type;
+    const map = new Map(type_params.map((x, i) => [x, node2.type_args?.[i] && convert(node2.type_args[i], scope)]));
+    if (!node2.type_args) for (const x of node2.attributes) {
+      const declared = real(params[0].type).props?.[x.name];
+      if (declared && x.value && x.value.t !== "function") infer(declared.type, widenLiteral(typeOf2(x.value, scope)), map);
+    }
+    return instantiate(params[0].type, new Map([...map].map(([a, b]) => [a, b ?? ANY])));
+  }
+  function check(items, scope) {
+    if (scope !== root) declareAll(items, scope);
+    for (const x of items) checkStatement(x, scope);
+  }
+  function checkStatement(x, scope) {
+    switch (x.t) {
+      case "alias":
+      case "interface":
+      case "ambient":
+      case "export":
+        return;
+      case "import":
+        for (const y of x.names) if (!y.is_type) real(scope.values.get(y.as)?.type);
+        return;
+      case "block":
+        check(x.items, new Scope(scope));
+        return;
+      case "function":
+        functionType(x, scope);
+        return;
+      case "class":
+        checkClass(x, scope, real(scope.values.get(x.name ?? "default").type));
+        return;
+      case "enum":
+        x.items.forEach((y) => y.value && y.value.t !== "name" && y.value.t !== "binary" && typeOf2(y.value, scope));
+        return;
+      case "default":
+        typeOf2(x.value, scope);
+        return;
+      case "return": {
+        let home2 = scope;
+        while (home2 && !home2.returned) home2 = home2.parent;
+        if (!home2) {
+          typeOf2(x.value, scope);
+          return;
+        }
+        if (home2.wanted_return && x.value && !real(typeOf2(x.value, scope, home2.expected_return)).of) verify(x.value, scope, home2.wanted_return);
+        home2.returned.push(x.value ? typeOf2(x.value, scope, home2.expected_return) : UNDEFINED);
+        return;
+      }
+      case "variables":
+        if (!x.is_declared) for (const y of x.items) {
+          if (y.loop || !y.type) typeOf2(y.value, scope);
+          else if (y.value) verify(y.value, scope, convert(y.type, scope));
+        }
+        patterns.get(x)?.forEach(real);
+        return;
+    }
+    typeOf2(x, scope);
+  }
+  function checkClass(node2, scope, type) {
+    const instance = instanceOf(type);
+    for (const x of node2.items) {
+      if (x.t === "index") continue;
+      const inner = new Scope(withTypeParameters(node2.type_params, scope), { this_type: x.is_static ? type : instance });
+      if (x.t === "method") functionType(x.value, inner);
+      else if (x.value?.t === "block") check(x.value.items, inner);
+      else if (x.value) verify(x.value, inner, x.type && convert(x.type, inner));
+    }
+  }
+  library = moduleOf2("", library_tree ??= parseTypeScript(LIBRARY));
+  home = root = moduleOf2(path, tree);
+  check(tree.body, root);
+  while (pending.length) {
+    const [module, analyze] = pending.pop();
+    if (module === root) analyze();
+  }
+  return errors.sort((a, b) => a.index - b.index);
+}
+
+// .tmp/src/types.jsx
+var type_modules = {};
+var timer;
+var dialog;
+var last_report = "";
+function moduleOf(path) {
+  const module = required_scripts[path];
+  if (module?.meta.tree) return { path, tree: module.meta.tree };
+  if (module?.loaded) return { path, names: module.exports };
+  if (!/\.tsx?$/.test(path)) return;
+  if (!(path in type_modules)) {
+    type_modules[path] = void 0;
+    try {
+      type_modules[path] = { path, tree: parseTypeScript(sourceOf(path)) };
+    } catch (e) {
+    }
+  }
+  return type_modules[path];
+}
+var host = {
+  isGlobal: (name) => name in globalThis,
+  load(from2, path) {
+    const object = lilact_default.importObjectPaths[from2];
+    if (object) return { path: from2, names: object, tree: object === lilact_default ? lilactTypes() : void 0 };
+    return moduleOf(joinPaths(path, from2));
+  }
+};
+function checkTypes2(path) {
+  const paths = path === void 0 ? Object.keys(required_scripts) : [path];
+  return paths.flatMap((fileName) => {
+    const { code, meta } = required_scripts[fileName] ?? {};
+    if (!meta?.tree) return [];
+    return findTypeErrors(fileName, code, meta.tree, host).map((x) => ({ name: "TypeError", ...x, fileName, lilact_source: { path: fileName, code } }));
+  });
+}
+function scheduleTypeCheck(path) {
+  delete type_modules[path];
+  if (!lilact_default.debug || timer) return;
+  timer = NATIVE_TIMERS.setTimeout(() => {
+    timer = void 0;
+    const errors = checkTypes2();
+    const report2 = errors.map((x) => [x.fileName, x.lineNumber, x.message].join()).join();
+    if (report2 === last_report) return;
+    last_report = report2;
+    lilact_default.typeErrorHandler(errors);
+  }, 0);
+}
+function typeErrorHandler(errors) {
+  dialog?.remove();
+  dialog = void 0;
+  if (!errors.length) return;
+  const placeOf = ({ fileName, lineNumber }) => `At ${fileName}: Line ${lineNumber + 1}`;
+  for (const x of errors) console.error(`${placeOf(x)}: ${x.message}`);
+  dialog = showDialog(`<h3><red>${errors.length > 1 ? `${errors.length} type errors` : "Type error"}</red></h3>` + errors.slice(0, 20).map((x) => `
+		<b>${escapeHtml(placeOf(x))}</b><br>
+		<span>${escapeHtml(x.message)}</span>
+		<code><pre>${escapeHtml(x.lilact_source.code.split("\n")[x.lineNumber])}</pre></code><br>`).join(""));
+}
+
+// .tmp/src/run.jsx
 function joinPaths(basePath, relativePath) {
   const absolute = relativePath.startsWith("/");
   const parts = (absolute ? "" : basePath).split("/").filter(Boolean);
@@ -2279,16 +4683,16 @@ function joinPaths(basePath, relativePath) {
   }
   return `${absolute ? "/" : ""}${parts.join("/")}`;
 }
-function report(value, path2) {
-  return traceError(value, path2);
+function report(value, path) {
+  return traceError(value, path);
 }
 var required_scripts = {};
-function createModule(path2, {
-  code: code2 = ""
+function createModule(path, {
+  code = ""
 } = {}) {
-  const module2 = {
-    path: path2,
-    code: String(code2),
+  const module = {
+    path,
+    code: String(code),
     mappings: [],
     meta: {},
     exports: {},
@@ -2296,128 +4700,87 @@ function createModule(path2, {
     request: void 0,
     error: void 0
   };
-  required_scripts[path2] = module2;
-  return module2;
+  required_scripts[path] = module;
+  return module;
 }
-function loadModule(path2, options2 = {}) {
-  var _a7, _b, _c, _d;
-  const object = (_a7 = lilact_default.importObjectPaths) == null ? void 0 : _a7[path2];
+function loadModule(path, options = {}) {
+  const object = lilact_default.importObjectPaths?.[path];
   if (object) {
-    return object === lilact_default.emotion ? emotionOf(options2.requirer) : object;
+    return object === lilact_default.emotion ? emotionOf(options.requirer) : object;
   }
-  if ((_b = options2.requirer) == null ? void 0 : _b.path) {
-    path2 = joinPaths(options2.requirer.path, path2);
+  if (options.requirer?.path) {
+    path = joinPaths(options.requirer.path, path);
   }
-  const loadAsync = Boolean(lilact_default[LAZY]) || Boolean(options2.isLazy);
-  const module2 = getOrCreateModule(path2, {});
+  const loadAsync = Boolean(lilact_default[LAZY]) || Boolean(options.isLazy);
+  const module = getOrCreateModule(path, {});
   const isImported = true;
-  addImport(module2, options2.requirer);
-  if (module2.loaded && !options2.forceReload) {
-    return module2.exports;
+  addImport(module, options.requirer);
+  if (module.loaded && !options.forceReload) {
+    return module.exports;
   }
-  if (path2.startsWith("#")) {
-    const element2 = document.getElementById(path2.slice(1));
+  if (path.startsWith("#")) {
+    const element2 = document.getElementById(path.slice(1));
     if (!element2) {
       throw report(
-        new Error(`Required element not found (${path2})`),
-        path2
+        new Error(`Required element not found (${path})`),
+        path
       );
     }
     return run(
       element2.textContent || "",
-      path2,
-      { forceReload: options2.forceReload, isImported }
+      path,
+      { forceReload: options.forceReload, isImported }
     );
   }
   if (loadAsync) {
     lilact_default[LAZY] = false;
-    if (module2.request && !options2.forceReload) {
-      return module2.request;
+    if (module.request && !options.forceReload) {
+      return module.request;
     }
-    return loadAsyncResource(path2, module2, options2);
+    return loadAsyncResource(path, module, options);
   }
-  const resolved = (_d = (_c = lilact_default).resolver) == null ? void 0 : _d.call(_c, path2);
-  if (resolved != null) {
-    return run(
-      String(resolved),
-      path2,
-      { forceReload: options2.forceReload, isImported }
-    );
-  }
-  const request = new XMLHttpRequest();
-  try {
-    request.open("GET", path2, false);
-    request.send(null);
-  } catch (value) {
-    throw report(value, path2);
-  }
-  if (request.status >= 200 && request.status < 300) {
-    return run(
-      request.responseText,
-      path2,
-      { forceReload: true, isImported }
-    );
-  }
-  throw report(
-    new Error(
-      `Unable to load ${path2}: HTTP ${request.status || 0}`
-    ),
-    path2
+  const isResolved = lilact_default.resolver?.(path) != null;
+  return run(
+    sourceOf(path),
+    path,
+    { forceReload: options.forceReload || !isResolved, isImported }
   );
 }
-function require2(path2) {
-  let options2 = {};
-  if (arguments.length === 2 && arguments[1] && typeof arguments[1] === "object") {
-    options2 = arguments[1];
+function sourceOf(path) {
+  const resolved = lilact_default.resolver?.(path);
+  if (resolved != null) return String(resolved);
+  const request = new XMLHttpRequest();
+  try {
+    request.open("GET", path, false);
+    request.send(null);
+  } catch (value) {
+    throw report(value, path);
   }
-  return loadModule(path2, options2);
+  if (request.status >= 200 && request.status < 300) return request.responseText;
+  throw report(
+    new Error(
+      `Unable to load ${path}: HTTP ${request.status || 0}`
+    ),
+    path
+  );
 }
-function makeImportsObject(mod, options2 = {}) {
-  var _a7;
-  (_a7 = mod.importsObject) != null ? _a7 : mod.importsObject = {};
-  for (const key of Object.keys(mod.importsObject)) {
-    delete mod.importsObject[key];
+function require2(path) {
+  let options = {};
+  if (arguments.length === 2 && arguments[1] && typeof arguments[1] === "object") {
+    options = arguments[1];
   }
-  for (const path2 in mod.meta.imports) {
-    const imps = mod.meta.imports[path2];
-    const exps = loadModule(path2, {
-      requirer: mod,
-      forceReload: options2.forceReload
-    });
-    for (const i2 in imps.named_imports) {
-      if (i2 === "") continue;
-      const exportedName = imps.named_imports[i2];
-      if (!Object.prototype.hasOwnProperty.call(exps, exportedName)) {
-        throw new Error(
-          `Imported module does not export any "${i2}".`
-        );
-      }
-      mod.importsObject[i2] = exps[exportedName];
-    }
-    for (const i2 of imps.import_defaults) {
-      if (!Object.prototype.hasOwnProperty.call(exps, "default")) {
-        throw new Error(
-          "Imported module does not export a default."
-        );
-      }
-      mod.importsObject[i2] = exps.default;
-    }
-    for (const i2 of imps.import_stars) {
-      mod.importsObject[i2] = { ...exps };
-    }
-  }
-  return mod.importsObject;
+  return loadModule(path, options);
 }
 function exportEntries(value) {
   return value && typeof value === "object" ? value : { default: value };
 }
 function isComponentEntity(value) {
-  return typeof value === "function" || Boolean(value == null ? void 0 : value[MEMOIZED]);
+  return typeof value === "function" || Boolean(value?.[MEMOIZED]);
 }
-function replaceReloadedExports(previousExports2, nextExports2) {
-  if (!previousExports2) return;
-  const oldExports = exportEntries(previousExports2);
-  const newExports = exportEntries(nextExports2);
+function replaceReloadedExports(previousExports, nextExports) {
+  if (!previousExports) return;
+  const oldExports = exportEntries(previousExports);
+  const newExports = exportEntries(nextExports);
   const replacements = [];
   for (const name of Object.keys(oldExports)) {
     if (isComponentEntity(oldExports[name]) && isComponentEntity(newExports[name])) {
@@ -2427,10 +4790,9 @@ function replaceReloadedExports(previousExports2, nextExports2) {
   replaceAllComponentInstances(replacements);
 }
 function run(jsx, path = `InlineJSX-${++lilact_default.eval_num}`, options = {}) {
-  var _a7, _b, _c;
   let module = required_scripts[path];
   if (isStylesheet(path)) {
-    module != null ? module : module = createModule(path);
+    module ??= createModule(path);
     if (!options.isImported) addImport(module);
     setStylesheet(module, jsx);
     return void 0;
@@ -2479,7 +4841,7 @@ function run(jsx, path = `InlineJSX-${++lilact_default.eval_num}`, options = {})
     globalThis.Lilact = lilact_default;
     globalThis.createComponent = lilact_default.createComponent;
     globalThis.Fragment = lilact_default.Fragment;
-    const result = eval(processed);
+    const result = evaluate(module, processed);
     module.loaded = true;
     endEvaluation(module);
     const nextExports = isEmpty(module.exports) ? result : module.exports;
@@ -2487,54 +4849,53 @@ function run(jsx, path = `InlineJSX-${++lilact_default.eval_num}`, options = {})
     if (!isEmpty(module.exports)) module.last_exports = module.exports;
     replaceReloadedExports(previousExports, nextExports);
     isSuccessful = true;
+    if (module.meta.tree) scheduleTypeCheck(path);
     return nextExports;
   } catch (value) {
     if (value instanceof SyntaxError && !isTracedByBlock(value)) {
       forgetScript(script);
       try {
-        (_b = (_a7 = module.meta).raiseUnclosed) == null ? void 0 : _b.call(_a7);
+        module.meta.raiseUnclosed?.();
       } catch (error3) {
         throw transpileError(error3, module);
       }
       value.lilact_position = locateSyntaxError(processed, script);
     }
     const error2 = report(value, path);
-    (_c = error2.sourcePhase) != null ? _c : error2.sourcePhase = "runtime";
+    error2.sourcePhase ??= "runtime";
     module.error = error2;
     throw error2;
   } finally {
     endModule(module, isSuccessful);
   }
 }
-function transpileError(value, module2) {
-  var _a7, _b;
+function transpileError(value, module) {
   const error2 = asError(value);
-  (_a7 = error2.fileName) != null ? _a7 : error2.fileName = module2.path;
-  (_b = error2.lilact_source) != null ? _b : error2.lilact_source = { path: module2.path, code: module2.code };
+  error2.fileName ??= module.path;
+  error2.lilact_source ??= { path: module.path, code: module.code };
   error2.sourcePhase = "transpile";
-  module2.error = error2;
+  module.error = error2;
   lilact_default.error = error2;
   return error2;
 }
-function getOrCreateModule(path2, options2 = {}) {
-  return required_scripts[path2] || createModule(path2, options2);
+function getOrCreateModule(path, options = {}) {
+  return required_scripts[path] || createModule(path, options);
 }
-function loadAsyncResource(path2, module2, options2 = {}) {
-  var _a7, _b;
+function loadAsyncResource(path, module, options = {}) {
   let source;
   try {
-    const resolved = (_b = (_a7 = lilact_default).resolver) == null ? void 0 : _b.call(_a7, path2);
+    const resolved = lilact_default.resolver?.(path);
     if (resolved == null) {
-      if (module2.code && !module2.loaded) {
-        source = Promise.resolve(module2.code);
+      if (module.code && !module.loaded) {
+        source = Promise.resolve(module.code);
       } else {
-        source = fetch(path2).then((response) => {
+        source = fetch(path).then((response) => {
           if (!response.ok) {
             throw report(
               new Error(
-                `Unable to load ${path2}: HTTP ${response.status}`
+                `Unable to load ${path}: HTTP ${response.status}`
               ),
-              path2
+              path
             );
           }
           return response.text();
@@ -2544,93 +4905,90 @@ function loadAsyncResource(path2, module2, options2 = {}) {
       source = Promise.resolve(resolved);
     }
   } catch (value) {
-    source = Promise.reject(report(value, path2));
+    source = Promise.reject(report(value, path));
   }
   let request;
   request = Promise.resolve(source).then((sourceText) => {
-    module2.code = String(sourceText);
-    return run(module2.code, path2, { ...options2, isImported: true });
-  }).then((result2) => {
-    var _a8;
-    return (_a8 = result2 == null ? void 0 : result2.default) != null ? _a8 : result2;
-  }).catch((error2) => {
-    module2.error = report(error2, path2);
-    throw module2.error;
+    module.code = String(sourceText);
+    return run(module.code, path, { ...options, isImported: true });
+  }).then((result) => result?.default ?? result).catch((error2) => {
+    module.error = report(error2, path);
+    throw module.error;
   }).finally(() => {
-    if (module2.request === request) {
-      module2.request = void 0;
+    if (module.request === request) {
+      module.request = void 0;
     }
   });
-  module2.request = request;
+  module.request = request;
   return request;
 }
 function lazy(factory) {
   let status = "pending";
-  let result2;
+  let result;
   lilact_default[LAZY] = true;
   try {
-    result2 = factory();
+    result = factory();
   } catch (error2) {
     status = "error";
-    result2 = error2;
+    result = error2;
   } finally {
     lilact_default[LAZY] = false;
   }
-  if (lilact_default.isThenable(result2)) {
-    result2.then(
+  if (lilact_default.isThenable(result)) {
+    result.then(
       (value) => {
         status = "success";
-        result2 = value;
+        result = value;
       },
       (error2) => {
         status = "error";
-        result2 = error2;
+        result = error2;
       }
     );
   } else if (status !== "error") {
     status = "success";
   }
   function LazyComponent(props) {
-    var _a7;
     if (status === "pending" || status === "error") {
-      throw result2;
+      throw result;
     }
-    const Component2 = (_a7 = result2 == null ? void 0 : result2.default) != null ? _a7 : result2;
+    const Component2 = result?.default ?? result;
     return createComponent(Component2, { ...props });
   }
   return LazyComponent;
 }
 function scriptTags() {
   return Array.from(
-    document.querySelectorAll('script[type="text/jsx"]')
+    document.querySelectorAll('script[type="text/jsx"], script[type="text/tsx"]')
   ).map((element2) => ({
+    isTyped: element2.type === "text/tsx",
     src: element2.getAttribute("src"),
     content: element2.textContent || ""
   }));
 }
 async function runScripts() {
-  for (const script2 of scriptTags()) {
-    if (script2.src) {
-      await require2(script2.src);
-    } else if (script2.content) {
-      run(script2.content);
+  for (const script of scriptTags()) {
+    if (script.src) {
+      await require2(script.src);
+    } else if (script.content) {
+      run(script.content, script.isTyped ? `InlineTSX-${++lilact_default.eval_num}.tsx` : void 0);
     }
   }
 }
 
 // .tmp/src/errors.jsx
 function number(value) {
-  const result2 = value == null ? NaN : Number(value);
-  return Number.isFinite(result2) ? result2 : null;
+  const result = value == null ? NaN : Number(value);
+  return Number.isFinite(result) ? result : null;
 }
 function isObject(value) {
   return Object(value) === value;
 }
 function asError(value) {
   if (value instanceof Error) return value;
-  if ((value == null ? void 0 : value.error) instanceof Error) return value.error;
+  if (value?.error instanceof Error) return value.error;
   const error2 = new Error(
-    (value == null ? void 0 : value.message) == null ? String(value) : String(value.message)
+    value?.message == null ? String(value) : String(value.message)
   );
   if (isObject(value)) {
     if (value.name) error2.name = value.name;
@@ -2643,33 +5001,32 @@ function asError(value) {
 }
 var MAX_VERSIONS = 10;
 var scripts = /* @__PURE__ */ new Map();
-function registerScript(script2) {
-  var _a7, _b;
-  const versions = [...scripts.values()].filter((x) => x.path === script2.path);
-  const version = ((_b = (_a7 = versions.at(-1)) == null ? void 0 : _a7.version) != null ? _b : 0) + 1;
+function registerScript(script) {
+  const versions = [...scripts.values()].filter((x) => x.path === script.path);
+  const version = (versions.at(-1)?.version ?? 0) + 1;
   if (versions.length > MAX_VERSIONS) forgetScript(versions[0]);
-  script2.version = version;
-  script2.name = version === 1 ? script2.path : `${script2.path}?version=${version}`;
-  scripts.set(script2.name, script2);
-  return script2;
+  script.version = version;
+  script.name = version === 1 ? script.path : `${script.path}?version=${version}`;
+  scripts.set(script.name, script);
+  return script;
 }
-function forgetScript(script2) {
+function forgetScript(script) {
   const { labels } = lilact_default.blocksInfo;
-  scripts.delete(script2.name);
+  scripts.delete(script.name);
   for (const id of Object.keys(labels)) {
-    if (labels[id].script === script2) delete labels[id];
+    if (labels[id].script === script) delete labels[id];
   }
 }
-function scanBlockLabels(code2, path2, script2) {
-  for (const match2 of String(code2).matchAll(
+function scanBlockLabels(code, path, script) {
+  for (const match2 of String(code).matchAll(
     /LILACTBLOCK(\d+):(\d+),(\d+):([^*]+)\*\//gm
   )) {
     lilact_default.blocksInfo.labels[match2[1]] = {
-      path: path2,
+      path,
       line: Number(match2[2]),
       column: Number(match2[3]),
       desc: match2[4],
-      script: script2
+      script
     };
   }
 }
@@ -2696,14 +5053,14 @@ function traceBlock(value, id) {
   return value;
 }
 function isTracedByBlock(value) {
-  return isObject(value) ? traces.has(value) : (thrown_primitive == null ? void 0 : thrown_primitive.value) === value;
+  return isObject(value) ? traces.has(value) : thrown_primitive?.value === value;
 }
 function blockOf(value) {
-  const id = isObject(value) ? traces.get(value) : (thrown_primitive == null ? void 0 : thrown_primitive.value) === value ? thrown_primitive.id : void 0;
+  const id = isObject(value) ? traces.get(value) : thrown_primitive?.value === value ? thrown_primitive.id : void 0;
   return lilact_default.blocksInfo.labels[id];
 }
-function mapLocation(script2, line2, column2) {
-  const { mappings, path: path2, code: code2 } = script2;
+function mapLocation(script, line2, column2) {
+  const { mappings, path, code } = script;
   let low = 0;
   let high = mappings.length;
   while (low < high) {
@@ -2713,73 +5070,69 @@ function mapLocation(script2, line2, column2) {
     else high = mid;
   }
   const mapping = mappings[Math.max(0, low - 1)];
-  if (!mapping) return { path: path2, line: line2, column: column2, code: code2 };
+  if (!mapping) return { path, line: line2, column: column2, code };
   const [generatedLine, generatedColumn, sourceLine, sourceColumn, exact] = mapping;
   return {
-    path: path2,
+    path,
     line: sourceLine,
     column: exact && line2 === generatedLine ? sourceColumn + Math.max(0, column2 - generatedColumn) : sourceColumn,
-    code: code2
+    code
   };
 }
 function stackLocation(stack) {
-  var _a7;
-  for (const text of String(stack != null ? stack : "").split(/\r?\n/)) {
+  for (const text of String(stack ?? "").split(/\r?\n/)) {
     const match2 = text.match(/eval:\/(.*):(\d+):(\d+)\)?$/);
     if (!match2) continue;
     let name = match2[1];
     try {
       name = decodeURI(name);
-    } catch (e) {
+    } catch {
     }
-    const script2 = (_a7 = scripts.get(name)) != null ? _a7 : { path: name.replace(/\?version=\d+$/, ""), mappings: [] };
-    return mapLocation(script2, match2[2] - 1, match2[3] - 1);
+    const script = scripts.get(name) ?? { path: name.replace(/\?version=\d+$/, ""), mappings: [] };
+    return mapLocation(script, match2[2] - 1, match2[3] - 1);
   }
   return null;
 }
 function anonymousLocation(error2, block) {
-  var _a7, _b, _c, _d;
-  const frame = String((_a7 = error2.stack) != null ? _a7 : "").split("\n").find((text) => !text.endsWith("[native code]"));
-  const line2 = number((_b = error2.line) != null ? _b : error2.lineNumber);
-  if (line2 === null || !/^[^@]*@(.* > (eval|Function).*)?$/.test(frame != null ? frame : "")) return null;
-  const position2 = [line2 - 1, Math.max(0, ((_d = number((_c = error2.column) != null ? _c : error2.columnNumber)) != null ? _d : 1) - 1)];
-  return (block == null ? void 0 : block.script) ? mapLocation(block.script, ...position2) : { path: null, line: position2[0], column: position2[1] };
+  const frame = String(error2.stack ?? "").split("\n").find((text) => !text.endsWith("[native code]"));
+  const line2 = number(error2.line ?? error2.lineNumber);
+  if (line2 === null || !/^[^@]*@(.* > (eval|Function).*)?$/.test(frame ?? "")) return null;
+  const position2 = [line2 - 1, Math.max(0, (number(error2.column ?? error2.columnNumber) ?? 1) - 1)];
+  return block?.script ? mapLocation(block.script, ...position2) : { path: null, line: position2[0], column: position2[1] };
 }
 function findLocation(value, error2, runPath, elementLocation) {
-  var _a7, _b, _c, _d, _e, _f, _g;
   const { fileName, lineNumber, columnNumber, lilact_source, lilact_position } = error2;
   if (error2.name === "JSXParserError") {
-    return { path: fileName, line: lineNumber, column: columnNumber, code: lilact_source == null ? void 0 : lilact_source.code };
+    return { path: fileName, line: lineNumber, column: columnNumber, code: lilact_source?.code };
   }
   if (lilact_position) return lilact_position;
   const block = blockOf(value);
-  return (_g = (_e = (_c = (_a7 = stackLocation(error2.stack)) != null ? _a7 : anonymousLocation(error2, block)) != null ? _c : block && { ...block, code: (_b = block.script) == null ? void 0 : _b.code }) != null ? _e : elementLocation && {
+  return stackLocation(error2.stack) ?? anonymousLocation(error2, block) ?? (block && { ...block, code: block.script?.code }) ?? (elementLocation && {
     path: elementLocation[0],
     line: elementLocation[1],
     column: elementLocation[2],
-    code: (_d = required_scripts[elementLocation[0]]) == null ? void 0 : _d.code
-  }) != null ? _g : { path: (_f = lilact_source == null ? void 0 : lilact_source.path) != null ? _f : runPath };
+    code: required_scripts[elementLocation[0]]?.code
+  }) ?? { path: lilact_source?.path ?? runPath };
 }
-function locateSyntaxError(code2, script2) {
+function locateSyntaxError(code, script) {
   const prefix2 = "function _(){";
   const frame = document.createElement("iframe");
   let location = null;
   const listener = (event) => {
-    var _a7;
     event.preventDefault();
     event.stopImmediatePropagation();
     const line2 = event.lineno - 1;
     if (line2 < 0) return;
-    const text = (_a7 = code2.split("\n")[line2]) != null ? _a7 : "";
+    const text = code.split("\n")[line2] ?? "";
     const column2 = event.colno - 1 - (line2 === 0 ? prefix2.length : 0);
-    location = mapLocation(script2, line2, column2 >= 0 && column2 <= text.length ? column2 : text.search(/\S|$/));
+    location = mapLocation(script, line2, column2 >= 0 && column2 <= text.length ? column2 : text.search(/\S|$/));
   };
   frame.hidden = true;
   document.documentElement.append(frame);
   for (const target of [frame.contentWindow, window]) {
     if (location) break;
     const element2 = target.document.createElement("script");
-    element2.textContent = `${prefix2}${code2}
+    element2.textContent = `${prefix2}${code}
 }`;
     target.addEventListener("error", listener, true);
     target.document.documentElement.append(element2);
@@ -2791,62 +5144,52 @@ function locateSyntaxError(code2, script2) {
 }
 var traced_errors = /* @__PURE__ */ new WeakMap();
 function traceError(value, runPath, elementLocation) {
-  if (value == null ? void 0 : value.isTraced) return value;
+  if (value?.isTraced) return value;
   const error2 = asError(value);
   if (traced_errors.has(error2)) {
     return lilact_default.error = traced_errors.get(error2);
   }
-  const { path: path2, line: line2, column: column2, code: code2, desc } = findLocation(value, error2, runPath, elementLocation);
-  const result2 = {
-    fileName: path2 || null,
-    lineNumber: line2 != null ? line2 : null,
-    columnNumber: column2 != null ? column2 : null,
+  const { path, line: line2, column: column2, code, desc } = findLocation(value, error2, runPath, elementLocation);
+  const result = {
+    fileName: path || null,
+    lineNumber: line2 ?? null,
+    columnNumber: column2 ?? null,
     message: error2.message == null ? String(error2) : String(error2.message),
     name: error2.name || "Error",
     stack: error2.stack || null,
-    lilact_source: path2 ? { path: path2, code: code2 } : null,
+    lilact_source: path ? { path, code } : null,
     _error: error2,
     isTraced: true
   };
-  if (desc) result2.label = desc;
-  traced_errors.set(error2, result2);
-  return lilact_default.error = result2;
+  if (desc) result.label = desc;
+  traced_errors.set(error2, result);
+  return lilact_default.error = result;
 }
 function escapeHtml(value) {
-  return String(value != null ? value : "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+  return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
-function sourceExcerpt(code2, line2) {
-  var _a7, _b, _c;
-  if (code2 == null || !Number.isFinite(line2)) return null;
-  const lines = String(code2).split(/\r?\n/);
+function sourceExcerpt(code, line2) {
+  if (code == null || !Number.isFinite(line2)) return null;
+  const lines = String(code).split(/\r?\n/);
   return {
-    before: (_a7 = lines[line2 - 1]) != null ? _a7 : "",
-    current: (_b = lines[line2]) != null ? _b : "",
-    after: (_c = lines[line2 + 1]) != null ? _c : ""
+    before: lines[line2 - 1] ?? "",
+    current: lines[line2] ?? "",
+    after: lines[line2 + 1] ?? ""
   };
 }
-function globalErrorHandler(eventOrError) {
-  var _a7, _b, _c, _d;
-  let value = eventOrError;
-  if (value instanceof PromiseRejectionEvent) value = value.reason;
-  else if (value instanceof ErrorEvent && (value.error != null || isTracedByBlock(value.error))) value = value.error;
-  const error2 = traceError(
-    value,
-    (eventOrError == null ? void 0 : eventOrError.fileName) || (eventOrError == null ? void 0 : eventOrError.filename) || null
-  );
-  const excerpt = sourceExcerpt(
-    (_c = (_a7 = error2.lilact_source) == null ? void 0 : _a7.code) != null ? _c : (_b = required_scripts[error2.fileName]) == null ? void 0 : _b.code,
-    error2.lineNumber
-  );
-  const className = css(`
+function showDialog(html) {
+  const dialog2 = document.createElement("dialog");
+  dialog2.innerHTML = html;
+  dialog2.className = css(`
 		background: #fff;
 		text-shadow: 0 0 3px #fff;
 		-backdrop-filter: blur(20px);
 		border: 1px solid rgba(255,255,255,.25);
 		border-radius: 5px;
 		box-shadow: 0 10px 30px rgba(0,0,0,.35);
-		overflow: hidden;
-		min-width: 400px;
+		overflow: auto;
+		min-width: min(400px, 90vw);
+		max-height: 90vh;
 		width: 66%;
 
 		red {
@@ -2861,12 +5204,30 @@ function globalErrorHandler(eventOrError) {
 			border-radius: 3px;
 		}
 	`);
-  const dialog = document.createElement("dialog");
-  dialog.className = className;
+  document.body.appendChild(dialog2);
+  if (typeof dialog2.showModal === "function") {
+    dialog2.showModal();
+  } else {
+    dialog2.setAttribute("open", "");
+  }
+  return dialog2;
+}
+function globalErrorHandler(eventOrError) {
+  let value = eventOrError;
+  if (value instanceof PromiseRejectionEvent) value = value.reason;
+  else if (value instanceof ErrorEvent && (value.error != null || isTracedByBlock(value.error))) value = value.error;
+  const error2 = traceError(
+    value,
+    eventOrError?.fileName || eventOrError?.filename || null
+  );
+  const excerpt = sourceExcerpt(
+    error2.lilact_source?.code ?? required_scripts[error2.fileName]?.code,
+    error2.lineNumber
+  );
   const location = error2.fileName ? `At ${escapeHtml(error2.fileName)}` : "";
   const line2 = Number.isFinite(error2.lineNumber) ? `: Line ${error2.lineNumber + 1}` : "";
-  const componentStack = error2.componentStackLog || ((_d = error2._error) == null ? void 0 : _d.componentStackLog) || "";
-  dialog.innerHTML = `
+  const componentStack = error2.componentStackLog || error2._error?.componentStackLog || "";
+  const dialog2 = showDialog(`
 		<h3><red>Error!</red></h3>
 		<b>${location}${line2}</b><br><br>
 		<b>${escapeHtml(error2.name)}</b>:
@@ -2881,18 +5242,12 @@ function globalErrorHandler(eventOrError) {
 					<br>
 					<code><pre>${escapeHtml(componentStack)}</pre></code>
 				` : ""}
-	`;
+	`);
   if (excerpt) {
-    const pre = dialog.querySelectorAll("pre");
+    const pre = dialog2.querySelectorAll("pre");
     pre[0].innerText = excerpt.before;
     pre[1].innerText = excerpt.current;
     pre[2].innerText = excerpt.after;
-  }
-  document.body.appendChild(dialog);
-  if (typeof dialog.showModal === "function") {
-    dialog.showModal();
-  } else {
-    dialog.setAttribute("open", "");
   }
   return error2;
 }
@@ -2976,22 +5331,21 @@ function runEffects(effects) {
   for (const effect of effects) effect.run();
 }
 function prepareChildren(children) {
-  if (children == null ? void 0 : children[SLOTS]) return children;
+  if (children?.[SLOTS]) return children;
   if (!Array.isArray(children)) children = children === void 0 ? [] : [children];
   const prepared = [];
   const slots = [];
-  children.forEach((ch2, i2) => {
-    if (ch2 === void 0 || ch2 === null || typeof ch2 === "boolean") return;
-    slots.push(i2);
-    prepared.push(["string", "number", "bigint"].includes(typeof ch2) ? { [TEXT]: String(ch2) } : ch2);
+  children.forEach((ch, i) => {
+    if (ch === void 0 || ch === null || typeof ch === "boolean") return;
+    slots.push(i);
+    prepared.push(["string", "number", "bigint"].includes(typeof ch) ? { [TEXT]: String(ch) } : ch);
   });
   if (prepared.length !== children.length) prepared[SLOTS] = slots;
   return prepared;
 }
 function generateComponentKey(entity) {
-  var _a7;
-  if (entity == null ? void 0 : entity[MEMOIZED]) entity = entity.component;
-  return "::" + (typeof entity === "string" ? entity : ":" + ((_a7 = entity == null ? void 0 : entity.name) != null ? _a7 : ""));
+  if (entity?.[MEMOIZED]) entity = entity.component;
+  return "::" + (typeof entity === "string" ? entity : ":" + (entity?.name ?? ""));
 }
 var Component = class {
   /**
@@ -3070,7 +5424,7 @@ var Component = class {
   */
   get displayName() {
     const entity = this[CORE].entity;
-    if (entity == null ? void 0 : entity.displayName) {
+    if (entity?.displayName) {
       return entity.displayName;
     }
     if (typeof entity === "string") {
@@ -3157,9 +5511,9 @@ var HTMLComponent = class extends Component {
   }
 };
 var RootComponent = class extends HTMLComponent {
+  displayName = "Root";
   constructor(element2, props) {
     super(ROOT_ENTITY, props);
-    __publicField(this, "displayName", "Root");
     if (typeof element2 === "string") {
       element2 = document.querySelector(element2);
     }
@@ -3167,14 +5521,13 @@ var RootComponent = class extends HTMLComponent {
   }
 };
 function createComponent2(entity, props, ...children) {
-  var _a7;
   if (typeof entity !== "string" && typeof entity !== "function") {
     if (typeof entity !== "object" || !entity[MEMOIZED]) {
       throw new Error("Invalid entity for createComponent.");
     }
   }
   props = { ...props };
-  (_a7 = props.key) != null ? _a7 : props.key = generateComponentKey(entity);
+  props.key ??= generateComponentKey(entity);
   props.children = prepareChildren(children.length ? children : props.children);
   return { entity, props, [CORE]: null };
 }
@@ -3221,13 +5574,12 @@ function render(component, element2) {
   return createRoot(element2).render(component);
 }
 function coreOf(target) {
-  var _a7, _b, _c;
-  target = (_a7 = target == null ? void 0 : target.current) != null ? _a7 : target;
-  for (let node3 = target; node3 == null ? void 0 : node3.nodeType; node3 = node3.parentNode) {
-    const core = (_c = (_b = node3[COMPONENT]) == null ? void 0 : _b[CORE]) != null ? _c : rootOf(node3);
+  target = target?.current ?? target;
+  for (let node2 = target; node2?.nodeType; node2 = node2.parentNode) {
+    const core = node2[COMPONENT]?.[CORE] ?? rootOf(node2);
     if (core) return core;
   }
-  if (target == null ? void 0 : target[CORE]) return target[CORE];
+  if (target?.[CORE]) return target[CORE];
   throw new Error("The target should be a component or an element that is drawn by Lilact.");
 }
 function pauseUpdates(target) {
@@ -3267,24 +5619,21 @@ var update_interval_margin = 0;
 // .tmp/src/events.jsx
 var SyntheticEvent = class {
   constructor(nativeEvent, currentTarget) {
-    var _a7;
     this.nativeEvent = nativeEvent;
     this.type = nativeEvent.type;
     this.target = nativeEvent.target || nativeEvent.srcElement || null;
     this.currentTarget = currentTarget || nativeEvent.currentTarget || null;
-    this.timeStamp = (_a7 = nativeEvent.timeStamp) != null ? _a7 : Date.now();
+    this.timeStamp = nativeEvent.timeStamp ?? Date.now();
     this.defaultPrevented = !!nativeEvent.defaultPrevented;
     let propagationStopped = false;
     this.isDefaultPrevented = () => this.defaultPrevented;
     this.isPropagationStopped = () => propagationStopped;
     this.preventDefault = () => {
-      var _a8;
-      (_a8 = nativeEvent.preventDefault) == null ? void 0 : _a8.call(nativeEvent);
+      nativeEvent.preventDefault?.();
       this.defaultPrevented = true;
     };
     this.stopPropagation = () => {
-      var _a8;
-      (_a8 = nativeEvent.stopPropagation) == null ? void 0 : _a8.call(nativeEvent);
+      nativeEvent.stopPropagation?.();
       propagationStopped = true;
     };
     this.persist = () => {
@@ -3323,8 +5672,8 @@ function wrapListener(fn, opts = {}) {
       this || nativeEvent.currentTarget || null
     );
     try {
-      const result2 = fn(event);
-      if (stopPropagationOnTrueReturn && result2 === true) {
+      const result = fn(event);
+      if (stopPropagationOnTrueReturn && result === true) {
         event.stopPropagation();
       }
     } finally {
@@ -3334,21 +5683,21 @@ function wrapListener(fn, opts = {}) {
   };
 }
 function isTypedField(element2) {
-  return (element2 == null ? void 0 : element2.tagName) === "TEXTAREA" || (element2 == null ? void 0 : element2.tagName) === "INPUT" && !["checkbox", "radio", "file"].includes(element2.type);
+  return element2?.tagName === "TEXTAREA" || element2?.tagName === "INPUT" && !["checkbox", "radio", "file"].includes(element2.type);
 }
-function addChangeListener(target, fn, options2 = {}) {
+function addChangeListener(target, fn, options = {}) {
   const listener = (event) => {
     if (event.nativeEvent.type === "input" !== isTypedField(event.target)) return;
     event.type = "change";
     return fn(event);
   };
-  const detachers = ["input", "change"].map((type) => addWrappedEventListener(target, type, listener, options2));
+  const detachers = ["input", "change"].map((type) => addWrappedEventListener(target, type, listener, options));
   return () => detachers.forEach((detach) => detach());
 }
-function addWrappedEventListener(target, type, fn, options2 = {}) {
-  const handler = wrapListener(fn, options2);
-  target.addEventListener(type, handler, options2);
-  return () => target.removeEventListener(type, handler, options2);
+function addWrappedEventListener(target, type, fn, options = {}) {
+  const handler = wrapListener(fn, options);
+  target.addEventListener(type, handler, options);
+  return () => target.removeEventListener(type, handler, options);
 }
 
 // .tmp/src/proptypes.jsx
@@ -3433,8 +5782,8 @@ function createPropTypes() {
     const validator = function validateOneOf(props, propName, componentName, location, propFullName) {
       const value = props[propName];
       if (isNullOrUndefined(value)) return null;
-      for (let i2 = 0; i2 < allowed.length; i2++) {
-        if (value === allowed[i2]) return null;
+      for (let i = 0; i < allowed.length; i++) {
+        if (value === allowed[i]) return null;
       }
       const actual = value === null ? "null" : typeof value;
       return new Error(
@@ -3456,8 +5805,8 @@ function createPropTypes() {
     const validator = function validateOneOfType(props, propName, componentName, location, propFullName) {
       const value = props[propName];
       if (isNullOrUndefined(value)) return null;
-      for (let i2 = 0; i2 < vlist.length; i2++) {
-        const err = vlist[i2](props, propName, componentName, location, propFullName);
+      for (let i = 0; i < vlist.length; i++) {
+        const err = vlist[i](props, propName, componentName, location, propFullName);
         if (err === null) return null;
       }
       return new Error(
@@ -3484,10 +5833,10 @@ function createPropTypes() {
           `Invalid ${location} \`${propFullName}\` of type \`${typeof value}\` supplied to \`${formatComponentName(componentName)}\`, expected an array.`
         );
       }
-      for (let i2 = 0; i2 < value.length; i2++) {
-        const itemPath = `${propFullName}[${i2}]`;
+      for (let i = 0; i < value.length; i++) {
+        const itemPath = `${propFullName}[${i}]`;
         const itemErr = inner(
-          { [propName]: value[i2] },
+          { [propName]: value[i] },
           propName,
           componentName,
           location,
@@ -3518,8 +5867,8 @@ function createPropTypes() {
         );
       }
       const keys = Object.keys(value);
-      for (let i2 = 0; i2 < keys.length; i2++) {
-        const k = keys[i2];
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
         const keyPath = `${propFullName}.${k}`;
         const keyErr = inner(
           { [propName]: value[k] },
@@ -3555,8 +5904,8 @@ function createPropTypes() {
       }
       if (exact) {
         const valueKeys = Object.keys(value);
-        for (let i2 = 0; i2 < valueKeys.length; i2++) {
-          const k = valueKeys[i2];
+        for (let i = 0; i < valueKeys.length; i++) {
+          const k = valueKeys[i];
           if (!Object.prototype.hasOwnProperty.call(spec, k)) {
             const keyPath = `${propFullName}.${k}`;
             return new Error(
@@ -3565,8 +5914,8 @@ function createPropTypes() {
           }
         }
       }
-      for (let i2 = 0; i2 < keys.length; i2++) {
-        const k = keys[i2];
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
         const specValidator = spec[k];
         const nestedVal = value[k];
         const nestedPath = `${propFullName}.${k}`;
@@ -3634,8 +5983,8 @@ function createPropTypes() {
     const specs = typeSpecs;
     const component = formatComponentName(componentName);
     const typeSpecKeys = Object.keys(specs);
-    for (let i2 = 0; i2 < typeSpecKeys.length; i2++) {
-      const propKey = typeSpecKeys[i2];
+    for (let i = 0; i < typeSpecKeys.length; i++) {
+      const propKey = typeSpecKeys[i];
       const validator = specs[propKey];
       if (typeof validator !== "function") continue;
       const fullName = propKey;
@@ -3685,7 +6034,7 @@ function isRendering() {
   return pass !== null;
 }
 function onRollBack(undo) {
-  pass == null ? void 0 : pass.undos.push(undo);
+  pass?.undos.push(undo);
 }
 function commitPass(current) {
   const errors = [];
@@ -3722,7 +6071,7 @@ function renderCores(cores, is_reload = false) {
   const was_reloading = is_reloading;
   const rendered = /* @__PURE__ */ new Set();
   const outer_pass = pass;
-  for (const core of [...cores].sort((a, b2) => depthOf(a) - depthOf(b2))) {
+  for (const core of [...cores].sort((a, b) => depthOf(a) - depthOf(b))) {
     if (core.is_unmounted || rendered.has(core) || holdUpdate(core, is_reload)) continue;
     const current = pass = beginPass();
     is_reloading = is_reload;
@@ -3749,10 +6098,9 @@ function throwAll(errors) {
   if (errors.length) throw errors[0];
 }
 function describeError(core, e) {
-  var _a7;
   const stack = [];
   for (let c = core; c; c = c.parent) stack.push(c);
-  const error2 = isThenable(e) ? e : traceError(e, null, (_a7 = stack.find((c) => c.location)) == null ? void 0 : _a7.location);
+  const error2 = isThenable(e) ? e : traceError(e, null, stack.find((c) => c.location)?.location);
   if (error2.componentStack === void 0 || isThenable(e)) {
     error2.componentStack = stack;
     error2.componentStackLog = stack.map(({ component: { displayName } }) => `in  ${typeof displayName === "function" ? displayName() : displayName}`).join("\n");
@@ -3769,40 +6117,40 @@ function catchError(core, error2, e) {
   return false;
 }
 var ComponentCore = class {
+  /* 
+  
+  	// these are commented so they are not allocated by default. i just wanted to keep a list.
+  
+  	entity = undefined
+  
+  	ref = undefined;
+  
+  	context = undefined;
+  	state = undefined;
+  
+  	container = null;
+  	outlet = null;
+  
+  	depo = new ComponentCache;
+  
+  	element = undefined;
+  	mount_state
+  
+  	next_node
+  	loader_args
+  
+  	is_svg
+  
+  	*/
+  component;
+  props;
   constructor(comp, props) {
-    /* 
-    
-    	// these are commented so they are not allocated by default. i just wanted to keep a list.
-    
-    	entity = undefined
-    
-    	ref = undefined;
-    
-    	context = undefined;
-    	state = undefined;
-    
-    	container = null;
-    	outlet = null;
-    
-    	depo = new ComponentCache;
-    
-    	element = undefined;
-    	mount_state
-    
-    	next_node
-    	loader_args
-    
-    	is_svg
-    
-    	*/
-    __publicField(this, "component");
-    __publicField(this, "props");
     this.component = comp;
     this.props = props || {};
   }
   // Adds a function that is called when the changes are made to the document.
   change(func) {
-    (pass != null ? pass : committing).changes.push([this, func]);
+    (pass ?? committing).changes.push([this, func]);
   }
   pause() {
     if (this.held_updates || this.is_unmounted) return;
@@ -3818,8 +6166,7 @@ var ComponentCore = class {
     return [...held_updates];
   }
   // TODO: should componentDidUpdate be called after arranging/appending the outlet or before?
-  apply(next_props = ((_a7) => (_a7 = this.next_props) != null ? _a7 : this.props)()) {
-    var _a8, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o;
+  apply(next_props = this.next_props ?? this.props) {
     if (!pass) {
       this.next_props = next_props;
       return throwAll(renderCores([this]));
@@ -3830,9 +6177,9 @@ var ComponentCore = class {
       return;
     }
     const start = savePoint();
-    const { is_updated, must_render, is_recovering, props, state, context: context2, element: element2, outlet } = this;
+    const { is_updated, must_render, is_recovering, props, state, context, element: element2, outlet } = this;
     if (outlet) {
-      onRollBack(() => Object.assign(this, { is_updated, must_render, props, state, context: context2, element: element2, outlet }));
+      onRollBack(() => Object.assign(this, { is_updated, must_render, props, state, context, element: element2, outlet }));
     }
     this.is_updated = this.must_render = this.is_recovering = false;
     const { next_state: state_patch } = this;
@@ -3841,33 +6188,33 @@ var ComponentCore = class {
     let next_state = state_patch ? { ...this.state, ...state_patch } : this.state;
     try {
       if (this.outlet && this[MEMOIZED] && !is_updated && !must_render) {
-        if (shallowEqual(this.props, next_props, "children") && shallowEqual((_a8 = this.props) == null ? void 0 : _a8.children, next_props == null ? void 0 : next_props.children)) return;
+        if (shallowEqual(this.props, next_props, "children") && shallowEqual(this.props?.children, next_props?.children)) return;
       }
       if (lilact_default.debug) {
-        if ((_b = this.entity) == null ? void 0 : _b.propTypes) {
+        if (this.entity?.propTypes) {
           PropTypes.checkPropTypes(this.entity.propTypes, next_props, "prop", this.entity.name);
-        } else if ((_c = this.component) == null ? void 0 : _c.propTypes) {
+        } else if (this.component?.propTypes) {
           PropTypes.checkPropTypes(this.component.propTypes, next_props, "prop", this.component.name);
         }
       }
-      const defaultProps = ((_d = this.entity) == null ? void 0 : _d.defaultProps) || ((_f = (_e = this.component) == null ? void 0 : _e.constructor) == null ? void 0 : _f.defaultProps);
+      const defaultProps = this.entity?.defaultProps || this.component?.constructor?.defaultProps;
       if (defaultProps) {
         next_props = {
           ...defaultProps,
           ...next_props || {}
         };
       }
-      if ((next_props == null ? void 0 : next_props.style) && typeof next_props.style === "object" && !next_props.style[CLONED_STYLE]) {
+      if (next_props?.style && typeof next_props.style === "object" && !next_props.style[CLONED_STYLE]) {
         next_props.style = { ...next_props.style, [CLONED_STYLE]: true };
       }
-      if (((_h = (_g = this == null ? void 0 : this.parent) == null ? void 0 : _g.component) == null ? void 0 : _h.context) || ((_j = (_i = this == null ? void 0 : this.parent) == null ? void 0 : _i.component) == null ? void 0 : _j.getChildContext)) {
-        this.context = { ...this.parent.component.context, ...(_l = (_k = this.parent.component).getChildContext) == null ? void 0 : _l.call(_k) };
+      if (this?.parent?.component?.context || this?.parent?.component?.getChildContext) {
+        this.context = { ...this.parent.component.context, ...this.parent.component.getChildContext?.() };
         if (lilact_default.debug && this.component.constructor.contextTypes) {
           PropTypes.checkPropTypes(this.component.constructor.contextTypes, this.context, "context", this.entity.name);
         }
       }
-      if ((_m = this.entity) == null ? void 0 : _m.getDerivedStateFromProps) {
-        const derived_state = this.entity.getDerivedStateFromProps(next_props, next_state != null ? next_state : {});
+      if (this.entity?.getDerivedStateFromProps) {
+        const derived_state = this.entity.getDerivedStateFromProps(next_props, next_state ?? {});
         if (derived_state) next_state = { ...next_state, ...derived_state };
       }
       if (this.component.shouldComponentUpdate && this.outlet && !must_render && !this.component.shouldComponentUpdate(next_props, next_state, this.context)) {
@@ -3887,8 +6234,8 @@ var ComponentCore = class {
           } else {
             this.element = document.createElement(this.entity);
           }
-          if (next_props == null ? void 0 : next_props.defaultValue) this.element.value = String(next_props.defaultValue).slice(0, next_props == null ? void 0 : next_props.maxLength);
-          if (next_props == null ? void 0 : next_props.defaultChecked) this.element.checked = next_props.defaultChecked;
+          if (next_props?.defaultValue) this.element.value = String(next_props.defaultValue).slice(0, next_props?.maxLength);
+          if (next_props?.defaultChecked) this.element.checked = next_props.defaultChecked;
           this.element[COMPONENT] = this.component;
         }
         this.change(() => this.updateElementProps(next_props));
@@ -3902,7 +6249,7 @@ var ComponentCore = class {
       this.props = next_props;
       this.state = next_state;
       this.outlet = this.renderChildren(next_props);
-      (_n = this.scheduled_effects) == null ? void 0 : _n.forEach((x) => x.add());
+      this.scheduled_effects?.forEach((x) => x.add());
       this.scheduled_effects = void 0;
       if (this.element) this.change(() => this.arrangeOutlet());
       if (this.handles) {
@@ -3923,7 +6270,7 @@ var ComponentCore = class {
       delete this.last_snapshot;
     } catch (e) {
       const error2 = describeError(this, e);
-      (_o = this.scheduled_effects) == null ? void 0 : _o.forEach((x) => x.cancel());
+      this.scheduled_effects?.forEach((x) => x.cancel());
       this.scheduled_effects = void 0;
       if (isThenable(e)) {
         if (catchError(this, error2, e)) return;
@@ -3935,8 +6282,7 @@ var ComponentCore = class {
   }
   // Renders the component and what is in it, and returns the cores of its children.
   renderChildren(props) {
-    var _a7, _b;
-    const ref = this.entity[FORWARDED] ? (_a7 = props.ref) != null ? _a7 : null : { current: this.element || this.component };
+    const ref = this.entity[FORWARDED] ? props.ref ?? null : { current: this.element || this.component };
     let outlet;
     if (this.hooks !== void 0) {
       this.hook_index = 0;
@@ -3950,17 +6296,14 @@ var ComponentCore = class {
       outlet = this.component.render(ref);
     }
     if (this.portal) this.element = this.portal;
-    (_b = this.cache) == null ? void 0 : _b.begin();
+    this.cache?.begin();
     const cores = [];
     const renderItem = (item, slot) => {
       if (item === void 0 || item === null || typeof item === "boolean") return;
       if (typeof item === "function") {
         renderItem(this.childFunctionHandler(item), slot);
       } else if (item.constructor.name === "Array") {
-        item.forEach((x, i2) => {
-          var _a8, _b2;
-          return renderItem(x, `${slot}.${(_b2 = (_a8 = item[SLOTS]) == null ? void 0 : _a8[i2]) != null ? _b2 : i2}`);
-        });
+        item.forEach((x, i) => renderItem(x, `${slot}.${item[SLOTS]?.[i] ?? i}`));
       } else {
         if (typeof item !== "object") item = { [TEXT]: String(item) };
         const core = prepareCore(this, item, slot);
@@ -3997,13 +6340,12 @@ var ComponentCore = class {
   }
   // Returns true if the component catches the error of its children.
   handleError(error2, e) {
-    var _a7;
     const { component, entity } = this;
-    if (this.is_unmounted || !component.componentDidCatch && !(entity == null ? void 0 : entity.getDerivedStateFromError)) return false;
+    if (this.is_unmounted || !component.componentDidCatch && !entity?.getDerivedStateFromError) return false;
     if (isThenable(e) && !entity.catchesPromises) return false;
     const { is_updated } = this;
     this.is_updated = false;
-    if (entity == null ? void 0 : entity.getDerivedStateFromError) {
+    if (entity?.getDerivedStateFromError) {
       let state;
       try {
         state = entity.getDerivedStateFromError.call(this, error2);
@@ -4013,25 +6355,23 @@ var ComponentCore = class {
       }
       if (state) component.setState(state);
     }
-    (_a7 = component.componentDidCatch) == null ? void 0 : _a7.call(component, error2, { componentStack: error2.componentStack, componentStackLog: error2.componentStackLog });
+    component.componentDidCatch?.(error2, { componentStack: error2.componentStack, componentStackLog: error2.componentStackLog });
     this.is_recovering = this.is_updated;
-    this.is_updated || (this.is_updated = is_updated);
+    this.is_updated ||= is_updated;
     return true;
   }
   // A root clears its element when it has something to put in it.
   takeElement() {
-    var _a7;
-    (_a7 = root_cores.get(this.element)) == null ? void 0 : _a7.cleanup();
+    root_cores.get(this.element)?.cleanup();
     root_cores.set(this.element, this);
     this.element.innerHTML = "";
   }
   async cleanup() {
-    var _a7, _b, _c, _d, _e, _f, _g, _h;
     if (this.is_unmounted) return;
     this.is_unmounted = true;
     this.resume();
     unregisterComponentCore(this);
-    (_a7 = this.providers) == null ? void 0 : _a7.forEach((x) => x.consumers.delete(this));
+    this.providers?.forEach((x) => x.consumers.delete(this));
     const promises = [];
     const errors = [];
     const attempt = (func) => {
@@ -4041,32 +6381,28 @@ var ComponentCore = class {
         errors.push(e);
       }
     };
-    const ref = ((_b = this.entity) == null ? void 0 : _b[FORWARDED]) ? null : (_c = this.props) == null ? void 0 : _c.ref;
+    const ref = this.entity?.[FORWARDED] ? null : this.props?.ref;
     attempt(() => {
       if (typeof ref === "function") ref(null);
       else if (ref && ref.current === (this.element || this.component)) ref.current = null;
     });
-    attempt(() => {
-      var _a8, _b2;
-      return (_b2 = (_a8 = this.component).componentWillUnmount) == null ? void 0 : _b2.call(_a8);
-    });
-    if (!this.portal && this.entity !== ROOT_ENTITY) (_d = this.element) == null ? void 0 : _d.remove();
-    for (const core of (_e = this.outlet) != null ? _e : []) attempt(() => removeCore(core));
-    for (const c of (_g = (_f = this.props) == null ? void 0 : _f.children) != null ? _g : []) {
-      if (c == null ? void 0 : c.cleanup) attempt(() => c.cleanup());
+    attempt(() => this.component.componentWillUnmount?.());
+    if (!this.portal && this.entity !== ROOT_ENTITY) this.element?.remove();
+    for (const core of this.outlet ?? []) attempt(() => removeCore(core));
+    for (const c of this.props?.children ?? []) {
+      if (c?.cleanup) attempt(() => c.cleanup());
     }
-    for (const h of (_h = this.hooks) != null ? _h : []) {
+    for (const h of this.hooks ?? []) {
       if (typeof h.cleanup === "function") attempt(() => h.cleanup());
     }
     await Promise.all(promises);
     throwAll(errors);
   }
   updateElementProps(patch, force = false) {
-    var _a7, _b, _c, _d, _e, _f, _g;
     const element2 = this.element;
-    const previous = (_a7 = this.applied_props) != null ? _a7 : {};
+    const previous = this.applied_props ?? {};
     if (this.entity === "input") {
-      if (!(patch == null ? void 0 : patch.type)) patch.type = "text";
+      if (!patch?.type) patch.type = "text";
       if (patch.type !== element2.type) {
         element2.type = patch.type;
       }
@@ -4075,9 +6411,9 @@ var ComponentCore = class {
         element2.value = patch.value;
       }
     } else if (this.entity === "option") {
-      if (((_e = (_d = (_c = (_b = this.container) == null ? void 0 : _b.props) == null ? void 0 : _c.value) == null ? void 0 : _d.constructor) == null ? void 0 : _e.name) === "Array") {
+      if (this.container?.props?.value?.constructor?.name === "Array") {
         patch.selected = this.container.props.value.indexOf(patch.value) !== -1;
-      } else if (typeof ((_g = (_f = this.container) == null ? void 0 : _f.props) == null ? void 0 : _g.value) === "string") {
+      } else if (typeof this.container?.props?.value === "string") {
         patch.selected = this.container.props.value === patch.value;
       }
     }
@@ -4090,7 +6426,7 @@ var ComponentCore = class {
       const value = String(patch.value).slice(0, patch.maxLength);
       if (value !== element2.value) element2.value = value;
     }
-    if (patch == null ? void 0 : patch.action) {
+    if (patch?.action) {
       element2.onsubmit = patch.action;
     } else {
       element2.onsubmit = void 0;
@@ -4099,20 +6435,19 @@ var ComponentCore = class {
     this.applied_props = patch;
   }
   updateElementProp(a, al, value, previous) {
-    var _a7, _b, _c, _d, _e;
     const element2 = this.element;
     const event = events_set.has(al) ? al : capture_events_set[al];
     const is_empty = value === void 0 || value === null;
     if (event) {
-      (_a7 = this.event_detachers) != null ? _a7 : this.event_detachers = {};
-      (_c = (_b = this.event_detachers)[al]) == null ? void 0 : _c.call(_b);
+      this.event_detachers ??= {};
+      this.event_detachers[al]?.();
       delete this.event_detachers[al];
       if (typeof value === "function") {
-        const options2 = event === al ? {} : { capture: true };
-        this.event_detachers[al] = event === "onchange" ? addChangeListener(element2, value, options2) : lilact_default.addWrappedEventListener(element2, event.substring(2), value, options2);
+        const options = event === al ? {} : { capture: true };
+        this.event_detachers[al] = event === "onchange" ? addChangeListener(element2, value, options) : lilact_default.addWrappedEventListener(element2, event.substring(2), value, options);
       }
     } else if (a === "dangerouslySetInnerHTML") {
-      if ((value == null ? void 0 : value.__html) !== (previous == null ? void 0 : previous.__html)) element2.innerHTML = (_d = value == null ? void 0 : value.__html) != null ? _d : "";
+      if (value?.__html !== previous?.__html) element2.innerHTML = value?.__html ?? "";
     } else if (a === "style") {
       if (is_empty) {
         element2.removeAttribute("style");
@@ -4130,7 +6465,7 @@ var ComponentCore = class {
     } else if (a === "autoFocus") {
       element2["autofocus"] = toBool(value);
     } else if (al !== "value" || ["input", "textarea", "select"].indexOf(this.entity) === -1) {
-      const name = (_e = attribute_names[a]) != null ? _e : a;
+      const name = attribute_names[a] ?? a;
       if (is_empty || value === false && !a.startsWith("data-") && !a.startsWith("aria-")) {
         element2.removeAttribute(name);
       } else {
@@ -4140,19 +6475,17 @@ var ComponentCore = class {
     }
   }
   updateElementStyle(patch, previous) {
-    var _a7;
     const { style } = this.element;
     for (const x in { ...previous, ...patch }) {
-      let value = (_a7 = patch[x]) != null ? _a7 : "";
+      let value = patch[x] ?? "";
       if (value !== "" && length_css_attributes_set.has(x) && isFinite(value)) value += "px";
       if (x.startsWith("--")) style.setProperty(x, value);
       else style[x] = value;
     }
   }
   updateElementClass(patch = this.props) {
-    var _a7, _b, _c, _d, _e;
-    const text = `${(_b = (_a7 = patch == null ? void 0 : patch.className) != null ? _a7 : patch == null ? void 0 : patch.class) != null ? _b : ""} ${(_d = (_c = this.parent) == null ? void 0 : _c[CHILD_CLASS_ADDENDUM]) != null ? _d : ""}`.trim();
-    if (text === ((_e = this.applied_class) != null ? _e : "")) return;
+    const text = `${patch?.className ?? patch?.class ?? ""} ${this.parent?.[CHILD_CLASS_ADDENDUM] ?? ""}`.trim();
+    if (text === (this.applied_class ?? "")) return;
     this.applied_class = text;
     const names = new Set(text.split(/\s+/g).filter(Boolean));
     const { classList } = this.element;
@@ -4175,8 +6508,7 @@ var ComponentCore = class {
   }
   // it is called after all the changes are made.
   callDidMount(core) {
-    var _a7;
-    if ((_a7 = core.component) == null ? void 0 : _a7.componentDidMount) core.change(() => core.component.componentDidMount());
+    if (core.component?.componentDidMount) core.change(() => core.component.componentDidMount());
   }
   arrangeOutlet() {
     this.next_node = this.element.firstChild;
@@ -4203,27 +6535,25 @@ var ComponentCore = class {
   }
 };
 function removeCore(core) {
-  var _a7;
   if (core.cleanup) return core.cleanup();
-  (_a7 = core.element) == null ? void 0 : _a7.remove();
+  core.element?.remove();
 }
 function checkInnerHTML({ dangerouslySetInnerHTML: value, children }) {
   if (value === void 0 || value === null) return;
   if (typeof value !== "object" || !("__html" in value)) {
     throw new Error("dangerouslySetInnerHTML should be in the form of {__html: ...}.");
   }
-  if (children == null ? void 0 : children.length) {
+  if (children?.length) {
     throw new Error("dangerouslySetInnerHTML can not be used on an element that has children.");
   }
 }
 function prepareCore(parent, core, slot) {
-  var _a7, _b, _c;
   try {
-    (_a7 = parent.cache) != null ? _a7 : parent.cache = new ComponentCache(parent);
+    parent.cache ??= new ComponentCache(parent);
     const isText = core[TEXT] !== void 0;
     const isExistingCore = core instanceof ComponentCore;
     const entity = isText ? void 0 : resolveHotEntity(core.entity);
-    const loc = (_b = core.props) == null ? void 0 : _b[LOCATION];
+    const loc = core.props?.[LOCATION];
     const hasExplicitKey = !isText && core.props && core.props.key !== void 0 && core.props.key !== null;
     let key;
     if (isText) {
@@ -4247,7 +6577,7 @@ function prepareCore(parent, core, slot) {
     if (loc) picked.location = loc;
     return picked;
   } catch (e) {
-    if ((_c = core == null ? void 0 : core.component) == null ? void 0 : _c.componentDidCatch) {
+    if (core?.component?.componentDidCatch) {
       core.component.componentDidCatch(e);
     } else {
       throw e;
@@ -4271,7 +6601,7 @@ function constructFunc(core, parent) {
     if (typeof entity === "string") {
       comp = new HTMLComponent(entity, core.props);
     } else if (isClass(entity)) {
-      if (entity == null ? void 0 : entity.defaultProps) {
+      if (entity?.defaultProps) {
         core.props = {
           ...entity.defaultProps,
           ...core.props
@@ -4299,7 +6629,7 @@ function constructFunc(core, parent) {
         }
       }
     } else if (typeof entity === "function") {
-      if (entity == null ? void 0 : entity.defaultProps) {
+      if (entity?.defaultProps) {
         core.props = {
           ...entity.defaultProps,
           ...core.props
@@ -4571,37 +6901,34 @@ for (const name of [
 var STAGES = ["evaluate", "render", "later"];
 var evaluating = [];
 var { cache: cache2 } = emotion_css_esm_exports;
-function stageOf(module2) {
-  return evaluating.includes(module2) ? "evaluate" : isRendering() ? "render" : "later";
+function stageOf(module) {
+  return evaluating.includes(module) ? "evaluate" : isRendering() ? "render" : "later";
 }
 function createGroup(replaced) {
-  var _a7, _b;
   const sheet2 = new cache2.sheet.constructor({
     key: `${cache2.key}-global`,
     nonce: cache2.sheet.nonce,
     container: cache2.sheet.container,
     speedy: cache2.sheet.isSpeedy
   });
-  sheet2.before = (_b = (_a7 = replaced == null ? void 0 : replaced.sheet.tags[replaced.sheet.tags.length - 1]) == null ? void 0 : _a7.nextSibling) != null ? _b : null;
+  sheet2.before = replaced?.sheet.tags[replaced.sheet.tags.length - 1]?.nextSibling ?? null;
   return { sheet: sheet2, inserted: {}, imports: /* @__PURE__ */ new Set() };
 }
-function currentGroup(module2) {
-  var _a7, _b, _c;
-  const groups = (_a7 = module2.groups) != null ? _a7 : module2.groups = {};
-  const stage = stageOf(module2);
-  const previous = (_b = module2.previous_groups) == null ? void 0 : _b[stage];
+function currentGroup(module) {
+  const groups = module.groups ??= {};
+  const stage = stageOf(module);
+  const previous = module.previous_groups?.[stage];
   if (!groups[stage] || groups[stage].is_old) {
-    const old = (_c = groups[stage]) != null ? _c : previous;
+    const old = groups[stage] ?? previous;
     groups[stage] = createGroup(old);
-    if (old && !module2.previous_groups) old.sheet.flush();
+    if (old && !module.previous_groups) old.sheet.flush();
   }
   return groups[stage];
 }
-function addStyles(module2, args) {
-  var _a7, _b;
-  const { sheet: sheet2, inserted } = currentGroup(module2);
+function addStyles(module, args) {
+  const { sheet: sheet2, inserted } = currentGroup(module);
   const { sheet: main_sheet, inserted: main_inserted } = cache2;
-  if (!((_a7 = sheet2.before) == null ? void 0 : _a7.isConnected)) sheet2.before = (_b = main_sheet.tags[0]) != null ? _b : null;
+  if (!sheet2.before?.isConnected) sheet2.before = main_sheet.tags[0] ?? null;
   cache2.sheet = sheet2;
   cache2.inserted = inserted;
   try {
@@ -4610,13 +6937,12 @@ function addStyles(module2, args) {
     cache2.sheet = main_sheet;
     cache2.inserted = main_inserted;
   }
-  setActive(module2, !module2.is_inactive);
+  setActive(module, !module.is_inactive);
 }
-function setActive(module2, is_active) {
-  var _a7, _b, _c;
-  module2.is_inactive = !is_active;
+function setActive(module, is_active) {
+  module.is_inactive = !is_active;
   for (const stage of STAGES) {
-    for (const tag of (_c = (_b = (_a7 = module2.groups) == null ? void 0 : _a7[stage]) == null ? void 0 : _b.sheet.tags) != null ? _c : []) {
+    for (const tag of module.groups?.[stage]?.sheet.tags ?? []) {
       if (is_active) tag.removeAttribute("media");
       else tag.setAttribute("media", "not all");
     }
@@ -4625,45 +6951,40 @@ function setActive(module2, is_active) {
 function refresh() {
   if (evaluating.length) return;
   const used = /* @__PURE__ */ new Set();
-  const visit = (module2) => {
-    var _a7, _b;
-    if (used.has(module2)) return;
-    used.add(module2);
-    for (const stage of STAGES) (_b = (_a7 = module2.groups) == null ? void 0 : _a7[stage]) == null ? void 0 : _b.imports.forEach(visit);
+  const visit = (module) => {
+    if (used.has(module)) return;
+    used.add(module);
+    for (const stage of STAGES) module.groups?.[stage]?.imports.forEach(visit);
   };
   const modules = Object.values(required_scripts);
-  for (const module2 of modules) if (module2.is_root) visit(module2);
-  for (const module2 of modules) {
-    if (used.has(module2) === Boolean(module2.is_inactive)) setActive(module2, used.has(module2));
+  for (const module of modules) if (module.is_root) visit(module);
+  for (const module of modules) {
+    if (used.has(module) === Boolean(module.is_inactive)) setActive(module, used.has(module));
   }
 }
-function addImport(module2, importer) {
+function addImport(module, importer) {
   if (importer) {
-    currentGroup(importer).imports.add(module2);
-  } else if (!module2.is_root) {
-    module2.is_root = !Object.values(required_scripts).some((x) => STAGES.some((stage) => {
-      var _a7, _b;
-      return (_b = (_a7 = x.groups) == null ? void 0 : _a7[stage]) == null ? void 0 : _b.imports.has(module2);
-    }));
+    currentGroup(importer).imports.add(module);
+  } else if (!module.is_root) {
+    module.is_root = !Object.values(required_scripts).some((x) => STAGES.some((stage) => x.groups?.[stage]?.imports.has(module)));
   }
   refresh();
 }
-function beginModule(module2) {
-  var _a7;
-  module2.previous_groups = (_a7 = module2.groups) != null ? _a7 : {};
-  module2.groups = {};
-  evaluating.push(module2);
+function beginModule(module) {
+  module.previous_groups = module.groups ?? {};
+  module.groups = {};
+  evaluating.push(module);
 }
-function endEvaluation(module2) {
-  const index2 = evaluating.lastIndexOf(module2);
-  if (index2 !== -1) evaluating.splice(index2, 1);
+function endEvaluation(module) {
+  const index = evaluating.lastIndexOf(module);
+  if (index !== -1) evaluating.splice(index, 1);
 }
-function endModule(module2, is_successful) {
-  endEvaluation(module2);
-  const { groups, previous_groups } = module2;
+function endModule(module, is_successful) {
+  endEvaluation(module);
+  const { groups, previous_groups } = module;
   const removed = is_successful ? previous_groups : groups;
-  module2.previous_groups = void 0;
-  if (!is_successful) module2.groups = previous_groups;
+  module.previous_groups = void 0;
+  if (!is_successful) module.groups = previous_groups;
   for (const stage of STAGES) {
     if (!removed[stage]) continue;
     if (is_successful && stage !== "evaluate" && !groups[stage]) {
@@ -4675,40 +6996,39 @@ function endModule(module2, is_successful) {
   }
   refresh();
 }
-function setStylesheet(module2, css2) {
-  module2.code = String(css2);
-  module2.loaded = true;
-  beginModule(module2);
-  addStyles(module2, [module2.code]);
-  endModule(module2, true);
+function setStylesheet(module, css2) {
+  module.code = String(css2);
+  module.loaded = true;
+  beginModule(module);
+  addStyles(module, [module.code]);
+  endModule(module, true);
 }
-function isStylesheet(path2) {
-  return /\.css(\?.*)?$/.test(path2);
+function isStylesheet(path) {
+  return /\.css(\?.*)?$/.test(path);
 }
 var emotions = /* @__PURE__ */ new WeakMap();
-function emotionOf(module2) {
-  if (!module2) return emotion;
-  if (!emotions.has(module2)) {
-    const scoped = { ...emotion, injectGlobal: (...args) => addStyles(module2, args) };
+function emotionOf(module) {
+  if (!module) return emotion;
+  if (!emotions.has(module)) {
+    const scoped = { ...emotion, injectGlobal: (...args) => addStyles(module, args) };
     scoped.default = scoped;
-    emotions.set(module2, scoped);
+    emotions.set(module, scoped);
   }
-  return emotions.get(module2);
+  return emotions.get(module);
 }
 var emotion = {
   ...emotion_css_esm_exports,
   injectGlobal(...args) {
-    const module2 = evaluating[evaluating.length - 1];
-    if (module2) addStyles(module2, args);
+    const module = evaluating[evaluating.length - 1];
+    if (module) addStyles(module, args);
     else injectGlobal(...args);
   },
   flush() {
-    var _a7;
     flush();
-    for (const module2 of Object.values(required_scripts)) {
+    for (const module of Object.values(required_scripts)) {
       for (const stage of STAGES) {
-        const group = (_a7 = module2.groups) == null ? void 0 : _a7[stage];
-        group == null ? void 0 : group.sheet.flush();
+        const group = module.groups?.[stage];
+        group?.sheet.flush();
         if (group) group.inserted = {};
       }
     }
@@ -4765,11 +7085,11 @@ function useCallback(callback, deps) {
   }
   const hk = useHook();
   if (!isEmpty(hk)) {
-    if (deps !== void 0 && (hk == null ? void 0 : hk.deps) !== void 0 && shallowEqual(deps, hk.deps)) {
+    if (deps !== void 0 && hk?.deps !== void 0 && shallowEqual(deps, hk.deps)) {
       return hk.callback;
     }
   }
-  if (hk == null ? void 0 : hk.cleanup) {
+  if (hk?.cleanup) {
     hk.cleanup();
   }
   hk.deps = deps;
@@ -4778,9 +7098,8 @@ function useCallback(callback, deps) {
 }
 function createContext(defaultValue) {
   const prov = function({ value, children }) {
-    var _a7;
     const core = this[CORE];
-    for (const [consumer, seen] of (_a7 = core.consumers) != null ? _a7 : []) {
+    for (const [consumer, seen] of core.consumers ?? []) {
       if (Object.is(seen, value)) continue;
       for (let c = consumer; c && c !== core; c = c.parent) c.must_render = true;
     }
@@ -4791,18 +7110,17 @@ function createContext(defaultValue) {
     Provider: prov
   };
 }
-function useContext(context2) {
-  var _a7, _b;
+function useContext(context) {
   const consumer = lilact_default.current_component[0];
-  let core = consumer == null ? void 0 : consumer.parent;
-  while (core && core.entity !== context2.Provider) {
+  let core = consumer?.parent;
+  while (core && core.entity !== context.Provider) {
     core = core.parent;
   }
-  if (!core) return context2.default;
+  if (!core) return context.default;
   const { value } = core.props;
-  ((_a7 = core.consumers) != null ? _a7 : core.consumers = /* @__PURE__ */ new Map()).set(consumer, value);
-  ((_b = consumer.providers) != null ? _b : consumer.providers = /* @__PURE__ */ new Set()).add(core);
-  return value === void 0 ? context2.default : value;
+  (core.consumers ??= /* @__PURE__ */ new Map()).set(consumer, value);
+  (consumer.providers ??= /* @__PURE__ */ new Set()).add(core);
+  return value === void 0 ? context.default : value;
 }
 function useId(prefix2 = "N") {
   const hk = useHook();
@@ -4870,7 +7188,6 @@ function checkDeps(name, deps) {
   }
 }
 function scheduleEffect(name, effects, effect, deps) {
-  var _a7;
   checkDeps(name, deps);
   const hk = useHook();
   const core = lilact_default.current_component[0];
@@ -4892,9 +7209,9 @@ function scheduleEffect(name, effects, effect, deps) {
   const run2 = () => attempt(async () => {
     if (core.is_unmounted) return;
     if (hk.cleanup) cleanup();
-    let result2 = effect();
-    if (isThenable(result2)) result2 = await result2;
-    hk.cleanup = result2;
+    let result = effect();
+    if (isThenable(result)) result = await result;
+    hk.cleanup = result;
     if (core.is_unmounted) cleanup();
   });
   const scheduled = { cleanup, run: run2 };
@@ -4905,7 +7222,7 @@ function scheduleEffect(name, effects, effect, deps) {
     effects.delete(scheduled);
   };
   onRollBack(cancel);
-  (_a7 = core.scheduled_effects) != null ? _a7 : core.scheduled_effects = [];
+  core.scheduled_effects ??= [];
   core.scheduled_effects.push({ add: () => effects.add(scheduled), cancel });
   NATIVE_TIMERS.clearTimeout(lilact_default.effect_timeout);
   lilact_default.effect_timeout = NATIVE_TIMERS.setTimeout(lilact_default.processEffects, 0);
@@ -4925,7 +7242,7 @@ function useMemo(factory, deps) {
   }
   const hk = useHook();
   if (!isEmpty(hk)) {
-    if (deps !== void 0 && (hk == null ? void 0 : hk.deps) !== void 0 && shallowEqual(deps, hk.deps)) {
+    if (deps !== void 0 && hk?.deps !== void 0 && shallowEqual(deps, hk.deps)) {
       return hk.value;
     }
   }
@@ -4997,14 +7314,12 @@ function useDeferredValue(value, initialValue) {
   return deferred;
 }
 function useImperativeHandle(ref, factory, deps) {
-  var _a7;
   checkDeps("Imperative handle", deps);
   const hk = useHook();
   const core = lilact_default.current_component[0];
   if (hk.ref === ref && deps !== void 0 && hk.deps !== void 0 && shallowEqual(deps, hk.deps)) return;
   const set = () => {
-    var _a8;
-    (_a8 = hk.cleanup) == null ? void 0 : _a8.call(hk);
+    hk.cleanup?.();
     hk.cleanup = void 0;
     hk.ref = ref;
     hk.deps = deps;
@@ -5022,7 +7337,7 @@ function useImperativeHandle(ref, factory, deps) {
       };
     }
   };
-  (_a7 = core.handles) != null ? _a7 : core.handles = [];
+  core.handles ??= [];
   core.handles.push(set);
 }
 function useDebugValue(val, formatter = (x) => x) {
@@ -5065,10 +7380,9 @@ function Transition({
   // but the user should use CSSTransition itself.
   _classNames: classNames
 }) {
-  var _a7, _b, _c, _d, _e, _f;
-  (_b = (_a7 = this[CORE]).is_mounted) != null ? _b : _a7.is_mounted = !mountOnEnter || inProp || appear;
-  (_d = (_c = this[CORE]).is_appeared) != null ? _d : _c.is_appeared = inProp;
-  (_f = (_e = this[CORE]).timer) != null ? _f : _e.timer = null;
+  this[CORE].is_mounted ??= !mountOnEnter || inProp || appear;
+  this[CORE].is_appeared ??= inProp;
+  this[CORE].timer ??= null;
   this[CORE].childFunctionHandler = (func) => {
     return func(this[CORE].mount_state);
   };
@@ -5083,15 +7397,15 @@ function Transition({
   }, []);
   useEffect(() => {
     if (!this[CORE].is_appeared && appear && this[CORE].mount_state === ENTERING && inProp) {
-      onEnter == null ? void 0 : onEnter();
+      onEnter?.();
       requestAnimationFrame(() => {
-        onEntering == null ? void 0 : onEntering(!this[CORE].is_appeared);
+        onEntering?.(!this[CORE].is_appeared);
         clearTimeout(this[CORE].timer);
         this[CORE].timer = setTimeout(() => {
           this[CORE].mount_state = ENTERED;
           this.forceUpdate();
           this[CORE].is_appeared = true;
-          onEntered == null ? void 0 : onEntered(!this[CORE].is_appeared);
+          onEntered?.(!this[CORE].is_appeared);
         }, timeout);
       });
     }
@@ -5100,29 +7414,29 @@ function Transition({
     if (inProp) {
       this[CORE].is_mounted = true;
       if (this[CORE].mount_state === ENTERING || this[CORE].mount_state === ENTERED) return;
-      onEnter == null ? void 0 : onEnter(!this[CORE].is_appeared);
+      onEnter?.(!this[CORE].is_appeared);
       this[CORE].mount_state = ENTERING;
       this.forceUpdate(() => {
-        onEntering == null ? void 0 : onEntering(!this[CORE].is_appeared);
+        onEntering?.(!this[CORE].is_appeared);
         clearTimeout(this[CORE].timer);
         this[CORE].timer = setTimeout(() => {
           this[CORE].mount_state = ENTERED;
           this.forceUpdate();
           this[CORE].is_appeared = true;
-          onEntered == null ? void 0 : onEntered();
+          onEntered?.();
         }, timeout);
       });
     } else {
       if (this[CORE].mount_state === UNMOUNTED || this[CORE].mount_state === EXITING || this[CORE].mount_state === EXITED) return;
-      onExit == null ? void 0 : onExit();
+      onExit?.();
       this[CORE].mount_state = EXITING;
       this.forceUpdate(() => {
-        onExiting == null ? void 0 : onExiting();
+        onExiting?.();
         clearTimeout(this[CORE].timer);
         this[CORE].timer = setTimeout(() => {
           this[CORE].mount_state = EXITED;
           this.forceUpdate();
-          onExited == null ? void 0 : onExited();
+          onExited?.();
           if (unmountOnExit) {
             this[CORE].is_mounted = false;
             this[CORE].mount_state = UNMOUNTED;
@@ -5222,8 +7536,8 @@ function SwitchTransition({
       setExitStarted(false);
     }
   }, [activeKey, mode]);
-  const handleExited = (key) => (node3, isAppearing) => {
-    if (typeof onExited === "function") onExited(node3, isAppearing);
+  const handleExited = (key) => (node2, isAppearing) => {
+    if (typeof onExited === "function") onExited(node2, isAppearing);
     if (key === exitingKeyRef.current) {
       setExitingKey(null);
       if (mode === "out-in") {
@@ -5235,16 +7549,16 @@ function SwitchTransition({
       }
     }
   };
-  const handleEntered = (key) => (node3, isAppearing) => {
-    if (typeof onEntered === "function") onEntered(node3, isAppearing);
+  const handleEntered = (key) => (node2, isAppearing) => {
+    if (typeof onEntered === "function") onEntered(node2, isAppearing);
     if (mode === "in-out") {
       if (key === activeKeyRef.current && exitingKeyRef.current != null) {
         setExitStarted(true);
       }
     }
   };
-  return createComponent("div", { "style": { position: "relative" } }, childArray.map((child, index2) => {
-    const key = isKeyed(child) ? child.props.key : index2;
+  return createComponent("div", { "style": { position: "relative" } }, childArray.map((child, index) => {
+    const key = isKeyed(child) ? child.props.key : index;
     const isIncoming = key === activeKey;
     const isOutgoing = key === exitingKey;
     const inProp = isIncoming ? enterAllowed : isOutgoing ? !exitStarted : false;
@@ -5267,7 +7581,7 @@ __export(redux_exports2, {
 });
 var ReduxContext;
 function Provider({ store, children }) {
-  ReduxContext != null ? ReduxContext : ReduxContext = createContext(null);
+  ReduxContext ??= createContext(null);
   return createComponent(ReduxContext.Provider, { "value": store }, children);
 }
 function useStore() {
@@ -5281,7 +7595,7 @@ function useDispatch() {
   const store = useStore();
   return store.dispatch;
 }
-function useSelector(selector, equalityFn = (a, b2) => a === b2) {
+function useSelector(selector, equalityFn = (a, b) => a === b) {
   const store = useStore();
   const latestSelected = useRef();
   const selectorRef = useRef(selector);
@@ -5369,16 +7683,11 @@ var timer_pause_time;
 var current_timer_idx = 0;
 var timer_list = [];
 var timer_timeout = 0;
-var _a;
-(_a = globalThis.NATIVE_TIMERS) != null ? _a : globalThis.NATIVE_TIMERS = {};
-var _a2;
-(_a2 = NATIVE_TIMERS.setTimeout) != null ? _a2 : NATIVE_TIMERS.setTimeout = globalThis.setTimeout.bind(globalThis);
-var _a3;
-(_a3 = NATIVE_TIMERS.setInterval) != null ? _a3 : NATIVE_TIMERS.setInterval = globalThis.setInterval.bind(globalThis);
-var _a4;
-(_a4 = NATIVE_TIMERS.clearTimeout) != null ? _a4 : NATIVE_TIMERS.clearTimeout = globalThis.clearTimeout.bind(globalThis);
-var _a5;
-(_a5 = NATIVE_TIMERS.clearInterval) != null ? _a5 : NATIVE_TIMERS.clearInterval = globalThis.clearInterval.bind(globalThis);
+globalThis.NATIVE_TIMERS ??= {};
+NATIVE_TIMERS.setTimeout ??= globalThis.setTimeout.bind(globalThis);
+NATIVE_TIMERS.setInterval ??= globalThis.setInterval.bind(globalThis);
+NATIVE_TIMERS.clearTimeout ??= globalThis.clearTimeout.bind(globalThis);
+NATIVE_TIMERS.clearInterval ??= globalThis.clearInterval.bind(globalThis);
 var all_timers = /* @__PURE__ */ new Map();
 function get_bucket(target) {
   let left = 0;
@@ -5411,18 +7720,18 @@ function schedule_next_timer() {
   );
   timer_timeout = NATIVE_TIMERS.setTimeout(run_timer, delay);
 }
-function add_timer(timer, is_repeat = false) {
-  const [bucket_index, bucket] = get_bucket(timer[DUE]);
+function add_timer(timer2, is_repeat = false) {
+  const [bucket_index, bucket] = get_bucket(timer2[DUE]);
   if (!is_repeat) {
     current_timer_idx += 1;
-    timer[IDX] = current_timer_idx;
-    all_timers.set(timer[IDX], timer);
+    timer2[IDX] = current_timer_idx;
+    all_timers.set(timer2[IDX], timer2);
   }
-  bucket.push(timer);
+  bucket.push(timer2);
   if (bucket_index === 0 && timer_pause_time === void 0) {
     schedule_next_timer();
   }
-  return timer[IDX];
+  return timer2[IDX];
 }
 function run_timer() {
   timer_timeout = -1;
@@ -5433,33 +7742,33 @@ function run_timer() {
   }
   const due_timers = [];
   for (const bucket of due_buckets) {
-    for (const timer of bucket) {
-      due_timers.push(timer);
+    for (const timer2 of bucket) {
+      due_timers.push(timer2);
     }
   }
   const errors = [];
-  for (const timer of due_timers) {
-    if (timer[CLEARED] || all_timers.get(timer[IDX]) !== timer) {
-      all_timers.delete(timer[IDX]);
+  for (const timer2 of due_timers) {
+    if (timer2[CLEARED] || all_timers.get(timer2[IDX]) !== timer2) {
+      all_timers.delete(timer2[IDX]);
       continue;
     }
     try {
-      timer[CALLBACK](...timer[ARGS]);
+      timer2[CALLBACK](...timer2[ARGS]);
     } catch (error2) {
       errors.push(error2);
     }
-    if (timer[CLEARED]) {
-      all_timers.delete(timer[IDX]);
+    if (timer2[CLEARED]) {
+      all_timers.delete(timer2[IDX]);
       continue;
     }
-    if (all_timers.get(timer[IDX]) !== timer) {
+    if (all_timers.get(timer2[IDX]) !== timer2) {
       continue;
     }
-    if (timer[REPEAT]) {
-      timer[DUE] = Date.now() + timer[INTERVAL];
-      add_timer(timer, true);
+    if (timer2[REPEAT]) {
+      timer2[DUE] = Date.now() + timer2[INTERVAL];
+      add_timer(timer2, true);
     } else {
-      all_timers.delete(timer[IDX]);
+      all_timers.delete(timer2[IDX]);
     }
   }
   schedule_next_timer();
@@ -5471,8 +7780,8 @@ function run_timer() {
 }
 function resetTimers() {
   NATIVE_TIMERS.clearTimeout(timer_timeout);
-  for (const timer of all_timers.values()) {
-    timer[CLEARED] = true;
+  for (const timer2 of all_timers.values()) {
+    timer2[CLEARED] = true;
   }
   timer_pause_time = void 0;
   current_timer_idx = -1;
@@ -5522,17 +7831,17 @@ function setInterval(callback, interval = 0, ...args) {
   });
 }
 function clearTimeout2(id) {
-  const timer = all_timers.get(id);
-  if (timer !== void 0) {
-    timer[CLEARED] = true;
+  const timer2 = all_timers.get(id);
+  if (timer2 !== void 0) {
+    timer2[CLEARED] = true;
   } else {
     NATIVE_TIMERS.clearTimeout(id);
   }
 }
 function clearInterval(id) {
-  const timer = all_timers.get(id);
-  if (timer !== void 0) {
-    timer[CLEARED] = true;
+  const timer2 = all_timers.get(id);
+  if (timer2 !== void 0) {
+    timer2[CLEARED] = true;
   } else {
     NATIVE_TIMERS.clearInterval(id);
   }
@@ -5596,18 +7905,17 @@ var createURL = (to) => typeof to === "string" ? to : (to.pathname || "") + (to.
 var escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function HashRouter({ children, basename = "" }) {
   const readLocation = () => {
-    var _a7;
     const raw = window.location.hash || "#/";
     const full = raw.slice(1);
     const baseRe = new RegExp("^" + escapeRegExp(basename));
     const withoutBase = full.replace(baseRe, "") || "/";
     const [pathAndSearch, hashPart] = withoutBase.split("#");
-    const [path2, search = ""] = pathAndSearch.split("?");
+    const [path, search = ""] = pathAndSearch.split("?");
     return {
-      pathname: path2 || "/",
+      pathname: path || "/",
       search: search ? "?" + search : "",
       hash: hashPart ? "#" + hashPart : "",
-      state: (_a7 = history.state) == null ? void 0 : _a7.__state
+      state: history.state?.__state
     };
   };
   const [location, setLocation] = useState(readLocation);
@@ -5630,7 +7938,7 @@ function HashRouter({ children, basename = "" }) {
           done = true;
           window.removeEventListener("popstate", onPop);
           window.removeEventListener("hashchange", onHash);
-          fn == null ? void 0 : fn();
+          fn?.();
           resolve();
         };
         const onPop = () => cleanup(() => setLocation(readLocation()));
@@ -5716,8 +8024,8 @@ function NavLink({
 }
 function compilePath(pattern) {
   const paramNames = [];
-  const regexSource = pattern.split("/").filter(Boolean).map((part, i2, parts) => {
-    if (part === "*" && i2 === parts.length - 1) return "(?:/(.*))?";
+  const regexSource = pattern.split("/").filter(Boolean).map((part, i, parts) => {
+    if (part === "*" && i === parts.length - 1) return "(?:/(.*))?";
     if (part.startsWith(":")) {
       paramNames.push(part.slice(1));
       return "/([^/]+)";
@@ -5732,28 +8040,27 @@ function matchPath(pattern, pathname) {
   const m = regex.exec(pathname);
   if (!m) return { matched: false };
   const params = {};
-  paramNames.forEach((n, i2) => params[n] = decodeURIComponent(m[i2 + 1] || ""));
+  paramNames.forEach((n, i) => params[n] = decodeURIComponent(m[i + 1] || ""));
   if (m.length > paramNames.length + 1) {
     params["*"] = m[paramNames.length + 1] ? decodeURIComponent(m[paramNames.length + 1]) : void 0;
   }
   return { matched: true, params };
 }
-function Route({ path: path2, element: element2 = null, children }) {
+function Route({ path, element: element2 = null, children }) {
   return null;
 }
 function Routes({ children }) {
-  var _a7;
   const location = useLocation();
   const parentParams = useParams();
   const pathname = location.pathname || "/";
   const routes = Children.toArray(children);
-  for (let i2 = 0; i2 < routes.length; i2++) {
-    const route = routes[i2];
+  for (let i = 0; i < routes.length; i++) {
+    const route = routes[i];
     if (!route.props) continue;
-    const path2 = route.props.path === void 0 ? null : route.props.path;
-    const element2 = (_a7 = route.props.element) != null ? _a7 : null;
+    const path = route.props.path === void 0 ? null : route.props.path;
+    const element2 = route.props.element ?? null;
     const childRoutes = route.props.children;
-    const { matched, params: ownParams } = matchPath(path2, pathname);
+    const { matched, params: ownParams } = matchPath(path, pathname);
     if (matched) {
       const params = { ...parentParams, ...ownParams };
       if (element2) {
@@ -5805,12 +8112,8 @@ function Spinner({
 			`));
 }
 var ErrorBoundary = class extends Component {
-  constructor() {
-    super(...arguments);
-    __publicField(this, "displayName", "ErrorBoundary");
-    __publicField(this, "state", { hasError: false, error: null });
-    __publicField(this, "reset", () => this.setState({ hasError: false, error: null }));
-  }
+  displayName = "ErrorBoundary";
+  state = { hasError: false, error: null };
   static getDerivedStateFromError(error2) {
     return { hasError: true, error: error2 };
   }
@@ -5822,6 +8125,7 @@ var ErrorBoundary = class extends Component {
       console.error("onError threw", e);
     }
   }
+  reset = () => this.setState({ hasError: false, error: null });
   render() {
     const { Fallback, children } = this.props;
     if (this.state.hasError) return createComponent(Fallback, { "error": this.state.error, "reset": this.reset });
@@ -5829,9 +8133,12 @@ var ErrorBoundary = class extends Component {
   }
 };
 var Suspense = class extends Component {
+  displayName = "Suspense";
+  /** @ignore */
+  static catchesPromises = true;
+  static defaultProps = { minDelay: 200, minShowTime: 300 };
   constructor(props) {
     super(props);
-    __publicField(this, "displayName", "Suspense");
     this.state = { showingFallback: false };
     this._pending = /* @__PURE__ */ new Set();
     this._delayTimer = null;
@@ -5919,9 +8226,6 @@ var Suspense = class extends Component {
     return createComponent(Fragment, {}, this.props.children);
   }
 };
-/** @ignore */
-__publicField(Suspense, "catchesPromises", true);
-__publicField(Suspense, "defaultProps", { minDelay: 200, minShowTime: 300 });
 function DragHandle({
   onDelta,
   onStart,
@@ -5954,7 +8258,7 @@ function DragHandle({
   }, []);
   const endDrag = useCallback((reason = "up") => {
     if (!draggingRef.current) return;
-    onEnd == null ? void 0 : onEnd(reason);
+    onEnd?.(reason);
     resetDrag();
   }, [onEnd, resetDrag]);
   const onPointerDown = useCallback((e) => {
@@ -5966,17 +8270,17 @@ function DragHandle({
     lastClientXRef.current = e.clientX;
     lastClientYRef.current = e.clientY;
     setIsDragging(true);
-    onStart == null ? void 0 : onStart(data);
+    onStart?.(data);
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
-    } catch (e2) {
+    } catch {
     }
   }, [onStart]);
   const onPointerMove = useCallback((e) => {
     if (!draggingRef.current) return;
     if (activePointerIdRef.current !== e.pointerId) return;
     const { dx, dy } = computeDeltaFromStart(e.clientX, e.clientY);
-    onDelta == null ? void 0 : onDelta(dx, dy, data);
+    onDelta?.(dx, dy, data);
     lastClientXRef.current = e.clientX;
     lastClientYRef.current = e.clientY;
   }, [computeDeltaFromStart, onDelta]);
@@ -6044,21 +8348,18 @@ var SplitPane = forwardRef(function SplitPane2({
     const { w: w2, h: h2 } = sizeRef.current;
     if (modeNow === "vertical" ? h2 <= 0 : w2 <= 0) {
       if (position2 == null) setInternalPos(next2);
-      onSizeChange == null ? void 0 : onSizeChange(next2);
+      onSizeChange?.(next2);
       return;
     }
     const clamped = clampWithSize(next2, modeNow, w2, h2);
     if (position2 == null) setInternalPos(clamped);
     effectivePosRef.current = clamped;
-    onSizeChange == null ? void 0 : onSizeChange(clamped);
+    onSizeChange?.(clamped);
   };
   useImperativeHandle(ref, () => ({
     setPosition,
     setMode: (nextMode) => setInternalMode(nextMode === "vertical" ? "vertical" : "horizontal"),
-    getPosition: () => {
-      var _a7;
-      return (_a7 = effectivePosRef.current) != null ? _a7 : posResolved;
-    },
+    getPosition: () => effectivePosRef.current ?? posResolved,
     getMode: () => internalModeRef.current
   }));
   const didInitRef = useRef(false);
@@ -6066,7 +8367,6 @@ var SplitPane = forwardRef(function SplitPane2({
     const el = containerRef.current;
     if (!el) return;
     const ro = new ResizeObserver((entries) => {
-      var _a7;
       const rect = el.getBoundingClientRect();
       const prev2 = sizeRef.current;
       const nextSize = { w: rect.width, h: rect.height };
@@ -6080,11 +8380,11 @@ var SplitPane = forwardRef(function SplitPane2({
         const clamped = clampWithSize(raw, modeNow, nextSize.w, nextSize.h);
         if (position2 == null) setInternalPos(clamped);
         effectivePosRef.current = clamped;
-        onSizeChange == null ? void 0 : onSizeChange(clamped);
+        onSizeChange?.(clamped);
         return;
       }
       if (!hadSize || !hasSizeNow) return;
-      const p2 = (_a7 = effectivePosRef.current) != null ? _a7 : posResolved;
+      const p2 = effectivePosRef.current ?? posResolved;
       const rp = resizePolicyRef.current;
       const s = splitterSize;
       if (rp === "fixFirst") {
@@ -6134,9 +8434,8 @@ var SplitPane = forwardRef(function SplitPane2({
     if (!dragging) startPosRef.current = posResolved;
   }, [posResolved, dragging]);
   const handleStart = () => {
-    var _a7;
     setDragging(true);
-    startPosRef.current = (_a7 = effectivePosRef.current) != null ? _a7 : posResolved;
+    startPosRef.current = effectivePosRef.current ?? posResolved;
   };
   const handleDelta = (x, y) => {
     const modeNow = internalModeRef.current;
@@ -6278,22 +8577,22 @@ var clamp = function(v, min, max, size, splitterSize) {
 // .tmp/src/vlq.js
 var char_to_integer = {};
 var integer_to_char = {};
-"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=".split("").forEach(function(char2, i2) {
-  char_to_integer[char2] = i2;
-  integer_to_char[i2] = char2;
+"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=".split("").forEach(function(char2, i) {
+  char_to_integer[char2] = i;
+  integer_to_char[i] = char2;
 });
 function encode(...value) {
   if (typeof value === "number") {
     return encode_integer(value);
   }
-  let result2 = "";
-  for (let i2 = 0; i2 < value.length; i2 += 1) {
-    result2 += encode_integer(value[i2]);
+  let result = "";
+  for (let i = 0; i < value.length; i += 1) {
+    result += encode_integer(value[i]);
   }
-  return result2;
+  return result;
 }
 function encode_integer(num) {
-  let result2 = "";
+  let result = "";
   if (num < 0) {
     num = -num << 1 | 1;
   } else {
@@ -6305,9 +8604,9 @@ function encode_integer(num) {
     if (num > 0) {
       clamped |= 32;
     }
-    result2 += integer_to_char[clamped];
+    result += integer_to_char[clamped];
   } while (num > 0);
-  return result2;
+  return result;
 }
 
 // .tmp/src/expscan.js
@@ -6315,71 +8614,59 @@ var continuing_keywords = /* @__PURE__ */ new Set(["in", "instanceof"]);
 var unary_keywords = /* @__PURE__ */ new Set(["typeof", "void", "delete", "new", "await", "yield", "extends", ...continuing_keywords]);
 var isIdentifier = (text) => /^[$_\p{ID_Start}][$_\u200C\u200D\p{ID_Continue}]*$/u.test(text);
 var isOperator = (text) => /^[^\w$\s\]})"'`#\\\u0080-\uffff]/.test(text) && text !== "++" && text !== "--";
-var hasNewline = (node3) => node3.type === "comment" || node3.text.includes("\n");
-function isBlank(node3) {
-  return node3.type === "comment" || node3.type === "token" && node3.text.trim() === "";
+var hasNewline = (node2) => node2.type === "comment" || node2.text.includes("\n");
+function isBlank(node2) {
+  return node2.type === "comment" || node2.type === "token" && node2.text.trim() === "";
 }
-function expressionEnd(nodes, index2, is_statement) {
-  var _a7;
+function expressionEnd(nodes, index, is_statement) {
   let brackets = 0, conditions = 0, last, newline = -1;
-  for (let i2 = index2; i2 < nodes.length; i2++) {
-    const node3 = nodes[i2];
-    if (isBlank(node3)) {
-      if (hasNewline(node3) && newline === -1) newline = i2;
+  for (let i = index; i < nodes.length; i++) {
+    const node2 = nodes[i];
+    if (isBlank(node2)) {
+      if (hasNewline(node2) && newline === -1) newline = i;
       continue;
     }
-    if (node3.type === "code") return i2;
-    const text = node3.type === "token" ? node3.text : "";
+    if (node2.type === "code") return i;
+    const text = node2.type === "token" ? node2.text : "";
     if (is_statement && newline !== -1 && !brackets && last) {
       const is_open = last.type === "token" && (isOperator(last.text) || unary_keywords.has(last.text));
-      const is_continued = text ? isOperator(text) && text !== "!" && text !== "~" || continuing_keywords.has(text) : node3.type === "parenthesis" || node3.is_template;
+      const is_continued = text ? isOperator(text) && text !== "!" && text !== "~" || continuing_keywords.has(text) : node2.type === "parenthesis" || node2.is_template;
       if (!is_open && !is_continued) return newline;
     }
     newline = -1;
     if (text === "[") brackets++;
-    else if (text === "]" && --brackets < 0) return i2;
+    else if (text === "]" && --brackets < 0) return i;
     else if (!brackets) {
-      if (text === "," || text === ";" || text === "}") return i2;
-      if (text === "?" || text === "?." && /^\d/.test((_a7 = nodes[i2 + 1]) == null ? void 0 : _a7.text)) conditions++;
-      else if (text === ":" && --conditions < 0) return i2;
+      if (text === "," || text === ";" || text === "}") return i;
+      if (text === "?" || text === "?." && /^\d/.test(nodes[i + 1]?.text)) conditions++;
+      else if (text === ":" && --conditions < 0) return i;
     }
-    last = node3;
+    last = node2;
   }
   return nodes.length;
 }
-function processImportExports(nodes, jsx2, meta, appendix, raiseError2) {
-  var _a7, _b, _c, _d;
-  (_a7 = meta.imports) != null ? _a7 : meta.imports = {};
-  (_b = meta.imported_names) != null ? _b : meta.imported_names = /* @__PURE__ */ new Set();
+function processImportExports(nodes, jsx, meta, appendix, raiseError2) {
+  meta.imports ??= {};
+  meta.imported_names ??= /* @__PURE__ */ new Set();
   const out = [];
-  const next2 = (i2, step = 1) => {
+  const next2 = (i, step = 1) => {
     do
-      i2 += step;
-    while (nodes[i2] && isBlank(nodes[i2]));
-    return i2;
+      i += step;
+    while (nodes[i] && isBlank(nodes[i]));
+    return i;
   };
-  const is = (i2, text) => {
-    var _a8;
-    return ((_a8 = nodes[i2]) == null ? void 0 : _a8.type) === "token" && nodes[i2].text === text;
-  };
-  const isName = (i2) => {
-    var _a8;
-    return ((_a8 = nodes[i2]) == null ? void 0 : _a8.type) === "token" && isIdentifier(nodes[i2].text);
-  };
-  const isString = (i2) => {
-    var _a8;
-    return ((_a8 = nodes[i2]) == null ? void 0 : _a8.type) === "string";
-  };
-  const source = (i2) => jsx2.substring(nodes[i2].begin, nodes[i2].end);
+  const is = (i, text) => nodes[i]?.type === "token" && nodes[i].text === text;
+  const isName = (i) => nodes[i]?.type === "token" && isIdentifier(nodes[i].text);
+  const isString = (i) => nodes[i]?.type === "string";
+  const source = (i) => jsx.substring(nodes[i].begin, nodes[i].end);
   const parseNames = (block, what) => {
-    var _a8, _b2, _c2;
     const names = [];
-    const items = ((_a8 = block.out) != null ? _a8 : []).filter((x) => !isBlank(x)).slice(1, -1);
-    for (let i2 = 0; i2 < items.length; i2++) {
-      const name = items[i2].text;
+    const items = (block.out ?? []).filter((x) => !isBlank(x)).slice(1, -1);
+    for (let i = 0; i < items.length; i++) {
+      const name = items[i].text;
       let alias = name;
-      if (((_b2 = items[i2 + 1]) == null ? void 0 : _b2.text) === "as") alias = (_c2 = items[i2 += 2]) == null ? void 0 : _c2.text;
-      if (!isIdentifier(name != null ? name : "") || !isIdentifier(alias != null ? alias : "") || ++i2 < items.length && items[i2].text !== ",") {
+      if (items[i + 1]?.text === "as") alias = items[i += 2]?.text;
+      if (!isIdentifier(name ?? "") || !isIdentifier(alias ?? "") || ++i < items.length && items[i].text !== ",") {
         raiseError2(`Incorrect ${what} properties definition`, block.begin);
       }
       names.push([name, alias]);
@@ -6387,147 +8674,144 @@ function processImportExports(nodes, jsx2, meta, appendix, raiseError2) {
     return names;
   };
   const processImport = (begin) => {
-    var _a8, _b2, _c2, _d2;
     const defaults = [], stars = [], names = [];
-    let i2 = next2(begin);
-    if (!isString(i2)) {
+    let i = next2(begin);
+    if (!isString(i)) {
       while (true) {
-        if (is(i2, "*") && is(next2(i2), "as") && isName(next2(next2(i2)))) {
-          i2 = next2(next2(i2));
-          stars.push(nodes[i2].text);
-        } else if (((_a8 = nodes[i2]) == null ? void 0 : _a8.type) === "js") names.push(...parseNames(nodes[i2], "import"));
-        else if (isName(i2)) defaults.push(nodes[i2].text);
+        if (is(i, "*") && is(next2(i), "as") && isName(next2(next2(i)))) {
+          i = next2(next2(i));
+          stars.push(nodes[i].text);
+        } else if (nodes[i]?.type === "js") names.push(...parseNames(nodes[i], "import"));
+        else if (isName(i)) defaults.push(nodes[i].text);
         else return;
-        i2 = next2(i2);
-        if (!is(i2, ",")) break;
-        i2 = next2(i2);
+        i = next2(i);
+        if (!is(i, ",")) break;
+        i = next2(i);
       }
-      if (!is(i2, "from")) return;
-      i2 = next2(i2);
-      if (!isString(i2)) return;
+      if (!is(i, "from")) return;
+      i = next2(i);
+      if (!isString(i)) return;
     }
-    const src = source(i2);
-    const code2 = [
+    const src = source(i);
+    const code = [
       ...stars.map((x) => `const ${x} = require(${src},{requirer:module});`),
       ...defaults.map((x) => `const ${x} = require(${src},{requirer:module, checkExport: ['default']}).default;`)
     ];
     if (names.length) {
-      code2.push(`const {${names.map(([a, b2]) => a === b2 ? a : `${a}:${b2}`)}} = require(${src}, {checkExport: [${names.map(([a]) => `'${a}'`)}],requirer:module});`);
-    } else if (!code2.length) code2.push(`require(${src},{requirer:module});`);
-    const imports = (_d2 = (_b2 = meta.imports)[_c2 = src.slice(1, -1)]) != null ? _d2 : _b2[_c2] = { import_stars: [], import_defaults: [], named_imports: {} };
+      code.push(`const {${names.map(([a, b]) => a === b ? a : `${a}:${b}`)}} = require(${src}, {checkExport: [${names.map(([a]) => `'${a}'`)}],requirer:module});`);
+    } else if (!code.length) code.push(`require(${src},{requirer:module});`);
+    const imports = meta.imports[src.slice(1, -1)] ??= { import_stars: [], import_defaults: [], named_imports: {} };
     imports.import_stars.push(...stars);
     imports.import_defaults.push(...defaults);
     for (const [name, alias] of names) imports.named_imports[alias] = name;
     if (!stars.length && !defaults.length && !names.length) imports.named_imports[""] = src;
     for (const x of [...stars, ...defaults, ...names.map((x2) => x2[1])]) meta.imported_names.add(x);
-    out.push({ type: "code", text: code2.join(" "), begin: nodes[begin].begin });
-    return i2 + 1;
+    out.push({ type: "code", text: code.join(" "), begin: nodes[begin].begin });
+    return i + 1;
   };
   const processExport = (begin) => {
-    var _a8, _b2, _c2;
     const position2 = nodes[begin].begin;
-    const code2 = (text) => ({ type: "code", text, begin: position2 });
-    const exportLater = (name, alias = name) => appendix.push(code2(`module.exports.${alias} = ${name};`));
-    let i2 = next2(begin);
-    if (is(i2, "*")) {
+    const code = (text) => ({ type: "code", text, begin: position2 });
+    const exportLater = (name, alias = name) => appendix.push(code(`module.exports.${alias} = ${name};`));
+    let i = next2(begin);
+    if (is(i, "*")) {
       let name;
-      if (is(next2(i2), "as")) {
-        i2 = next2(next2(i2));
-        name = (_a8 = nodes[i2]) == null ? void 0 : _a8.text;
+      if (is(next2(i), "as")) {
+        i = next2(next2(i));
+        name = nodes[i]?.text;
       }
-      if (!is(next2(i2), "from")) return;
-      i2 = next2(next2(i2));
-      if (!isString(i2)) return;
-      const call = `require(${source(i2)},{requirer:module})`;
-      out.push(code2(name ? `module.exports.${name} = ${call};` : `Object.assign(module.exports, ${call});`));
-      return i2 + 1;
+      if (!is(next2(i), "from")) return;
+      i = next2(next2(i));
+      if (!isString(i)) return;
+      const call = `require(${source(i)},{requirer:module})`;
+      out.push(code(name ? `module.exports.${name} = ${call};` : `Object.assign(module.exports, ${call});`));
+      return i + 1;
     }
-    if (((_b2 = nodes[i2]) == null ? void 0 : _b2.type) === "js") {
-      const names = parseNames(nodes[i2], "export");
-      if (is(next2(i2), "from") && isString(next2(next2(i2)))) {
-        i2 = next2(next2(i2));
-        out.push(code2(`{ const from = require(${source(i2)},{requirer:module}); ${names.map(([a, b2]) => `module.exports.${b2} = from.${a};`).join(" ")} }`));
+    if (nodes[i]?.type === "js") {
+      const names = parseNames(nodes[i], "export");
+      if (is(next2(i), "from") && isString(next2(next2(i)))) {
+        i = next2(next2(i));
+        out.push(code(`{ const from = require(${source(i)},{requirer:module}); ${names.map(([a, b]) => `module.exports.${b} = from.${a};`).join(" ")} }`));
       } else for (const [name, alias] of names) exportLater(name, alias);
-      return i2 + 1;
+      return i + 1;
     }
-    if (["const", "let", "var"].some((x) => is(i2, x))) {
-      out.push({ ...nodes[i2] });
-      i2++;
+    if (["const", "let", "var"].some((x) => is(i, x))) {
+      out.push({ ...nodes[i] });
+      i++;
       while (true) {
-        const first = i2;
-        i2 = nodes[i2] && isBlank(nodes[i2]) ? next2(i2) : i2;
-        out.push(...nodes.slice(first, i2));
-        if (((_c2 = nodes[i2]) == null ? void 0 : _c2.type) === "js" || is(i2, "[")) {
-          const pattern_end = nodes[i2].type === "js" ? i2 + 1 : closingBracket(nodes, i2) + 1;
-          for (const name of patternNames(nodes.slice(i2, pattern_end))) exportLater(name);
-        } else if (is(next2(i2), "=")) {
-          out.push(nodes[i2], code2(` = module.exports.${nodes[i2].text} `));
-          i2++;
-        } else if (isName(i2)) exportLater(nodes[i2].text);
-        const end = expressionEnd(nodes, i2, true);
-        while (i2 < end) out.push(nodes[i2++]);
-        if (!is(i2, ",")) return i2;
-        out.push(nodes[i2++]);
+        const first = i;
+        i = nodes[i] && isBlank(nodes[i]) ? next2(i) : i;
+        out.push(...nodes.slice(first, i));
+        if (nodes[i]?.type === "js" || is(i, "[")) {
+          const pattern_end = nodes[i].type === "js" ? i + 1 : closingBracket(nodes, i) + 1;
+          for (const name of patternNames(nodes.slice(i, pattern_end))) exportLater(name);
+        } else if (is(next2(i), "=")) {
+          out.push(nodes[i], code(` = module.exports.${nodes[i].text} `));
+          i++;
+        } else if (isName(i)) exportLater(nodes[i].text);
+        const end = expressionEnd(nodes, i, true);
+        while (i < end) out.push(nodes[i++]);
+        if (!is(i, ",")) return i;
+        out.push(nodes[i++]);
       }
     }
-    const is_default = is(i2, "default");
-    if (is_default) i2 = next2(i2);
-    let j = is(i2, "async") && is(next2(i2), "function") ? next2(i2) : i2;
+    const is_default = is(i, "default");
+    if (is_default) i = next2(i);
+    let j = is(i, "async") && is(next2(i), "function") ? next2(i) : i;
     if (is(j, "function") || is(j, "class")) {
       const is_class = is(j, "class");
       j = next2(j);
       if (is(j, "*")) j = next2(j);
       if (isName(j) && !is(j, "extends")) {
-        if (is_default && !is_class) out.push(code2(`module.exports.default = ${nodes[j].text};`));
+        if (is_default && !is_class) out.push(code(`module.exports.default = ${nodes[j].text};`));
         else exportLater(nodes[j].text, is_default ? "default" : void 0);
-        return i2;
+        return i;
       }
     }
-    if (is_default) out.push(code2("module.exports.default = "));
-    else if (isName(i2)) out.push(code2(`module.exports.${nodes[i2].text} = `));
+    if (is_default) out.push(code("module.exports.default = "));
+    else if (isName(i)) out.push(code(`module.exports.${nodes[i].text} = `));
     else return;
-    return i2;
+    return i;
   };
-  for (let i2 = 0; i2 < nodes.length; ) {
-    const node3 = nodes[i2];
+  for (let i = 0; i < nodes.length; ) {
+    const node2 = nodes[i];
     let end;
-    if (node3.type === "token" && !is(next2(i2, -1), ".")) {
-      if (node3.text === "import") end = processImport(i2);
-      else if (node3.text === "export") end = processExport(i2);
-      else if (node3.text === "require" && ((_c = nodes[next2(i2)]) == null ? void 0 : _c.type) === "parenthesis" && !is(next2(i2, -1), "function")) {
-        const args = (_d = nodes[next2(i2)].out) != null ? _d : [];
+    if (node2.type === "token" && !is(next2(i, -1), ".")) {
+      if (node2.text === "import") end = processImport(i);
+      else if (node2.text === "export") end = processExport(i);
+      else if (node2.text === "require" && nodes[next2(i)]?.type === "parenthesis" && !is(next2(i, -1), "function")) {
+        const args = nodes[next2(i)].out ?? [];
         if (args.length && expressionEnd(args, 0, false) === args.length) args.push({ type: "code", text: ", {requirer:module}" });
       }
     }
     if (end === void 0) {
-      out.push(node3);
-      end = i2 + 1;
+      out.push(node2);
+      end = i + 1;
     }
-    i2 = end;
+    i = end;
   }
   return out;
 }
-function closingBracket(nodes, i2) {
-  for (let depth = 0; i2 < nodes.length; i2++) {
-    if (nodes[i2].text === "[") depth++;
-    else if (nodes[i2].text === "]" && --depth === 0) break;
+function closingBracket(nodes, i) {
+  for (let depth = 0; i < nodes.length; i++) {
+    if (nodes[i].text === "[") depth++;
+    else if (nodes[i].text === "]" && --depth === 0) break;
   }
-  return i2;
+  return i;
 }
 function patternNames(nodes) {
-  var _a7, _b;
   const names = [];
   nodes = nodes.filter((x) => !isBlank(x));
   if (nodes.length === 1 && nodes[0].type === "js") nodes = nodes[0].out.filter((x) => !isBlank(x));
-  for (let i2 = 1; i2 < nodes.length - 1; ) {
-    const end = expressionEnd(nodes, i2, false);
-    if (((_a7 = nodes[end]) == null ? void 0 : _a7.text) !== ":") {
-      const first = nodes[i2].text === "..." ? i2 + 1 : i2;
+  for (let i = 1; i < nodes.length - 1; ) {
+    const end = expressionEnd(nodes, i, false);
+    if (nodes[end]?.text !== ":") {
+      const first = nodes[i].text === "..." ? i + 1 : i;
       if (nodes[first].type === "js") names.push(...patternNames([nodes[first]]));
       else if (nodes[first].text === "[") names.push(...patternNames(nodes.slice(first, closingBracket(nodes, first) + 1)));
-      else if (isIdentifier((_b = nodes[first].text) != null ? _b : "")) names.push(nodes[first].text);
+      else if (isIdentifier(nodes[first].text ?? "")) names.push(nodes[first].text);
     }
-    i2 = end + 1;
+    i = end + 1;
   }
   return names;
 }
@@ -6535,7 +8819,7 @@ function patternNames(nodes) {
 // .tmp/src/entities.browser.js
 var element;
 function decodeEntities(text) {
-  element != null ? element : element = document.createElement("textarea");
+  element ??= document.createElement("textarea");
   return text.replace(/&(?:#\w+|\w+);/g, (entity) => {
     element.innerHTML = entity;
     return element.value;
@@ -6543,7 +8827,6 @@ function decodeEntities(text) {
 }
 
 // .tmp/src/jsx.js
-var LOCATION2 = /* @__PURE__ */ Symbol.for("LILACT:LOCATION");
 var transpilerConfig = {
   setBlockLabels: true,
   enableLabelStack: false,
@@ -6556,27 +8839,26 @@ var raiseError;
 var open_tags = [];
 var unclosed;
 var TOKENIZE_RE = /(\{|\}|\[|\]|\(|\)|\.\.\.|=>|\?\?=|\?\?|\?\.|===|!==|>>>|<<=|>>=|>>>=|\*\*=|\*\*|&&=|\|\|=|<=|>=|==|!=|<<|>>|\+\+|--|\+=|-=|\*=|\/=|%=|&=|\^=|\|=|=|\+|-|\*|\/|%|&|\^|\||!|~|\?|:|<|>|=|\.|,|;|\n+|[\s^\n]+)/g;
-function lookAhead(f, code2, index2, ...args) {
-  const b2 = f(code2, index2, ...args);
-  if (b2) {
-    return [b2.end, b2];
+function lookAhead(f, code, index, ...args) {
+  const b = f(code, index, ...args);
+  if (b) {
+    return [b.end, b];
   }
-  return [index2];
+  return [index];
 }
-function lookBehind(code2, index2, container2) {
-  var _a7;
-  let comment2 = (container2 == null ? void 0 : container2.children.length) - 1;
-  let has_endline2 = false;
-  while (--index2 >= 0) {
-    const { type, begin, end } = (_a7 = container2 == null ? void 0 : container2.children[comment2]) != null ? _a7 : {};
-    if (type === "comment" && end === index2 + 1) {
-      has_endline2 || (has_endline2 = code2.slice(begin, end).includes("\n"));
-      index2 = begin;
+function lookBehind(code, index, container) {
+  let comment2 = container?.children.length - 1;
+  let has_endline = false;
+  while (--index >= 0) {
+    const { type, begin, end } = container?.children[comment2] ?? {};
+    if (type === "comment" && end === index + 1) {
+      has_endline ||= code.slice(begin, end).includes("\n");
+      index = begin;
       comment2--;
-    } else if (code2[index2] === "\n") has_endline2 = true;
-    else if (" 	\r".indexOf(code2[index2]) === -1) break;
+    } else if (code[index] === "\n") has_endline = true;
+    else if (" 	\r".indexOf(code[index]) === -1) break;
   }
-  return [index2, has_endline2];
+  return [index, has_endline];
 }
 function parseRegex(code, index, container) {
   const [i, has_endline] = lookBehind(code, index, container);
@@ -6593,7 +8875,7 @@ function parseRegex(code, index, container) {
         return;
       case "/":
         try {
-          eval("const x=" + code.slice(b.begin, index + 1));
+          new RegExp(code.slice(b.begin + 1, index));
           b.end = index + 1;
           if (container) container.children.push(b);
           return b;
@@ -6604,92 +8886,91 @@ function parseRegex(code, index, container) {
     }
   }
 }
-function parseComment(code2, index2, container2) {
-  const b2 = {
+function parseComment(code, index, container) {
+  const b = {
     type: "comment",
-    begin: index2++
+    begin: index++
   };
-  if (code2[index2] !== "*" && code2[index2] !== "/") {
-    return parseRegex(code2, index2 - 1, container2);
+  if (code[index] !== "*" && code[index] !== "/") {
+    return parseRegex(code, index - 1, container);
   }
-  const is_multiline = code2[index2] === "*";
-  index2++;
-  while (index2 < code2.length) {
-    const ch2 = code2[index2];
-    switch (ch2) {
+  const is_multiline = code[index] === "*";
+  index++;
+  while (index < code.length) {
+    const ch = code[index];
+    switch (ch) {
       case "*":
-        if (is_multiline && code2[index2 + 1] === "/") {
-          b2.end = index2 + 2;
-          if (container2) container2.children.push(b2);
-          return b2;
+        if (is_multiline && code[index + 1] === "/") {
+          b.end = index + 2;
+          if (container) container.children.push(b);
+          return b;
         }
         break;
       case "\n":
         if (!is_multiline) {
-          b2.end = index2 + 1;
-          if (container2) container2.children.push(b2);
-          return b2;
+          b.end = index + 1;
+          if (container) container.children.push(b);
+          return b;
         }
         break;
     }
-    index2++;
+    index++;
   }
-  raiseError(`Unterminated comment`, b2.begin);
+  raiseError(`Unterminated comment`, b.begin);
 }
-function parseDirective(code2, index2, container2) {
-  let i2 = index2 + 1;
-  while (code2[i2] && (code2[i2] !== "\n" && code2[i2] !== transpilerConfig.preprocessorDelimiter) || code2[i2 - 1] === "\\") {
-    i2++;
+function parseDirective(code, index, container) {
+  let i = index + 1;
+  while (code[i] && (code[i] !== "\n" && code[i] !== transpilerConfig.preprocessorDelimiter) || code[i - 1] === "\\") {
+    i++;
   }
-  const is_exp = code2[i2] === transpilerConfig.preprocessorDelimiter;
+  const is_exp = code[i] === transpilerConfig.preprocessorDelimiter;
   if (is_exp) {
-    const b2 = {
+    const b = {
       type: "directive",
-      begin: index2,
-      cbegin: index2,
-      end: i2 + 1,
-      expression: code2.slice(index2 + 1, i2).replace(/\\(.)/gs, "$1"),
+      begin: index,
+      cbegin: index,
+      end: i + 1,
+      expression: code.slice(index + 1, i).replace(/\\(.)/gs, "$1"),
       value: ""
     };
-    if (container2) container2.children.push(b2);
-    return b2;
+    if (container) container.children.push(b);
+    return b;
   } else {
-    let j = index2;
-    while (j-- >= 0 && (code2[j] === " " || code2[j] === "	")) ;
-    const is_first = j === -1 || code2[j] === "\n";
+    let j = index;
+    while (j-- >= 0 && (code[j] === " " || code[j] === "	")) ;
+    const is_first = j === -1 || code[j] === "\n";
     if (is_first) {
-      const b2 = {
+      const b = {
         type: "directive",
-        begin: index2,
-        cbegin: index2,
-        end: i2 + 1,
-        pragma: code2.slice(index2 + 1, i2 + 1).replace(/\\(.)/gs, "$1"),
+        begin: index,
+        cbegin: index,
+        end: i + 1,
+        pragma: code.slice(index + 1, i + 1).replace(/\\(.)/gs, "$1"),
         value: ""
       };
-      if (container2) container2.children.push(b2);
-      return b2;
+      if (container) container.children.push(b);
+      return b;
     }
   }
-  raiseError("Error in preprocessor statement", index2);
+  raiseError("Error in preprocessor statement", index);
 }
-function preprocessPragmas(node, context) {
+function preprocessPragmas(node2, context) {
   const all_nodes = [];
   var segments = [];
   var scope_stack = [];
   var last_block = null;
   const clone_node = (node3) => node3.children || node3.attributes || node3.type === "directive" ? { ...node3, children: void 0, attributes: {} } : node3;
-  const clone_block = (i2, val) => {
-    var _a7, _b;
-    last_block = clone_node(all_nodes[i2]);
+  const clone_block = (i, val) => {
+    last_block = clone_node(all_nodes[i]);
     if (last_block.type === "directive") {
       last_block.value = val;
     }
-    (_b = (_a7 = scope_stack[0]).out) != null ? _b : _a7.out = [];
+    scope_stack[0].out ??= [];
     scope_stack[0].out.push(last_block);
     return last_block;
   };
-  const clone_attr = (i2, name) => {
-    last_block = typeof all_nodes[i2] === "object" ? clone_node(all_nodes[i2]) : all_nodes[i2];
+  const clone_attr = (i, name) => {
+    last_block = typeof all_nodes[i] === "object" ? clone_node(all_nodes[i]) : all_nodes[i];
     scope_stack[0].attributes[name] = last_block;
     return last_block;
   };
@@ -6704,129 +8985,129 @@ function preprocessPragmas(node, context) {
     segments.push(`push_scope();`);
     if (nd.attributes) {
       for (const attr in nd.attributes) {
-        const ch2 = nd.attributes[attr];
-        all_nodes.push(ch2);
+        const ch = nd.attributes[attr];
+        all_nodes.push(ch);
         segments.push(`clone_attr(${all_nodes.length - 1}, "${attr}");`);
-        vine_traverse(ch2);
+        vine_traverse(ch);
       }
     }
     if (nd.children) {
-      for (const ch2 of nd.children) {
-        all_nodes.push(ch2);
-        if (ch2.type === "directive" && ch2.expression === void 0) {
-          segments.push(ch2.pragma);
+      for (const ch of nd.children) {
+        all_nodes.push(ch);
+        if (ch.type === "directive" && ch.expression === void 0) {
+          segments.push(ch.pragma);
         } else {
-          if (ch2.expression)
-            segments.push(`clone_block(${all_nodes.length - 1}, ${ch2.expression});`);
+          if (ch.expression)
+            segments.push(`clone_block(${all_nodes.length - 1}, ${ch.expression});`);
           else
             segments.push(`clone_block(${all_nodes.length - 1});`);
-          vine_traverse(ch2);
+          vine_traverse(ch);
         }
       }
     }
     segments.push(`pop_scope();`);
     return segments;
   };
-  node.out = [];
-  last_block = node;
+  node2.out = [];
+  last_block = node2;
   push_scope();
-  vine_traverse(node);
+  vine_traverse(node2);
   const cmd = segments.join("\n");
-  eval(cmd);
+  new Function("push_scope", "pop_scope", "clone_block", "clone_attr", `"use strict";${cmd}`)(push_scope, pop_scope, clone_block, clone_attr);
   return segments;
 }
-function parseString(code2, index2, q, container2) {
-  const b2 = {
+function parseString(code, index, q, container) {
+  const b = {
     type: "string",
     is_template: q === "`",
-    begin: index2++,
-    cbegin: index2
+    begin: index++,
+    cbegin: index
   };
-  while (index2 < code2.length) {
-    const ch2 = code2[index2];
-    switch (ch2) {
+  while (index < code.length) {
+    const ch = code[index];
+    switch (ch) {
       case q:
-        b2.cend = index2;
-        b2.end = index2 + 1;
-        if (container2) container2.children.push(b2);
-        return b2;
+        b.cend = index;
+        b.end = index + 1;
+        if (container) container.children.push(b);
+        return b;
       case "\n":
-        if (q !== "`") raiseError(`Unterminated string`, b2.begin);
+        if (q !== "`") raiseError(`Unterminated string`, b.begin);
         break;
       case "$":
         if (q === "`") {
-          if (code2[index2 + 1] === "{") {
-            [index2] = lookAhead(parseJS, code2, index2 + 1, true);
-            index2--;
+          if (code[index + 1] === "{") {
+            [index] = lookAhead(parseJS, code, index + 1, true);
+            index--;
           }
         }
         break;
       case "\\":
-        index2++;
+        index++;
         break;
     }
-    index2++;
+    index++;
   }
-  raiseError(`Unterminated string`, b2.begin);
+  raiseError(`Unterminated string`, b.begin);
 }
-function parseXMLContent(code2, index2, container2, eols) {
-  let i2 = index2;
-  let cur = index2;
-  while (i2 < code2.length) {
-    switch (code2[i2]) {
+function parseXMLContent(code, index, container, eols) {
+  let i = index;
+  let cur = index;
+  while (i < code.length) {
+    switch (code[i]) {
       case "<":
-        if (code2[i2 + 1] === "/") {
-          i2 += 2;
-          let j2 = i2;
-          while (j2 < code2.length && code2[j2] !== ">") {
+        if (code[i + 1] === "/") {
+          i += 2;
+          let j2 = i;
+          while (j2 < code.length && code[j2] !== ">") {
             j2++;
           }
-          if (j2 === code2.length) {
-            unclosed != null ? unclosed : unclosed = container2;
+          if (j2 === code.length) {
+            unclosed ??= container;
             return null;
           }
-          const tag = code2.substring(i2, j2).trim();
-          if (container2.tag !== tag) {
-            if (open_tags.some((x) => x !== container2 && x.tag === tag)) raiseUnclosed(container2);
-            raiseError(`Ill-formed xml (<${container2.tag}> is closed by </${tag}>)`, i2 - 2);
+          const tag = code.substring(i, j2).trim();
+          if (container.tag !== tag) {
+            if (open_tags.some((x) => x !== container && x.tag === tag)) raiseUnclosed(container);
+            raiseError(`Ill-formed xml (<${container.tag}> is closed by </${tag}>)`, i - 2);
           }
-          container2.end = j2 + 1;
-          container2.cbegin = index2 + 1;
-          container2.cend = i2 - 2;
+          container.end = j2 + 1;
+          container.cbegin = index + 1;
+          container.cend = i - 2;
           return j2;
         } else {
-          [i2] = lookAhead(parseXML, code2, i2, container2);
-          if (i2 > cur) {
-            cur = i2;
-            i2--;
+          [i] = lookAhead(parseXML, code, i, container);
+          if (i > cur) {
+            cur = i;
+            i--;
           } else cur++;
         }
         break;
       case "{":
-        const j = i2;
-        [i2] = lookAhead(parseJS, code2, i2, true, container2);
-        i2--;
+        const j = i;
+        [i] = lookAhead(parseJS, code, i, true, container);
+        i--;
         break;
     }
-    i2++;
+    i++;
   }
-  unclosed != null ? unclosed : unclosed = container2;
+  unclosed ??= container;
   return cur;
 }
-function parseXMLString(code2, index2) {
-  const end = code2.indexOf(code2[index2], index2 + 1);
-  if (end === -1) raiseError(`Unterminated string`, index2);
-  const text = decodeEntities(code2.substring(index2 + 1, end).replace(/\s*\n\s*/g, " "));
-  return { type: "text", text: JSON.stringify(text), begin: index2, end: end + 1 };
+function parseXMLString(code, index) {
+  const end = code.indexOf(code[index], index + 1);
+  if (end === -1) raiseError(`Unterminated string`, index);
+  const text = decodeEntities(code.substring(index + 1, end).replace(/\s*\n\s*/g, " "));
+  return { type: "text", text: JSON.stringify(text), begin: index, end: end + 1 };
 }
 function raiseUnclosed(block) {
   unclosed = void 0;
   raiseError(`Ill-formed xml (<${block.tag}> is not closed)`, block.begin);
 }
-function parseXML(code2, index2, container2, look_behind = false) {
+function parseXML(code, index, container, look_behind = false) {
   if (look_behind) {
-    const [i3] = lookBehind(code2, index2, container2);
-    if (i3 >= 0 && "=,(&|?:{[;".indexOf(code2[i3]) === -1 && code2.slice(i3 - 1, i3 + 1) !== "=>" && !/(^|[^\w$.])(return|yield|throw|default)$/.test(code2.slice(Math.max(0, i3 - 7), i3 + 1))) return;
+    const [i2] = lookBehind(code, index, container);
+    if (i2 >= 0 && "=,(&|?:{[;".indexOf(code[i2]) === -1 && code.slice(i2 - 1, i2 + 1) !== "=>" && !/(^|[^\w$.])(return|yield|throw|default)$/.test(code.slice(Math.max(0, i2 - 7), i2 + 1))) return;
   }
   const delims = [
     " ",
@@ -6862,72 +9143,72 @@ function parseXML(code2, index2, container2, look_behind = false) {
     void 0
   ];
   const skip_spaces = () => {
-    while (code2[index2] === " " || code2[index2] === "	" || code2[index2] === "\n" || code2[index2] === "\r") index2++;
+    while (code[index] === " " || code[index] === "	" || code[index] === "\n" || code[index] === "\r") index++;
   };
-  const b2 = {
+  const b = {
     // block
     type: "xml",
-    begin: index2++,
+    begin: index++,
     children: [],
     attributes: {},
     // the keys of the spread ones begin with ...
     self_closing: false
   };
   skip_spaces();
-  let i2 = index2;
-  while (i2 < code2.length && delims.indexOf(code2[i2]) === -1) i2++;
-  if (i2 === code2.length) return;
-  b2.tag = code2.substring(index2, i2);
-  index2 = i2;
+  let i = index;
+  while (i < code.length && delims.indexOf(code[i]) === -1) i++;
+  if (i === code.length) return;
+  b.tag = code.substring(index, i);
+  index = i;
   let last_attr = void 0;
-  while (index2 < code2.length) {
-    i2 = index2;
-    while (i2 < code2.length && delims.indexOf(code2[i2]) === -1) {
-      i2++;
+  while (index < code.length) {
+    i = index;
+    while (i < code.length && delims.indexOf(code[i]) === -1) {
+      i++;
     }
-    if (i2 === code2.length) return;
-    const tok = code2.substring(index2, i2);
+    if (i === code.length) return;
+    const tok = code.substring(index, i);
     if (tok.length) {
       last_attr = tok;
-      delete b2.attributes[tok];
-      b2.attributes[tok] = true;
+      delete b.attributes[tok];
+      b.attributes[tok] = true;
     }
-    index2 = i2;
-    switch (code2[index2]) {
+    index = i;
+    switch (code[index]) {
       case "=":
         if (last_attr) {
-          index2++;
+          index++;
           skip_spaces();
-          while (code2[index2] === "/") {
-            const res2 = lookAhead(parseComment, code2, index2);
-            if (res2[0] > index2) index2 = res2[0];
-            else index2++;
+          while (code[index] === "/") {
+            const res2 = lookAhead(parseComment, code, index);
+            if (res2[0] > index) index = res2[0];
+            else index++;
             skip_spaces();
           }
           let av;
-          switch (code2[index2]) {
+          switch (code[index]) {
             case "'":
             case '"':
-              [index2, av] = lookAhead(parseXMLString, code2, index2);
-              b2.attributes[last_attr] = av;
+              [index, av] = lookAhead(parseXMLString, code, index);
+              b.attributes[last_attr] = av;
               last_attr = void 0;
               break;
             case "{":
-              [index2, av] = lookAhead(parseJS, code2, index2, true);
-              b2.attributes[last_attr] = av;
+              [index, av] = lookAhead(parseJS, code, index, true);
+              b.attributes[last_attr] = av;
               last_attr = void 0;
               break;
             default:
-              i2 = index2;
-              while (i2 < code2.length && delims.indexOf(code2[i2]) === -1) {
-                i2++;
+              i = index;
+              while (i < code.length && delims.indexOf(code[i]) === -1) {
+                i++;
               }
-              if (i2 === code2.length) {
+              if (i === code.length) {
                 return;
               }
-              const tok2 = code2.substring(index2, i2);
-              index2 = i2;
-              b2.attributes[last_attr] = tok2;
+              const tok2 = code.substring(index, i);
+              index = i;
+              b.attributes[last_attr] = tok2;
               last_attr = void 0;
           }
         } else {
@@ -6936,34 +9217,34 @@ function parseXML(code2, index2, container2, look_behind = false) {
         break;
       case "{":
         let jsc;
-        [index2, jsc] = lookAhead(parseJS, code2, index2, true);
-        b2.attributes["..." + jsc.begin] = jsc;
+        [index, jsc] = lookAhead(parseJS, code, index, true);
+        b.attributes["..." + jsc.begin] = jsc;
         break;
       case "/":
-        if (code2[index2 + 1] === ">") {
-          b2.end = index2 + 2;
-          b2.cbegin = b2.begin;
-          b2.cend = b2.end;
-          b2.self_closing = true;
-          if (container2) container2.children.push(b2);
-          return b2;
+        if (code[index + 1] === ">") {
+          b.end = index + 2;
+          b.cbegin = b.begin;
+          b.cend = b.end;
+          b.self_closing = true;
+          if (container) container.children.push(b);
+          return b;
         }
-        const res = lookAhead(parseComment, code2, index2);
-        if (res[0] > index2) index2 = res[0];
-        else index2++;
+        const res = lookAhead(parseComment, code, index);
+        if (res[0] > index) index = res[0];
+        else index++;
         break;
       case ">":
-        open_tags.push(b2);
-        const j = parseXMLContent(code2, index2, b2);
+        open_tags.push(b);
+        const j = parseXMLContent(code, index, b);
         open_tags.pop();
         if (j === null) return;
-        if (j > index2) index2 = j;
-        else index2++;
-        if (b2.end) {
-          if (container2) container2.children.push(b2);
-          return b2;
+        if (j > index) index = j;
+        else index++;
+        if (b.end) {
+          if (container) container.children.push(b);
+          return b;
         } else {
-          index2++;
+          index++;
         }
         break;
       case " ":
@@ -6977,132 +9258,131 @@ function parseXML(code2, index2, container2, look_behind = false) {
     }
   }
 }
-function parseParenthesis(code2, index2, container2) {
-  const b2 = {
+function parseParenthesis(code, index, container) {
+  const b = {
     // block
     type: "parenthesis",
-    begin: index2,
-    cbegin: ++index2,
+    begin: index,
+    cbegin: ++index,
     children: [],
     self_closing: false
   };
-  while (index2 < code2.length) {
-    const ch2 = code2[index2];
-    switch (ch2) {
+  while (index < code.length) {
+    const ch = code[index];
+    switch (ch) {
       case "<": {
-        let [i3] = lookAhead(parseXML, code2, index2, b2, true);
-        if (i3 > index2) index2 = i3;
-        else index2++;
+        let [i2] = lookAhead(parseXML, code, index, b, true);
+        if (i2 > index) index = i2;
+        else index++;
         break;
       }
       case '"':
       case "'":
       case "`":
-        [index2] = lookAhead(parseString, code2, index2, ch2, b2);
+        [index] = lookAhead(parseString, code, index, ch, b);
         break;
       case "{":
-        [index2] = lookAhead(parseJS, code2, index2, true, b2);
+        [index] = lookAhead(parseJS, code, index, true, b);
         break;
       case "(":
-        [index2] = lookAhead(parseParenthesis, code2, index2, b2);
+        [index] = lookAhead(parseParenthesis, code, index, b);
         break;
       case "}":
-        raiseError(`Unmatched curly bracket`, index2);
+        raiseError(`Unmatched curly bracket`, index);
         break;
       case ")":
-        b2.end = index2 + 1;
-        b2.cend = index2;
-        if (container2) container2.children.push(b2);
-        return b2;
+        b.end = index + 1;
+        b.cend = index;
+        if (container) container.children.push(b);
+        return b;
       case "/":
-        const [i2] = lookAhead(parseComment, code2, index2, b2);
-        if (i2 > index2) index2 = i2;
-        else index2++;
+        const [i] = lookAhead(parseComment, code, index, b);
+        if (i > index) index = i;
+        else index++;
         break;
       case "\\":
-        index2++;
+        index++;
       default:
-        index2++;
+        index++;
         break;
     }
   }
-  raiseError(`Unterminated parenthesis block`, b2.begin);
+  raiseError(`Unterminated parenthesis block`, b.begin);
 }
-function parseJS(code2, index2 = 0, is_block = false, container2) {
-  const b2 = {
+function parseJS(code, index = 0, is_block = false, container) {
+  const b = {
     // block
     type: "js",
-    begin: index2,
-    cbegin: index2 += is_block ? 1 : 0,
+    begin: index,
+    cbegin: index += is_block ? 1 : 0,
     children: []
   };
-  while (index2 < code2.length) {
-    const ch2 = code2[index2];
-    switch (ch2) {
+  while (index < code.length) {
+    const ch = code[index];
+    switch (ch) {
       case "<": {
-        let [i2] = lookAhead(parseXML, code2, index2, b2, true);
-        if (i2 > index2) index2 = i2;
-        else index2++;
+        let [i] = lookAhead(parseXML, code, index, b, true);
+        if (i > index) index = i;
+        else index++;
         break;
       }
       case '"':
       case "'":
       case "`":
-        [index2] = lookAhead(parseString, code2, index2, ch2, b2);
+        [index] = lookAhead(parseString, code, index, ch, b);
         break;
       case "{": {
-        const i2 = index2;
-        [index2] = lookAhead(parseJS, code2, index2, true, b2);
+        const i = index;
+        [index] = lookAhead(parseJS, code, index, true, b);
         break;
       }
       case "(":
-        [index2] = lookAhead(parseParenthesis, code2, index2, b2);
+        [index] = lookAhead(parseParenthesis, code, index, b);
         break;
       case ")":
-        raiseError(`Unmatched parenthesis`, index2);
+        raiseError(`Unmatched parenthesis`, index);
         break;
       case "}":
         if (is_block) {
-          b2.end = index2 + 1;
-          b2.cend = index2;
-          if (container2) container2.children.push(b2);
-          return b2;
+          b.end = index + 1;
+          b.cend = index;
+          if (container) container.children.push(b);
+          return b;
         }
-        raiseError(`Unmatched curly bracket`, index2);
+        raiseError(`Unmatched curly bracket`, index);
         break;
       case "/": {
-        let [i2] = lookAhead(parseComment, code2, index2, b2);
-        if (i2 > index2) index2 = i2;
-        else index2++;
+        let [i] = lookAhead(parseComment, code, index, b);
+        if (i > index) index = i;
+        else index++;
         break;
       }
       case transpilerConfig.preprocessorDelimiter: {
-        let [i2] = lookAhead(parseDirective, code2, index2, b2);
-        if (i2 > index2) index2 = i2;
-        else index2++;
+        let [i] = lookAhead(parseDirective, code, index, b);
+        if (i > index) index = i;
+        else index++;
         break;
       }
       case "\\":
-        index2++;
+        index++;
       default:
-        index2++;
+        index++;
     }
   }
-  if (is_block) raiseError(`Unterminated JS block`, b2.begin);
-  b2.end = index2;
-  b2.cend = index2;
-  if (container2) container2.children.push(b2);
-  return b2;
+  if (is_block) raiseError(`Unterminated JS block`, b.begin);
+  b.end = index;
+  b.cend = index;
+  if (container) container.children.push(b);
+  return b;
 }
 var control_keywords = /* @__PURE__ */ new Set(["if", "for", "while", "switch", "catch", "with"]);
-function labelFunctions(node3, is_expression, eols, blocksInfo2) {
-  var _a7, _b, _c, _d;
-  const nodes = node3.children;
-  const next2 = (i2, step = 1) => {
+function labelFunctions(node2, is_expression, eols, blocksInfo2) {
+  const nodes = node2.children;
+  const next2 = (i, step = 1) => {
     do
-      i2 += step;
-    while (nodes[i2] && isBlank(nodes[i2]));
-    return i2;
+      i += step;
+    while (nodes[i] && isBlank(nodes[i]));
+    return i;
   };
   const wrap = (list, begin, end, label, position2, is_return) => {
     const id = ++blocksInfo2.counter;
@@ -7112,21 +9392,21 @@ function labelFunctions(node3, is_expression, eols, blocksInfo2) {
       text: `${is_return ? "{" : ""}/*LILACTBLOCK${id}:${getRowCol(eols, position2)}:${label.replaceAll("*", "") || "<FUNCTION>"}*/try{${is_return ? "return " : ""}`
     });
   };
-  for (let i2 = 0; i2 < nodes.length; i2++) {
-    const ch2 = nodes[i2];
-    if (ch2.type === "parenthesis") {
-      const body = nodes[next2(i2)];
-      const name = nodes[next2(i2, -1)];
-      if ((body == null ? void 0 : body.type) !== "js" || (name == null ? void 0 : name.type) !== "token" || control_keywords.has(name.text)) continue;
-      let j = next2(i2, -1);
-      while (((_a7 = nodes[next2(j, -1)]) == null ? void 0 : _a7.text) === ".") j = next2(next2(j, -1), -1);
-      if (((_b = nodes[next2(j, -1)]) == null ? void 0 : _b.text) === "extends") continue;
-      wrap(body.children, 1, body.children.length - 1, name.text, ch2.begin);
-    } else if (ch2.text === "=>") {
-      const begin = next2(i2);
+  for (let i = 0; i < nodes.length; i++) {
+    const ch = nodes[i];
+    if (ch.type === "parenthesis") {
+      const body = nodes[next2(i)];
+      const name = nodes[next2(i, -1)];
+      if (body?.type !== "js" || name?.type !== "token" || control_keywords.has(name.text)) continue;
+      let j = next2(i, -1);
+      while (nodes[next2(j, -1)]?.text === ".") j = next2(next2(j, -1), -1);
+      if (nodes[next2(j, -1)]?.text === "extends") continue;
+      wrap(body.children, 1, body.children.length - 1, name.text, ch.begin);
+    } else if (ch.text === "=>") {
+      const begin = next2(i);
       const body = nodes[begin];
-      const position2 = (_d = (_c = nodes[next2(i2, -1)]) == null ? void 0 : _c.begin) != null ? _d : ch2.begin;
-      if ((body == null ? void 0 : body.type) === "js") {
+      const position2 = nodes[next2(i, -1)]?.begin ?? ch.begin;
+      if (body?.type === "js") {
         wrap(body.children, 1, body.children.length - 1, "<ARROW>", position2);
       } else if (body) {
         wrap(nodes, begin, expressionEnd(nodes, begin, !is_expression), "<ARROW>", position2, true);
@@ -7134,37 +9414,37 @@ function labelFunctions(node3, is_expression, eols, blocksInfo2) {
     }
   }
 }
-function scanEOLs(code2) {
+function scanEOLs(code) {
   const endlines = [];
-  for (let i2 = code2.indexOf("\n"); i2 !== -1; i2 = code2.indexOf("\n", i2 + 1)) endlines.push(i2);
+  for (let i = code.indexOf("\n"); i !== -1; i = code.indexOf("\n", i + 1)) endlines.push(i);
   return endlines;
 }
-function getRowCol(eols, i2) {
+function getRowCol(eols, i) {
   let low = 0, high = eols.length;
   while (low < high) {
     const mid = low + high >> 1;
-    if (eols[mid] < i2) low = mid + 1;
+    if (eols[mid] < i) low = mid + 1;
     else high = mid;
   }
-  return [low, low ? i2 - eols[low - 1] - 1 : i2];
+  return [low, low ? i - eols[low - 1] - 1 : i];
 }
-function tokenize(code2, begin, end) {
+function tokenize(code, begin, end) {
   const tokens = [];
-  for (const text of code2.substring(begin, end).split(TOKENIZE_RE)) {
+  for (const text of code.substring(begin, end).split(TOKENIZE_RE)) {
     if (text) tokens.push({ type: "token", text, begin, end: begin += text.length });
   }
   return tokens;
 }
-function parseText(code2, begin, end) {
-  const lines = code2.substring(begin, end).split(/\r\n|\n|\r/);
-  const text = lines.map((line2, i2) => {
+function parseText(code, begin, end) {
+  const lines = code.substring(begin, end).split(/\r\n|\n|\r/);
+  const text = lines.map((line2, i) => {
     line2 = line2.replaceAll("	", " ");
-    if (i2 > 0) line2 = line2.replace(/^ +/, "");
-    if (i2 < lines.length - 1) line2 = line2.replace(/ +$/, "");
+    if (i > 0) line2 = line2.replace(/^ +/, "");
+    if (i < lines.length - 1) line2 = line2.replace(/ +$/, "");
     return line2;
   }).filter(Boolean).join(" ");
   if (!text) return [];
-  begin += code2.substring(begin, end).search(/\S|$/);
+  begin += code.substring(begin, end).search(/\S|$/);
   return [{ type: "text", text: JSON.stringify(decodeEntities(text)), begin, end }];
 }
 function joinPieces(pieces, eols, mappings) {
@@ -7177,22 +9457,22 @@ function joinPieces(pieces, eols, mappings) {
     }
     const { text, begin, exact = false } = piece;
     chunks.push(text);
-    for (let i2 = 0; i2 < text.length; ) {
-      const eol = text.indexOf("\n", i2);
-      mappings.push([line2, column2, ...getRowCol(eols, exact ? begin + i2 : begin), exact]);
+    for (let i = 0; i < text.length; ) {
+      const eol = text.indexOf("\n", i);
+      mappings.push([line2, column2, ...getRowCol(eols, exact ? begin + i : begin), exact]);
       if (eol === -1) {
-        column2 += text.length - i2;
+        column2 += text.length - i;
         break;
       }
       line2++;
       column2 = 0;
-      i2 = eol + 1;
+      i = eol + 1;
     }
   };
   write(pieces);
   return chunks.join("");
 }
-function generateSourceMap(path2, source_url, mappings) {
+function generateSourceMap(path, source_url, mappings) {
   let out = "";
   let line2 = 0, last = [0, 0, 0];
   for (const [l, c, sl, sc] of mappings) {
@@ -7206,9 +9486,9 @@ function generateSourceMap(path2, source_url, mappings) {
   }
   const json = JSON.stringify({
     "version": 3,
-    "file": path2,
+    "file": path,
     "sourceRoot": "",
-    "sources": [path2],
+    "sources": [path],
     "names": [],
     "mappings": out
   }).replace(/[^\x00-\x7f]/g, (x) => "\\u" + x.charCodeAt(0).toString(16).padStart(4, "0"));
@@ -7217,11 +9497,11 @@ function generateSourceMap(path2, source_url, mappings) {
 //# sourceMappingURL=data:application/json;charset=utf-8;base64,${btoa(json)}
 //# sourceURL=eval:/${encodeURI(source_url)}`;
 }
-function transpileJSX(jsx2, {
+function transpileJSX(jsx, {
   factory = "createComponent",
   fragment = "Fragment",
-  path: path2 = "anonymous",
-  sourceURL = path2,
+  path = "anonymous",
+  sourceURL = path,
   appendSourcemap = true,
   injectTraceLabels = false,
   discardComments = false,
@@ -7236,128 +9516,129 @@ function transpileJSX(jsx2, {
     counter: 0
   }
 } = {}) {
-  var _a7, _b;
-  (_a7 = transpilerConfig.preprocessorDelimiter) != null ? _a7 : transpilerConfig.preprocessorDelimiter = "\u0294";
-  injectTraceLabels = (_b = transpilerConfig.injectTraceLabels) != null ? _b : injectTraceLabels;
-  jsx2 += "\n";
-  const eols = scanEOLs(jsx2);
+  transpilerConfig.preprocessorDelimiter ??= "\u0294";
+  injectTraceLabels = transpilerConfig.injectTraceLabels ?? injectTraceLabels;
+  const eols = scanEOLs(jsx + "\n");
   open_tags = [];
   unclosed = void 0;
-  raiseError = (msg, index2) => {
+  raiseError = (msg, index) => {
     if (unclosed) raiseUnclosed(unclosed);
-    const rc = getRowCol(eols, index2);
+    const rc = getRowCol(eols, index);
     const er = new Error(msg);
-    if (logErrors) console.error(`JSXParserError: ${msg} [file ${path2} at line ${rc[0] + 1}]`);
+    if (logErrors) console.error(`JSXParserError: ${msg} [file ${path} at line ${rc[0] + 1}]`);
     [er.lineNumber, er.columnNumber] = rc;
     er.name = "JSXParserError";
-    er.fileName = path2;
+    er.fileName = path;
     er.lilact_trace = "parse";
     throw er;
   };
-  const json = parseJS(jsx2);
+  if (/\.tsx?$/.test(path)) {
+    const { js, ...tree } = parseTypeScript(jsx, raiseError);
+    meta.tree = tree;
+    jsx = js;
+  }
+  jsx += "\n";
+  const json = parseJS(jsx);
   if (unclosed) {
     const block = unclosed;
     meta.raiseUnclosed = () => raiseUnclosed(block);
   }
-  const prepare = (node3, is_expression = false) => {
-    for (const attr in node3.attributes) {
-      if (typeof node3.attributes[attr] === "object") prepare(node3.attributes[attr], true);
+  const prepare = (node2, is_expression = false) => {
+    for (const attr in node2.attributes) {
+      if (typeof node2.attributes[attr] === "object") prepare(node2.attributes[attr], true);
     }
-    if (!node3.children || node3.self_closing) return;
-    const is_xml = node3.type === "xml";
+    if (!node2.children || node2.self_closing) return;
+    const is_xml = node2.type === "xml";
     const split = is_xml ? parseText : tokenize;
     const children = [];
-    let i2 = node3.type === "js" ? node3.begin : node3.cbegin;
-    for (const ch2 of node3.children) {
-      if (ch2.begin > i2) children.push(...split(jsx2, i2, ch2.begin));
-      children.push(ch2);
-      prepare(ch2, is_xml);
-      i2 = ch2.end;
+    let i = node2.type === "js" ? node2.begin : node2.cbegin;
+    for (const ch of node2.children) {
+      if (ch.begin > i) children.push(...split(jsx, i, ch.begin));
+      children.push(ch);
+      prepare(ch, is_xml);
+      i = ch.end;
     }
-    const end = node3.type === "js" ? node3.end : node3.cend;
-    if (i2 < end) children.push(...split(jsx2, i2, end));
-    node3.children = children;
+    const end = node2.type === "js" ? node2.end : node2.cend;
+    if (i < end) children.push(...split(jsx, i, end));
+    node2.children = children;
     if (transpilerConfig.setBlockLabels && injectTraceLabels && !is_xml) {
-      labelFunctions(node3, is_expression || node3.type === "parenthesis", eols, blocksInfo2);
+      labelFunctions(node2, is_expression || node2.type === "parenthesis", eols, blocksInfo2);
     }
   };
   prepare(json);
   preprocessPragmas(json);
   const appendix = [];
-  const codify = (node3, is_embedded = false, is_xml = false) => {
-    var _a8, _b2, _c;
-    const { begin, end } = node3;
-    const copy2 = () => ({ text: jsx2.substring(begin, end), begin, exact: true });
-    switch (node3.type) {
+  const codify = (node2, is_embedded = false, is_xml = false) => {
+    const { begin, end } = node2;
+    const copy2 = () => ({ text: jsx.substring(begin, end), begin, exact: true });
+    switch (node2.type) {
       case "token":
-        return { text: node3.text, begin, exact: true };
+        return { text: node2.text, begin, exact: true };
       case "text":
       case "code":
-        return node3;
+        return node2;
       case "string":
       case "regex":
         return copy2();
       case "comment":
         return discardComments || is_embedded ? [] : copy2();
       case "directive":
-        return { text: String((_a8 = node3.value) != null ? _a8 : ""), begin };
+        return { text: String(node2.value ?? ""), begin };
     }
-    if (node3.type === "xml") {
-      const code2 = (text) => ({ text, begin });
-      const tag = node3.tag.length === 0 ? fragment : node3.tag.includes(".") || node3.tag[0] === node3.tag[0].toUpperCase() ? node3.tag : `"${node3.tag}"`;
+    if (node2.type === "xml") {
+      const code = (text) => ({ text, begin });
+      const tag = node2.tag.length === 0 ? fragment : node2.tag.includes(".") || node2.tag[0] === node2.tag[0].toUpperCase() ? node2.tag : `"${node2.tag}"`;
       const props = [];
-      for (const a in node3.attributes) {
-        const value = node3.attributes[a];
+      for (const a in node2.attributes) {
+        const value = node2.attributes[a];
         if (a.startsWith("...")) props.push(codify(value, true));
-        else props.push([code2(`"${a}": `), typeof value === "object" ? codify(value, true) : code2(String(value))]);
+        else props.push([code(`"${a}": `), typeof value === "object" ? codify(value, true) : code(String(value))]);
       }
       if (addLocationProp) {
         const [row, col] = getRowCol(eols, begin);
-        props.push(code2(`[Lilact.LOCATION]:[${JSON.stringify(path2)}, ${row},${row ? col + 1 : col}]`));
+        props.push(code(`[Lilact.LOCATION]:[${JSON.stringify(path)}, ${row},${row ? col + 1 : col}]`));
       }
       return [
-        code2(` ${factory}( ${tag}, { `),
-        props.map((x, i2) => i2 ? [code2(", "), x] : x),
-        code2(" }"),
-        ((_b2 = node3.out) != null ? _b2 : []).map((ch2) => codify(ch2, true, true)).filter(hasCode).map((x) => [code2(", "), x]),
-        code2(" )")
+        code(` ${factory}( ${tag}, { `),
+        props.map((x, i) => i ? [code(", "), x] : x),
+        code(" }"),
+        (node2.out ?? []).map((ch) => codify(ch, true, true)).filter(hasCode).map((x) => [code(", "), x]),
+        code(" )")
       ];
     }
-    let nodes = (_c = node3.out) != null ? _c : [];
-    if (produceCJS) nodes = processImportExports(nodes, jsx2, meta, appendix, raiseError);
+    let nodes = node2.out ?? [];
+    if (produceCJS) nodes = processImportExports(nodes, jsx, meta, appendix, raiseError);
     if (is_embedded) nodes = nodes.slice(1, -1);
-    if (is_xml) nodes = nodes.filter((ch2) => ch2.type !== "comment");
+    if (is_xml) nodes = nodes.filter((ch) => ch.type !== "comment");
     let position2 = end;
-    const out2 = [...nodes].reverse().map((ch2) => {
-      var _a9;
-      const piece = codify(ch2.type === "code" && ch2.begin === void 0 ? { ...ch2, begin: position2 } : ch2);
-      position2 = (_a9 = ch2.begin) != null ? _a9 : position2;
+    const out2 = [...nodes].reverse().map((ch) => {
+      const piece = codify(ch.type === "code" && ch.begin === void 0 ? { ...ch, begin: position2 } : ch);
+      position2 = ch.begin ?? position2;
       return piece;
     }).reverse();
-    return node3.type === "parenthesis" ? [{ text: "(", begin, exact: true }, out2, { text: ")", begin: end - 1, exact: true }] : out2;
+    return node2.type === "parenthesis" ? [{ text: "(", begin, exact: true }, out2, { text: ")", begin: end - 1, exact: true }] : out2;
   };
   const pieces = [codify(json)];
   pieces.push(appendix);
   if (injectTraceLabels) {
     const id = ++blocksInfo2.counter;
     pieces.unshift({ text: `/*LILACTBLOCK${id}:0,0:<EXEC>*/try{`, begin: 0 });
-    pieces.push({ text: `}catch(e){throw globalThis.Lilact.traceBlock(e,${id})}`, begin: jsx2.length - 1 });
+    pieces.push({ text: `}catch(e){throw globalThis.Lilact.traceBlock(e,${id})}`, begin: jsx.length - 1 });
   }
   const out = joinPieces(pieces, eols, mappings);
-  return appendSourcemap ? out + generateSourceMap(path2, sourceURL, mappings) : out;
+  return appendSourcemap ? out + generateSourceMap(path, sourceURL, mappings) : out;
 }
 function hasCode(piece) {
   return Array.isArray(piece) ? piece.some(hasCode) : piece.text.trim().length > 0;
 }
 
 // .tmp/src/lilact.jsx
-var _a6;
 var Lilact2 = {
-  VERSION: "1.1.0",
+  VERSION: "1.2.0",
   // Configuration
-  // Shows the errors that are not caught in a dialog, and checks the PropTypes. It can be changed at any time. It is on
+  // Shows the errors that are not caught in a dialog, and checks the PropTypes and the types of TypeScript. It can be changed at any time. It is on
   // from the beginning if the script is loaded like lilact.min.js?debug, or globalThis.LILACT_DEBUG is set before it.
-  debug: Boolean((_a6 = globalThis.LILACT_DEBUG) != null ? _a6 : /[?&]debug(=true|=1)?(&|#|$)/.test(import.meta.url)),
+  debug: Boolean(globalThis.LILACT_DEBUG ?? /[?&]debug(=true|=1)?(&|#|$)/.test(import.meta.url)),
   defaultTransitionTimeout: 300,
   defaultIsEqual: Object.is,
   // user can set it in your initializer code, and can be changed later too.
@@ -7376,6 +9657,8 @@ var Lilact2 = {
   ...accessories_exports,
   transpileJSX,
   transpilerConfig,
+  checkTypes: checkTypes2,
+  typeErrorHandler,
   // Dependencies
   PropTypes,
   redux: redux_exports,
@@ -7458,6 +9741,7 @@ export {
   animationFramePromise,
   asError,
   blocksInfo,
+  checkTypes2 as checkTypes,
   clearInterval,
   clearTimeout2 as clearTimeout,
   cloneComponent,
@@ -7476,6 +9760,7 @@ export {
   effect_timeout,
   emotion,
   error,
+  escapeHtml,
   eval_num,
   findDOMNode,
   flushUpdates,
@@ -7495,6 +9780,7 @@ export {
   isTracedByBlock,
   isValidComponent,
   isValidElement,
+  joinPaths,
   layout_effects,
   lazy,
   locateSyntaxError,
@@ -7520,6 +9806,8 @@ export {
   setInterval,
   setTimeout2 as setTimeout,
   shallowEqual,
+  showDialog,
+  sourceOf,
   startTransition,
   timeoutPromise,
   toBool,
@@ -7527,6 +9815,7 @@ export {
   traceError,
   transpileJSX,
   transpilerConfig,
+  typeErrorHandler,
   update_cbs,
   update_interval_margin,
   update_set,

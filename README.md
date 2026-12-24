@@ -32,7 +32,7 @@ If you find Lilact useful, please consider sponsoring. Your support funds ongoin
 
 ## Overview
 
-`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `118kb` minified and around `43kb` gzipped and includes its whole API. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
+`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `164kb` minified and around `58kb` gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The [bundled projects](#without-the-transpiler) can leave out the last two, and use a version that is around `95kb` minified and `33kb` gzipped. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
 
 `Lilact` is very fast, uses minimal resources, and handles memory very efficiently.
 
@@ -43,6 +43,8 @@ In a Node.js environment, `Lilact` can be incorporated and imported similarly to
 ## JSX Transpiler
 
 `Lilact` uses its own JSX transpiler (not Babel). It is a recursive-descent parser with lookahead. It doesn’t parse the full JavaScript syntax and instead relies on the JS runtime to detect some errors.
+
+It also runs TypeScript, see [TypeScript](#typescript).
 
 The transpiler is only a few kilobytes and can be incorporated into other React engines as well. It even generates sourcemaps without relying on any third-party library.
 
@@ -90,8 +92,44 @@ An `ESBuild` based bundler is available in the `bin` directory. It can be used l
 npx lilact-bundler --watch --minify --entry client/App.jsx --mode production --name bundle --out public/dist
 ```
 
-If you add the `--watch` argument, the bundler will stay running and keep watching the input file(s),
-and update the bundle if any file is changed. 
+| Argument | Default | Description |
+| --- | --- | --- |
+| `--entry` | | The file to start from. It is required. |
+| `--out` | `dist` | The directory of the bundle. |
+| `--name` | `bundle` | The name of the bundle, without `.js`. |
+| `--mode` | `production` | `development` turns on the [debug switch](#debugging) in the bundle. |
+| `--watch` | off | Stays running, and updates the bundle if any file is changed. |
+| `--minify` | off | Minifies the bundle. |
+| `--split` | off | Puts the shared code, and what is loaded by `import()`, in separate files. |
+| `--runtime` | off | Leaves the transpiler and the type checker out of the bundle. See below. |
+
+The `.ts` and `.tsx` files are bundled too, and their [type errors](#what-is-checked) are listed after every build. They don't stop it.
+
+### Without the transpiler
+
+By default, a bundle has the whole `Lilact`, so it can still run other JSX and TypeScript files in the page. If yours doesn't need this, add `--runtime`:
+
+```bash
+npx lilact-bundler --runtime --minify --entry client/App.jsx --name bundle --out public/dist
+```
+
+The bundle gets around `25kb` smaller when it is gzipped. Your files are transpiled and their types are checked while the bundle is made, as before. All of the components, the hooks and the other libraries are still there, and so is the debug switch. The differences are only these:
+
+- What transpiles in the page doesn't work: `Lilact.run`, `Lilact.require` and `lazy` with the address of a JSX, TypeScript or JavaScript file, `Lilact.transpileJSX`, and the scripts with `type="text/jsx"` or `type="text/tsx"`. They throw an error that tells the reason. The `.css` files, and `lazy` with `import()`, work.
+- `Lilact.checkTypes` always gives an empty list.
+- `eval` isn't used, so the page can have a `Content-Security-Policy` without `unsafe-eval`.
+
+With another bundler, use the `lilact-runtime` condition of the package, or replace `lilact` with `lilact/runtime`. It should be the same in the whole project, otherwise the bundle has two copies of `Lilact`:
+
+```js
+// esbuild
+{ conditions: ["lilact-runtime"] }
+
+// Vite
+{ resolve: { alias: { lilact: "lilact/runtime" } } }
+```
+
+This version is always minified, and its debug switch is off until `Lilact.debug = true`, except with `lilact-bundler --mode development`. The file is `dist/lilact.runtime.min.js`.
 
 ---
 
@@ -99,6 +137,7 @@ and update the bundle if any file is changed.
 
 `Lilact` runs in the browser, and uses `eval` to run the transpiled scripts. You can use both ESModule and CommonJS syntax,
 but in the background `Lilact` converts the ES import and exports to CommonJS as `eval` doesn't allow ES syntax.
+The scripts run in the strict mode, and only see `module` and the globals of the page.
 
 ```js
 import { useState, useRef, render } from "lilact";
@@ -158,7 +197,7 @@ It is also available via unpkg CDN and can be included in HTML like:
 <script type="module" src="https://unpkg.com/lilact/dist/lilact.min.js"></script>
 ```
 
-`lilact.js` is the same script, that is not minified.
+`lilact.js` is the same script, that is not minified. `lilact.runtime.min.js` is only for the code that is [already transpiled](#without-the-transpiler).
 
 ### Debugging
 
@@ -168,7 +207,7 @@ While you are changing the code, turn on the debug switch by adding `?debug` to 
 <script type="module" src="https://unpkg.com/lilact/dist/lilact.min.js?debug"></script>
 ```
 
-Then the errors that are not caught are shown in a dialog, with their source and component stack, the `PropTypes` are checked, and `useDebugValue` logs its values. The switch can also be changed at any time by `Lilact.debug = true`. If it is off, the errors are only logged by the browser.
+Then the errors that are not caught are shown in a dialog, with their source and component stack, the `PropTypes` are checked, the types of TypeScript [are checked](#what-is-checked), and `useDebugValue` logs its values. The switch can also be changed at any time by `Lilact.debug = true`. If it is off, the errors are only logged by the browser.
 
 `npx lilact-bundler --mode development` turns it on in the bundle, and so do the other bundlers that support the `development` condition of the packages, like the development server of Vite. In `--mode production` it is off.
 
@@ -217,6 +256,89 @@ render(<App/>, document.body);
   render(<App/>, document.body);
 </script>
 </html>
+```
+
+---
+
+## TypeScript
+
+The files that end with `.ts` and `.tsx` run directly in the browser, without any build step. So do the scripts with `type="text/tsx"`:
+
+```html
+<script type="module" src="./lilact.min.js?debug"></script>
+<script type="text/tsx" src="./App.tsx"></script>
+```
+
+```tsx
+import { useState, type FC } from "lilact";
+import type { User } from "./types.ts";
+
+const Card: FC<{ user: User; size?: "small" | "large" }> = ({ user, size = "small" }) => {
+  const [isOpen, setOpen] = useState(false);
+  return <p className={size} onClick={() => setOpen(!isOpen)}>{isOpen ? user.name : "..."}</p>;
+};
+```
+
+When the code runs, the types are replaced by spaces, so the errors are still reported on their own line and column. Nearly all the syntax of TypeScript is accepted, and enums, abstract classes and the parameters of a constructor like `private name: string` work. These don't:
+
+- A `namespace` that has values. The ones that have only types are accepted.
+- Decorators, that the browsers don't have yet.
+- `<Type>value`. Use `value as Type`.
+- In the browser, the path of an import should have its extension, like `"./types.ts"`. The bundler finds the file without it too.
+
+The names that are imported but only used as types are removed, so they don't need `import type`. But to export an imported type again, `export type` is needed.
+
+### What is checked
+
+If the [debug switch](#debugging) is on, the types are checked after the modules run, and the mistakes are listed in a dialog and in the console. The page works in any case. `lilact-bundler` lists them too.
+
+It is a small checker for the common mistakes, not a replacement for `tsc`. What it doesn't understand is accepted silently. It finds the mistakes in:
+
+| | For example |
+| --- | --- |
+| Props of the components | a missing, misspelled or wrong one, in function components, `FC`, `memo`, `forwardRef` and classes |
+| Arguments and returned values of the functions | `add("1")`, `add(1, 2, 3)`, also in `async` functions |
+| Variables and assignments | `const x: string = null`, `list.push("3")`, changing a `const` |
+| Properties of the objects | `user.nme`, `users.map(x => x.nme)`, `const { nme } = user`, and the missing or additional ones of an object |
+| Unions, enums and utility types | `size = "medium"`, `size === "larg"`, `Color.Blue`, `Partial`, `Required`, `Pick`, `Omit`, `Record`, `keyof` |
+| Hooks of Lilact | `setCount("1")`, `dispatch({ type: "ad" })`, `useContext(Theme).colour` |
+| Classes and generics | inherited members, constructors, and types that are found from the arguments, like in `first([1, 2])` |
+| Names and imports | names that don't exist, and what another TypeScript file doesn't export |
+| What may be nothing | `address.city` if `address` can be `null` and is never tested |
+
+It doesn't find the mistakes in:
+
+- `null` and `undefined` that are passed on, like giving a `string \| undefined` to a `string`. If one of the types of a union fits, it is accepted.
+- What a condition changes, like in the blocks after `typeof x === "string"`.
+- The attributes of the HTML elements, and the API of the browser.
+- Conditional, mapped and template literal types.
+- The calls of an overloaded function, if several of its forms have that number of arguments.
+- Redux, Emotion, and the other libraries that are not a part of Lilact.
+- Functions that don't always return a value, and names that are not used.
+- `.jsx` files.
+
+`// @ts-ignore` and `// @ts-expect-error` skip the next line, and `// @ts-nocheck` skips the file. The errors can also be used directly:
+
+```js
+Lilact.checkTypes("App.tsx");           // [{ fileName, lineNumber, columnNumber, message }]
+Lilact.typeErrorHandler = errors => {}; // instead of the dialog. it is called when the errors change.
+```
+
+### Checking everything
+
+The package has the types of its API, so `tsc` and the editors like VS Code can check the whole code. Use these in `tsconfig.json`:
+
+```json
+{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "jsx": "preserve",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true
+  }
+}
 ```
 
 ---
@@ -293,7 +415,7 @@ These members of the `Lilact` object can be changed, preferably before anything 
 | --- | --- | --- |
 | `resolver` | | A function that receives the path of a module, and returns its source. If it returns `undefined`, the module is loaded from the server. |
 | `importObjectPaths` | `lilact`, `redux`, `@emotion/css` | The objects that can be imported by a name. |
-| `debug` | `false` | Whether the errors are shown in a dialog, and the `PropTypes` are checked. See [Debugging](#debugging). |
+| `debug` | `false` | Whether the errors are shown in a dialog, and the `PropTypes` and the types of TypeScript are checked. See [Debugging](#debugging). |
 | `defaultIsEqual` | `Object.is` | How the previous and the next attributes, and the states of `useReducer`, are compared. |
 | `defaultTransitionTimeout` | `300` | The duration of the transitions in milliseconds. |
 | `transpilerConfig.preprocessorDelimiter` | `ʔ` | The character of the preprocessor statements. |
@@ -337,12 +459,16 @@ npm run build         # makes them, the examples and the docs
 
 To see the examples, run `npm run build` and `npm run examples`. The page of the examples is in `examples/app`, and each example is a file in `examples/demos`. To add one, put it there and in the list of `examples/app/demos.jsx`.
 
-The first run of the tests needs `npx playwright install chromium`. The tests run in the page itself, so you can also check any other browser: serve the root of the repository, and open `test/` in it.
+The first run of the tests needs `npx playwright install chromium`. `test/mistakes.js` has what the type checker finds and what it doesn't, and is compared with `tsc`. The other tests run in the page itself, so you can also check any other browser: serve the root of the repository, and open `test/` in it. `test/runtime.html` is for the version without the transpiler.
+
+The tests also run on GitHub for every push, in Chromium, Firefox and WebKit. See `.github/workflows/test.yml`.
 
 The source is in `src`:
 
 - `jsx.js`, `expscan.js`, `entities.js` and `vlq.js` are the transpiler. They don't need a browser.
-- `run.jsx` loads and runs the modules, and `errors.jsx` finds the source of the errors.
+- `typescript.js` parses TypeScript and removes the types, and `typecheck.js` checks them. They don't need a browser either. `types.jsx` checks the modules of the page.
+- `run.jsx` loads and runs the modules, `evaluate.js` calls `eval`, and `errors.jsx` finds the source of the errors.
+- `runtime.js` takes the place of `jsx.js`, `types.jsx` and `evaluate.js` in `lilact.runtime.min.js`.
 - `core.jsx` renders the components and changes the document, and `cache.jsx` matches them with the ones of the previous render, and replaces them in a hot reload.
 - `styles.jsx` keeps the global styles of the modules, and replaces them in a hot reload.
 - `components.jsx`, `hooks.jsx`, and the other files are the API.

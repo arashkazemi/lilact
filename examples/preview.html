@@ -29,7 +29,7 @@
 
 		window.preview = {
 			/** `source` gives the edited code of a file, if there is one. */
-			connect({ source, onLog, onError, onRender }) {
+			connect({ source, onLog, onError, onTypeErrors, onRender }) {
 				Lilact.resolver = source;
 
 				for (const level of ["log", "info", "warn", "error"]) {
@@ -49,6 +49,8 @@
 					return error;
 				};
 
+				Lilact.typeErrorHandler = onTypeErrors;
+
 				new MutationObserver(onRender).observe(element, { childList: true, subtree: true, attributes: true, characterData: true });
 			},
 
@@ -65,7 +67,7 @@
 				return { transpiled: transpile_time, mounted: performance.now() - start };
 			},
 
-			transpile: code => transpileJSX(code, { appendSourcemap: false, produceCJS: true }),
+			transpile: (code, path) => transpileJSX(code, { path, appendSourcemap: false, produceCJS: true }),
 		};
 	</script>
 </head>

@@ -1,6 +1,6 @@
 {
   "name": "lilact",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "A Little React/JSX Runtime Implementation for Browser",
   "repository": "github:arashkazemi/lilact",
   "homepage": "https://lilact.dev",
@@ -18,10 +18,11 @@
     "hot reload"
   ],
   "main": "src/lilact.jsx",
+  "types": "types/lilact.d.ts",
   "type": "module",
   "scripts": {
     "examples": "http-server examples",
-    "test": "npm run build:dist && node test/bundler.mjs && node test/run.mjs",
+    "test": "npm run build:dist && node test/bundler.mjs && node test/types.mjs && node test/run.mjs",
     "build:dist": "node scripts/preprocess.mjs && node scripts/build.mjs",
     "build:docs": "node scripts/preprocess.mjs && node scripts/copy-dist-to-examples.mjs && npx typedoc --out docs --tsconfig tsconfig.json && node bin/copy-demo.js",
     "build": "npm run build:dist && npm run build:docs"
@@ -36,7 +37,9 @@
     "fast-glob": "^3.3.3",
     "http-server": "^14.1.1",
     "playwright": "^1.63.0",
-    "typedoc": "^0.28.19"
+    "terser": "^5.51.4",
+    "typedoc": "^0.28.19",
+    "typescript": "^6.0.3"
   },
   "dependencies": {
     "@emotion/css": ">=11.13.0",
@@ -45,8 +48,14 @@
   },
   "exports": {
     ".": {
+      "types": "./types/lilact.d.ts",
+      "lilact-runtime": "./dist/lilact.runtime.min.js",
       "development": "./dist/lilact.development.js",
       "default": "./dist/lilact.min.js"
+    },
+    "./runtime": {
+      "types": "./types/lilact.d.ts",
+      "default": "./dist/lilact.runtime.min.js"
     },
     "./package.json": "./package.json"
   }

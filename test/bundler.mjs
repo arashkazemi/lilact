@@ -1,5 +1,5 @@
-/* Checks what lilact-bundler makes in both of the modes, and that all the files in dist are the same: node test/bundler.mjs */
-import { execFileSync } from "node:child_process";
+/* Checks what lilact-bundler makes with its options, and the files in dist: node test/bundler.mjs */
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,16 +19,33 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, "main.jsx"), `import { render } from "lilact"; render(<p>Hi</p>, "#app");`);
 
-for (const mode of ["development", "production"]) {
-	execFileSync(process.execPath, ["bin/bundle.cjs", "--entry", `${out}/main.jsx`, "--mode", mode, "--name", mode, "--minify", "--out", out], { cwd: project, stdio: "pipe" });
+const sizes = {};
 
-	const code = read(`${mode}.js`);
-	check(`bundler: the debug switch in ${mode}`, switchesOn(code) === (mode === "development"));
-	check(`bundler: ?debug in ${mode}`, code.includes("import.meta.url"));
+for (const mode of ["development", "production"]) for (const option of ["", "--runtime"]) {
+	const name = mode + option;
+	execFileSync(process.execPath, ["bin/bundle.cjs", "--entry", `${out}/main.jsx`, "--mode", mode, "--name", name, "--minify", "--out", out, ...option ? [option] : []], { cwd: project, stdio: "pipe" });
+
+	const code = read(`${name}.js`);
+	sizes[name] = code.length;
+	check(`bundler: the debug switch in ${name}`, switchesOn(code) === (mode === "development"));
+	check(`bundler: ?debug in ${name}`, code.includes("import.meta.url"));
+	check(`bundler: the transpiler in ${name}`, /\beval\(/.test(code) === !option);
 }
+check("bundler: --runtime makes it smaller", sizes["production--runtime"] < sizes.production * .65);
+
+// TypeScript
+fs.writeFileSync(path.join(out, "types.ts"), `export type Size = "s" | "m"; export interface Props { size: Size; title?: string }`);
+fs.writeFileSync(path.join(out, "Box.tsx"), `import type { Props } from "./types"; export enum Color { Red = 7 } export const Box = ({ size, title }: Props) => <p title={title}>{size as string}</p>;`);
+fs.writeFileSync(path.join(out, "app.tsx"), `import { render } from "lilact"; import { Box, Color } from "./Box"; import { Props } from "./types";\nconst props: Props = { size: "s" };\nrender(<><Box {...props}/><Box size="l"/>{Color.Red}</>, "#app");`);
+const { stderr, status } = spawnSync(process.execPath, ["bin/bundle.cjs", "--entry", `${out}/app.tsx`, "--mode", "production", "--name", "app", "--out", out], { cwd: project, encoding: "utf8" });
+check("bundler: a TypeScript file", status === 0 && read("app.js").includes(" = 7") && !read("app.js").includes("interface Props"));
+check("bundler: its type errors", stderr.includes(`Type '"l"' is not assignable to type 'Size'.`) && stderr.includes("app.tsx:3:") && stderr.match(/\w+\.tsx?:\d+/g).length === 1);
 
 // the names before 1.1. the development ones only have the switch in addition.
 for (const [older, name] of [["lilact.development.js", "lilact.js"], ["lilact.development.min.js", "lilact.min.js"], ["lilact.production.min.js", "lilact.min.js"]]) {
 	const code = read(`../../dist/${older}`);
 	check(`dist: ${older}`, switchesOn(code) === older.includes("development") && code.replace(/ globalThis\.LILACT_DEBUG === .*/, "") === read(`../../dist/${name}`));
 }
+
+const exportsOf = file => [...read(`../../dist/${file}`).match(/export\s*\{([^}]*)\};?\s*\/\/# source/)[1].matchAll(/(\w+)\s*(?:,|$)/g)].map(x => x[1]).sort().join();
+check("dist: lilact.runtime.min.js exports the same names", exportsOf("lilact.runtime.min.js") === exportsOf("lilact.min.js"));

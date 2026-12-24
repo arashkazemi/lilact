@@ -1257,4 +1257,83 @@ export const cases = {
 			Object.assign(console, { warn, error });
 		}
 	},
+
+	async "typescript: the types are removed and the module runs"({ mount, run, files, root, equal }) {
+		files["user.ts"] = `export interface User { id: number; name: string }
+			export type Role = "admin" | "guest";
+			export enum Level { Low, High = 5, Top, Name = "n" }
+			export const make = <T extends User>(x: Partial<T>): T => ({ id: 1, name: "a", ...x }) as T;
+			export abstract class Store<T> { protected items: T[] = []; declare hidden: string; constructor(private readonly max = 2, public title?: string) {} abstract size(): number; add(x: T): this { if (this.items.length < this.max) this.items.push(x); return this; } }`;
+		await mount(`import { useState, type FC } from "lilact";
+			import type { Role } from "./user.ts";
+			import { User, make, Level, Store } from "./user.ts";
+			class Users extends Store<User> { size(): number { return this.items!.length; } }
+			const store = new Users(1, "t").add(make<User>({ name: "b" })).add(make({}));
+			const Row: FC<{ user: User; role?: Role }> = ({ user, role = "guest" }) => <li>{user.name}:{role as string}</li>;
+			export default function App<T,>(props: { x?: T }) {
+				const [n] = useState<number | null>(null);
+				return <ul title={store.title}><Row user={store["items"][0]!}/>{n satisfies any}{[Level.Low, Level.High, Level.Top, Level.Name, Level[5], store.size()].join()}</ul>;
+			}`, "main.tsx");
+		equal(root.innerHTML, '<ul title="t"><li>b:guest</li>0,5,6,n,High,1</ul>');
+	},
+
+	"the code only sees the globals of the page, not the names inside of the library"({ run, equal }) {
+		const letters = [..."abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$"];
+		const names = [...letters, ...letters.flatMap(a => letters.map(b => a + b)), "useState", "options", "path", "core"].filter(x => !/^(as|do|if|in|of)$/.test(x) && !(x in globalThis));
+		equal(run(`[${names.map(x => `typeof ${x} === "undefined" ? "" : "${x}"`)}].join("")`), "");
+		equal(run("typeof module + typeof this"), "objectundefined");
+	},
+
+	async "typescript: the errors are on the right lines"({ run, errors, equal }) {
+		const code = "type A = {\n  a: string;\n};\nconst x: A = {\n  a: 1 as any,\n};\n";
+		const lines = async (text) => (await errors(() => run(code + text, "e.tsx"))).map(x => [x.file, x.line]);
+		equal(await lines("nope();"), [["e.tsx", 7]], "runtime");
+		equal(await lines("const y: = 5;"), [["e.tsx", 7]], "types");
+		equal(await lines("\nconst z = <p><b></p>;"), [["e.tsx", 8]], "jsx");
+	},
+
+	async "typescript: checkTypes"({ Lilact, run, files, equal }) {
+		const list = path => Lilact.checkTypes(path).map(x => [x.lineNumber, x.columnNumber, x.message]);
+		files["lib.ts"] = "export type T = { a: number }; export const f = (t: T) => t.a;";
+		files["types.ts"] = "export type Only = 'x' | 'y';";
+		files["old.jsx"] = "export const g = () => 1;";
+		run(`import { f } from "./lib.ts"; import type { Only } from "./types.ts"; import { useState } from "lilact"; import { g } from "./old.jsx";
+			const [n, setN] = [0, (x: number) => {}];
+			f({ a: "1" });
+			const only: Only = "z";
+			// @ts-ignore
+			const skipped: number = "";
+			g(1, 2);
+			const Box = ({ size }: { size: number }) => <p>{size}</p>;
+			const el = <Box sise={1}/>;
+			export const late = () => { nope(); };`, "main.tsx");
+		equal(list("main.tsx"), [
+			[2, 10, "Type '\"1\"' is not assignable to type 'number'."],
+			[3, 22, "Type '\"z\"' is not assignable to type 'Only'."],
+			[8, 19, "Property 'sise' does not exist on type '{ size: number; }'. Did you mean 'size'?"],
+			[9, 31, "Cannot find name 'nope'."],
+		]);
+		run(`// @ts-nocheck\nconst a: number = "";`, "main.tsx");
+		equal(list("main.tsx"), []);
+	},
+
+	async "typescript: the debug switch and typeErrorHandler"({ Lilact, run, settle, equal }) {
+		const reports = [];
+		const dialogs = () => [...document.querySelectorAll("dialog")].filter(x => x.textContent.includes("ype error"));
+		const { typeErrorHandler } = Lilact;
+		const { error } = console;
+		console.error = () => {};
+		try {
+			Lilact.typeErrorHandler = errors => { reports.push(errors.length); typeErrorHandler(errors); };
+			Lilact.debug = false;
+			run("const a: number = '';", "a.ts"); await settle();
+			equal([reports, dialogs().length], [[], 0], "off");
+			Lilact.debug = true;
+			run("const a: number = '';", "a.ts"); await settle();
+			run("const a: number = ''; //", "a.ts"); await settle();
+			equal([reports, dialogs().length], [[1], 1], "on");
+			run("const a: number = 1;", "a.ts"); await settle();
+			equal([reports, dialogs().length], [[1, 0], 0], "fixed");
+		} finally { console.error = error; }
+	},
 };

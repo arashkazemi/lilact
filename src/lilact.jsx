@@ -55,6 +55,7 @@ import { PropTypes } from './proptypes.jsx';
 import * as components from './components.jsx';
 import * as hooks from './hooks.jsx';
 import * as run from './run.jsx';
+import {checkTypes, typeErrorHandler} from './types.jsx';
 import * as transition from './transition.jsx';
 import * as events from './events.jsx';
 import * as redux_wrapper from './redux.jsx';
@@ -64,7 +65,7 @@ import * as errors from './errors.jsx';
 import * as router from './router.jsx';
 import * as accessories from './accessories.jsx';
 import * as symbols from './symbols.jsx';
-import {transpileJSX, transpilerConfig} from "./jsx";
+import {transpileJSX, transpilerConfig} from "./jsx.js";
 
 
 export {redux, emotion, PropTypes};
@@ -72,6 +73,7 @@ export {redux, emotion, PropTypes};
 export * from './components.jsx';
 export * from './hooks.jsx';
 export * from './run.jsx';
+export {checkTypes, typeErrorHandler} from './types.jsx';
 export * from './transition.jsx';
 export * from './events.jsx';
 export * from './redux.jsx';
@@ -81,7 +83,7 @@ export * from './errors.jsx';
 export * from './router.jsx';
 export * from './accessories.jsx';
 export * from './symbols.jsx';
-export {transpileJSX, transpilerConfig} from "./jsx";
+export {transpileJSX, transpilerConfig} from "./jsx.js";
 
 
 /**
@@ -94,11 +96,11 @@ export {transpileJSX, transpilerConfig} from "./jsx";
 export const Lilact = 
 {	
 
-	VERSION: "1.1.0",
+	VERSION: "1.2.0",
 	
 	// Configuration
 
-	// Shows the errors that are not caught in a dialog, and checks the PropTypes. It can be changed at any time. It is on
+	// Shows the errors that are not caught in a dialog, and checks the PropTypes and the types of TypeScript. It can be changed at any time. It is on
 	// from the beginning if the script is loaded like lilact.min.js?debug, or globalThis.LILACT_DEBUG is set before it.
 	debug: Boolean(globalThis.LILACT_DEBUG ?? /[?&]debug(=true|=1)?(&|#|$)/.test(import.meta.url)),
 
@@ -124,6 +126,8 @@ export const Lilact =
 
 	transpileJSX,
 	transpilerConfig,
+	checkTypes,
+	typeErrorHandler,
 
 	// Dependencies
 	PropTypes,

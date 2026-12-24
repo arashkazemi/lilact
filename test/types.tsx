@@ -1,0 +1,103 @@
+// Uses the API in TypeScript, to check types/lilact.d.ts by tsc: node test/types.mjs
+import Lilact, {
+	Component, ErrorBoundary, HashRouter, Link, NavLink, Provider, Route, Routes, Spinner, SplitPane, Suspense, Transition, checkTypes, createContext,
+	createRoot, forwardRef, lazy, memo, pauseUpdates, render, useActionState, useCallback, useContext, useEffect, useImperativeHandle, useLocalStorage,
+	useMemo, useNavigate, useParams, useReducer, useRef, useSelector, useState, useTransition, type FC, type Node, type Ref,
+} from "lilact";
+import { createStore } from "redux";
+import { css } from "@emotion/css";
+
+interface User { id: number; name: string; email?: string }
+type Action = { type: "add"; user: User } | { type: "remove"; id: number };
+
+const Theme = createContext("dark");
+const store = createStore((state: { users: User[] } = { users: [] }) => state);
+
+const Row = memo(({ user, onPick }: { user: User; onPick?: (id: number) => void }) => (
+	<li key={user.id} onClick={() => onPick?.(user.id)} className={css({ color: "red" })} style={{ marginTop: 5, "--gap": 2 }}>{user.name}</li>
+));
+
+const Field = forwardRef<HTMLInputElement, { label: string }>(({ label }, ref) => <label>{label}<input ref={ref} type="text"/></label>);
+
+interface DiceHandle { roll(): void }
+const Dice = ({ handle }: { handle: Ref<DiceHandle> }) => {
+	const [value, setValue] = useState(1);
+	useImperativeHandle(handle, () => ({ roll: () => setValue(6) }), []);
+	return <b>{value}</b>;
+};
+
+class Clock extends Component<{ step: number; children?: Node }, { ticks: number }> {
+	static getDerivedStateFromError() { return { ticks: 0 }; }
+	state = { ticks: 0 };
+	tick = () => this.setState(({ ticks }, { step }) => ({ ticks: ticks + step }));
+	render() { return <p onClick={this.tick}>{this.state.ticks}{this.props.children}</p>; }
+}
+
+const Panel: FC<{ title: string; children?: Node }> = ({ title, children }) => {
+	const theme = useContext(Theme);
+	const [users, dispatch] = useReducer((state: User[], action: Action) => action.type === "add" ? [...state, action.user] : state.filter(x => x.id !== action.id), []);
+	const [picked, setPicked] = useState<User | null>(null);
+	const [size, setSize] = useLocalStorage(["panel", "size"], 0.5);
+	const [message, submit, isPending] = useActionState(async (previous: string, data: FormData) => String(data.get("name")), "");
+	const [isSaving, startSaving] = useTransition();
+	const field = useRef<HTMLInputElement>(null);
+	const dice = useRef<DiceHandle>(null);
+	const count = useMemo(() => users.length, [users]);
+	const pick = useCallback((id: number) => setPicked(users.find(x => x.id === id) ?? null), [users]);
+	const total = useSelector((state: { users: User[] }) => state.users.length);
+	const navigate = useNavigate();
+	const { id } = useParams();
+
+	useEffect(() => {
+		field.current?.focus();
+		const timer = setInterval(() => dice.current?.roll(), 100);
+		return () => clearInterval(timer);
+	}, []);
+
+	return (
+		<section title={title} hidden={isPending || isSaving}>
+			<form action={submit}><input name="name" value={message.trim()} onChange={event => navigate("/" + event.target.value)}/></form>
+			<button onClick={event => { event.preventDefault(); dispatch({ type: "remove", id: Number(id) }); startSaving(async () => { await 1; }); }}>{theme.toUpperCase()}</button>
+			<ul>{users.map(user => <Row key={user.id} user={user} onPick={pick}/>)}</ul>
+			<Field label="a" ref={field}/><Dice handle={dice}/>
+			<SplitPane mode="vertical" position={size} onSizeChange={setSize}><p/><p/></SplitPane>
+			<svg viewBox="0 0 1 1"><circle r={count + total} strokeWidth={2}/></svg>
+			{picked && picked.name}{children}
+			<Clock step={2}>text</Clock>
+			<Transition in timeout={100}>{(state: string) => <i>{state}</i>}</Transition>
+		</section>
+	);
+};
+
+const Page = lazy(async () => ({ default: Panel }));
+
+createRoot("#app").render(
+	<Provider store={store}><Theme.Provider value="light"><HashRouter>
+		<Link to="/a">a</Link><NavLink to="/b" end className={({ isActive }) => isActive ? "on" : ""}>b</NavLink>
+		<ErrorBoundary Fallback={({ error, reset }) => <button onClick={reset}>{error.message}</button>}>
+			<Suspense fallback={<Spinner size={20}/>}><Routes><Route path="/:id" element={<Page title="t"/>}/></Routes></Suspense>
+		</ErrorBoundary>
+	</HashRouter></Theme.Provider></Provider>
+);
+render(<Panel title="x"/>, document.body);
+
+const resume = pauseUpdates(document.body);
+resume();
+Lilact.debug = true;
+Lilact.typeErrorHandler = errors => { errors[0].lineNumber.toFixed(); };
+checkTypes("a.tsx").map(x => x.message.trim());
+
+// @ts-expect-error
+export const e1 = <Panel/>;
+// @ts-expect-error
+export const e2 = <Panel title={5}/>;
+// @ts-expect-error
+export const e3 = <Panel titel="x"/>;
+// @ts-expect-error
+export const e4 = <Row user={{ id: "1", name: "a" }}/>;
+// @ts-expect-error
+export const e5 = <Clock/>;
+// @ts-expect-error
+export const e6: [string, any] = useState(1);
+// @ts-expect-error
+useActionState((n: number) => n, "a");

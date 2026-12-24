@@ -33,9 +33,12 @@ import { isEmpty } from "./misc.jsx";
 import { LAZY, MEMOIZED } from "./symbols.jsx";
 import { replaceAllComponentInstances } from "./cache.jsx";
 import { asError, traceError, scanBlockLabels, registerScript, forgetScript, locateSyntaxError, isTracedByBlock } from "./errors.jsx";
+import { evaluate } from "./evaluate.js";
+import { scheduleTypeCheck } from "./types.jsx";
 import { addImport, beginModule, endEvaluation, endModule, setStylesheet, isStylesheet, emotionOf } from "./styles.jsx";
 
-function joinPaths(basePath, relativePath) {
+/** @ignore */
+export function joinPaths(basePath, relativePath) {
 	const absolute = relativePath.startsWith("/");
 	const parts = (absolute ? "" : basePath)
 		.split("/")
@@ -137,15 +140,19 @@ function loadModule(path, options = {}) {
 		return loadAsyncResource(path, module, options);
 	}
 
-	const resolved = Lilact.resolver?.(path);
+	const isResolved = Lilact.resolver?.(path) != null;
 
-	if (resolved != null) {
-		return run(
-			String(resolved),
-			path,
-			{forceReload: options.forceReload, isImported}
-		);
-	}
+	return run(
+		sourceOf(path),
+		path,
+		{forceReload: options.forceReload || !isResolved, isImported}
+	);
+}
+
+/** @ignore Gives the source of a module from the resolver, or loads it from the server. */
+export function sourceOf(path) {
+	const resolved = Lilact.resolver?.(path);
+	if (resolved != null) return String(resolved);
 
 	const request = new XMLHttpRequest();
 
@@ -156,13 +163,7 @@ function loadModule(path, options = {}) {
 		throw report(value, path);
 	}
 
-	if (request.status >= 200 && request.status < 300) {
-		return run(
-			request.responseText,
-			path,
-			{forceReload: true, isImported}
-		);
-	}
+	if (request.status >= 200 && request.status < 300) return request.responseText;
 
 	throw report(
 		new Error(
@@ -205,54 +206,6 @@ export function require(path)
 }
 
 
-function makeImportsObject(mod, options = {}) {
-	mod.importsObject ??= {};
-
-	for (const key of Object.keys(mod.importsObject)) {
-		delete mod.importsObject[key];
-	}
-
-	for (const path in mod.meta.imports) {
-		const imps = mod.meta.imports[path];
-
-		const exps = loadModule(path, {
-			requirer: mod,
-			forceReload: options.forceReload,
-		});
-
-		for (const i in imps.named_imports) {
-			if (i === "") continue;
-
-			const exportedName = imps.named_imports[i];
-
-			if (!Object.prototype.hasOwnProperty.call(exps, exportedName)) {
-				throw new Error(
-				`Imported module does not export any "${i}".`
-			);
-			}
-
-			mod.importsObject[i] = exps[exportedName];
-		}
-
-		for (const i of imps.import_defaults) {
-			if (!Object.prototype.hasOwnProperty.call(exps, "default")) {
-				throw new Error(
-					"Imported module does not export a default."
-				);
-			}
-
-			mod.importsObject[i] = exps.default;
-		}
-
-		for (const i of imps.import_stars) {
-			mod.importsObject[i] = { ...exps };
-		}
-	}
-
-	return mod.importsObject;
-}
-
-
 function exportEntries(value) {
 	return value && typeof value === "object"
 			? value
@@ -289,6 +242,9 @@ function replaceReloadedExports(previousExports, nextExports) {
  * compared with their previous versions to support hot loading. So are its
  * global styles: the ones that are added by `injectGlobal` of `@emotion/css`,
  * and the css files that are not imported anymore, are removed.
+ *
+ * If the path ends with `.ts` or `.tsx`, the code is TypeScript. Its types are removed, and are checked if `Lilact.debug` is
+ * on. See {@link types.checkTypes}.
  *
  * If the path ends with `.css`, the code is a style sheet. It replaces what is
  * loaded before from the same path.
@@ -377,7 +333,7 @@ export function run(
 		globalThis.createComponent = Lilact.createComponent;
 		globalThis.Fragment = Lilact.Fragment;
 
-		const result = eval(processed);
+		const result = evaluate(module, processed);
 
 		module.loaded = true;
 		endEvaluation(module);
@@ -392,6 +348,7 @@ export function run(
 
 		replaceReloadedExports(previousExports, nextExports);
 		isSuccessful = true;
+		if (module.meta.tree) scheduleTypeCheck(path);
 
 		return nextExports;
 	} catch (value) {
@@ -556,8 +513,9 @@ export function lazy(factory)
 function scriptTags() 
 {
 	return Array.from(
-		document.querySelectorAll('script[type="text/jsx"]')
+		document.querySelectorAll('script[type="text/jsx"], script[type="text/tsx"]')
 	).map(element => ({
+		isTyped: element.type === "text/tsx",
 		src: element.getAttribute("src"),
 		content: element.textContent || "",
 	}));
@@ -580,7 +538,7 @@ export async function runScripts() {
     if (script.src) {
       await require(script.src);
     } else if (script.content) {
-      run(script.content);
+      run(script.content, script.isTyped ? `InlineTSX-${++Lilact.eval_num}.tsx` : undefined);
     }
   }
 }

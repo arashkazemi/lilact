@@ -3,12 +3,12 @@ import { useMemo, useRef, useLayoutEffect } from "lilact";
 const LINE_HEIGHT = 21; // see .editor in style.css
 
 function highlight(code, name) {
-	const language = name.endsWith(".css") ? "css" : "jsx";
+	const language = /\.(css|tsx?)$/.exec(name)?.[1] ?? "jsx";
 	return Prism.highlight(code, Prism.languages[language], language);
 }
 
-/** Coloured code with line numbers. It is only for reading if there is no onChange. */
-export default function Editor({ name, code, onChange, wrongLine = null }) {
+/** Coloured code with line numbers. It is only for reading if there is no onChange. The notes are given by their lines. */
+export default function Editor({ name, code, onChange, wrongLine = null, notes = [] }) {
 	const html = useMemo(() => highlight(code, name) + "\n", [code, name]);
 	const numbers = useMemo(() => code.split("\n").map((_, i) => i + 1).join("\n"), [code]);
 	const view = useRef(null);
@@ -45,6 +45,7 @@ export default function Editor({ name, code, onChange, wrongLine = null }) {
 	return <div className="editor" ref={view}>
 		<div>
 			{wrongLine !== null && <i className="wrong" style={{ top: 18 + wrongLine * LINE_HEIGHT }}/>}
+			{notes.map(({ line, text }) => <i key={line} className="mark" title={text} style={{ top: 18 + line * LINE_HEIGHT }}/>)}
 			<pre className="numbers" aria-hidden="true">{numbers}</pre>
 			<div className="code">
 				<pre aria-hidden={Boolean(onChange)} dangerouslySetInnerHTML={{ __html: html }}/>

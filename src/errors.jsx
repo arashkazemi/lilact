@@ -372,7 +372,8 @@ export function traceError(value, runPath, elementLocation) {
 	return Lilact.error = result;
 }
 
-function escapeHtml(value) {
+/** @ignore */
+export function escapeHtml(value) {
 	return String(value ?? "")
 		.replaceAll("&", "&amp;")
 		.replaceAll("<", "&lt;")
@@ -391,6 +392,47 @@ function sourceExcerpt(code, line) {
 		current: lines[line] ?? "",
 		after: lines[line + 1] ?? "",
 	};
+}
+
+/** @ignore */
+export function showDialog(html) {
+	const dialog = document.createElement("dialog");
+
+	dialog.innerHTML = html;
+	dialog.className = css(`
+		background: #fff;
+		text-shadow: 0 0 3px #fff;
+		-backdrop-filter: blur(20px);
+		border: 1px solid rgba(255,255,255,.25);
+		border-radius: 5px;
+		box-shadow: 0 10px 30px rgba(0,0,0,.35);
+		overflow: auto;
+		min-width: min(400px, 90vw);
+		max-height: 90vh;
+		width: 66%;
+
+		red {
+			color: #d00;
+		}
+
+		code {
+			background: #0001;
+			overflow: auto;
+			padding: 10px;
+			display: block;
+			border-radius: 3px;
+		}
+	`);
+
+	document.body.appendChild(dialog);
+
+	if (typeof dialog.showModal === "function") {
+		dialog.showModal();
+	} else {
+		dialog.setAttribute("open", "");
+	}
+
+	return dialog;
 }
 
 /**
@@ -419,33 +461,6 @@ export function globalErrorHandler(eventOrError) {
 		error.lineNumber
 	);
 
-	const className = css(`
-		background: #fff;
-		text-shadow: 0 0 3px #fff;
-		-backdrop-filter: blur(20px);
-		border: 1px solid rgba(255,255,255,.25);
-		border-radius: 5px;
-		box-shadow: 0 10px 30px rgba(0,0,0,.35);
-		overflow: hidden;
-		min-width: 400px;
-		width: 66%;
-
-		red {
-			color: #d00;
-		}
-
-		code {
-			background: #0001;
-			overflow: auto;
-			padding: 10px;
-			display: block;
-			border-radius: 3px;
-		}
-	`);
-
-	const dialog = document.createElement("dialog");
-	dialog.className = className;
-
 	const location = error.fileName
 		? `At ${escapeHtml(error.fileName)}`
 		: "";
@@ -459,7 +474,7 @@ export function globalErrorHandler(eventOrError) {
 		error._error?.componentStackLog ||
 		"";
 
-	dialog.innerHTML = `
+	const dialog = showDialog(`
 		<h3><red>Error!</red></h3>
 		<b>${location}${line}</b><br><br>
 		<b>${escapeHtml(error.name)}</b>:
@@ -482,21 +497,13 @@ export function globalErrorHandler(eventOrError) {
 				`
 				: ""
 		}
-	`;
+	`);
 
 	if (excerpt) {
 		const pre = dialog.querySelectorAll("pre");
 		pre[0].innerText = excerpt.before;
 		pre[1].innerText = excerpt.current;
 		pre[2].innerText = excerpt.after;
-	}
-
-	document.body.appendChild(dialog);
-
-	if (typeof dialog.showModal === "function") {
-		dialog.showModal();
-	} else {
-		dialog.setAttribute("open", "");
 	}
 
 	return error;

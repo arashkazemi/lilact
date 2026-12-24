@@ -30,6 +30,7 @@
 import esbuild from "esbuild";
 import fs from "fs";
 import path from "path";
+import { minify } from "terser";
 
 const licenseBanner = `/*!
 Lilact
@@ -89,7 +90,7 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 `;
 
 
-async function build(outfile, minify) {
+async function build(outfile, { isMinified = true, isRuntime = false } = {}) {
   await esbuild.build({
     entryPoints: [".tmp/src/lilact.jsx"],
     bundle: true,
@@ -97,18 +98,18 @@ async function build(outfile, minify) {
     platform: "browser",
 
     outfile,
-    target: "es2018",
-    supported: { "import-meta": true }, // every browser that has modules has it
+    target: "es2022",
+
     sourcemap: true,
 
-    minify,
+    minify: isMinified,
 
     plugins: [{
-      name: "browser-entities",
+      name: "replacements",
       setup(build) {
-        build.onResolve({ filter: /\/entities\.js$/ }, ({ resolveDir }) => ({
-          path: path.join(resolveDir, "entities.browser.js"),
-        }));
+        const replace = (filter, name) => build.onResolve({ filter }, ({ resolveDir }) => ({ path: path.join(resolveDir, name) }));
+        replace(/^\.\/entities\.js$/, "entities.browser.js");
+        if (isRuntime) replace(/^\.\/(jsx\.js|types\.jsx|evaluate\.js)$/, "runtime.js");
       },
     }],
 
@@ -117,18 +118,30 @@ async function build(outfile, minify) {
       ".jsx": "jsx",
     },
 
-    logOverride: {
-      "direct-eval": "silent",
-    },
-
     banner: {
       js: licenseBanner, // prepended to the top of the generated JS
     },
   });
+
+  if (!isMinified) return;
+
+  // esbuild has done most of it, but terser makes it a little smaller
+  const { code, map } = await minify(fs.readFileSync(outfile, "utf8"), {
+    module: true,
+    ecma: 2020,
+    compress: { passes: 2 },
+    format: { comments: /^!/ },
+    sourceMap: { content: fs.readFileSync(`${outfile}.map`, "utf8"), url: `${path.basename(outfile)}.map` },
+  });
+  fs.writeFileSync(outfile, code);
+  fs.writeFileSync(`${outfile}.map`, map);
 }
 
-await build("dist/lilact.js", false);
-await build("dist/lilact.min.js", true);
+await build("dist/lilact.js", { isMinified: false });
+await build("dist/lilact.min.js");
+
+// For the code that is already transpiled. It doesn't have the transpiler and the type checker.
+await build("dist/lilact.runtime.min.js", { isRuntime: true });
 
 
 // These are the same files, with the names that they had before 1.1. The debug switch is on in the development ones.

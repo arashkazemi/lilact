@@ -2,6 +2,7 @@
 	The list of the demos. Each one has:
 
 	name   its file in the demos folder, without .jsx
+	file   its file, if it isn't a .jsx file
 	title  what is shown in the list
 	text   what it shows, in a sentence or two
 	uses   the names that are linked to the docs
@@ -104,6 +105,15 @@ export const groups = [
 		],
 	},
 	{
+		title: "TypeScript",
+		demos: [
+			{ name: "typescript", title: "TypeScript", file: "typescript.tsx", files: ["library.ts"], uses: ["useReducer", "checkTypes"],
+				text: "The types are removed when the code runs, without any build step. The two files share them." },
+			{ name: "type-errors", title: "Type errors", file: "type-errors.tsx", uses: ["checkTypes", "typeErrorHandler"],
+				text: "The page works, but the common mistakes are found. Fix them, or make new ones." },
+		],
+	},
+	{
 		title: "Errors",
 		demos: [
 			{ name: "error-boundary", title: "Error boundary", uses: ["ErrorBoundary"],
@@ -148,6 +158,7 @@ const modules = {
 	router: ["HashRouter", "NavLink", "Route", "Routes", "useNavigate", "useParams"],
 	run: ["lazy", "require", "run"],
 	timers: ["pauseTimers", "resumeTimers"],
+	types: ["checkTypes", "typeErrorHandler"],
 	transition: ["CSSTransition", "SwitchTransition", "Transition"],
 };
 

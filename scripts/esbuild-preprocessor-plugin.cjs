@@ -1,35 +1,35 @@
-/*
-
-  Lilact
-  Copyright (C) 2024-2025 Arash Kazemi <contact.arash.kazemi@gmail.com>
-  All rights reserved.
-  BSD-2-Clause
-
-  Redistribution and use in source and binary forms, with or without
-  modification, are permitted provided that the following conditions are met:
-
-  * Redistributions of source code must retain the above copyright
-    notice, this list of conditions and the following disclaimer.
-  * Redistributions in binary form must reproduce the above copyright
-    notice, this list of conditions and the following disclaimer in the
-    documentation and/or other materials provided with the distribution.
-
-  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
-  ARE DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDER> BE LIABLE FOR ANY
-  DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-  (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-  LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
-  ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
-  THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
-*/
-
-const fs = require("fs/promises");
+const fs = require("fs");
 const path = require("path");
 const { transpileJSX } = require("../src/jsx.js");
+const { parseTypeScript } = require("../src/typescript.js");
+const { findTypeErrors, lilactTypes } = require("../src/typecheck.js");
+
+const isTypeScript = file => /\.tsx?$/.test(file) && !/\.d\.ts$/.test(file);
+
+// Checks the types of the TypeScript files of the bundle, as esbuild messages. The files are kept as { code, tree }.
+function checkFiles(files) {
+  const types = new Map; // the files that are imported only for their types
+
+  const load = (from, importer) => {
+    if (from === "lilact") return { path: from, tree: lilactTypes() };
+    if (!/^\.{0,2}\//.test(from)) return;
+    const base = path.resolve(path.dirname(importer), from);
+
+    for (const file of [base, base + ".tsx", base + ".ts", path.join(base, "index.tsx"), path.join(base, "index.ts")]) {
+      if (files.has(file)) return { path: file, tree: files.get(file).tree };
+      if (!isTypeScript(file) || !fs.existsSync(file)) continue;
+      if (!types.has(file)) types.set(file, parseTypeScript(fs.readFileSync(file, "utf8"), () => {}));
+      return { path: file, tree: types.get(file) };
+    }
+  };
+
+  return [...files].flatMap(([file, { code, tree }]) =>
+    findTypeErrors(file, code, tree, { load }).map(({ message, lineNumber, columnNumber }) => ({
+      text: message,
+      location: { file: path.relative(process.cwd(), file), line: lineNumber + 1, column: columnNumber, lineText: code.split("\n")[lineNumber] },
+    }))
+  );
+}
 
 function createLilactJsxPlugin({ mode }) {
   const DEBUG = mode !== "production";
@@ -37,16 +37,30 @@ function createLilactJsxPlugin({ mode }) {
   return {
     name: "lilact-transpile-jsx",
     setup(build) {
-      build.onLoad({ filter: /\.jsx$/ }, async (args) => {
-        const source = await fs.readFile(args.path, "utf8");
+      const files = new Map;
+
+      build.onStart(() => files.clear());
+
+      build.onLoad({ filter: /\.(jsx|tsx?)$/ }, async (args) => {
+        const source = await fs.promises.readFile(args.path, "utf8");
+        const meta = {};
 
         const out = transpileJSX(source, {
           path: args.path,
           appendSourcemap: DEBUG,
-          logErrors: true
+          logErrors: true,
+          meta
         });
 
-        return { contents: out, loader: "js" };
+        if (meta.tree && !args.path.includes("node_modules")) files.set(args.path, { code: source, tree: meta.tree });
+
+        return { contents: out, loader: "js", resolveDir: path.dirname(args.path) };
+      });
+
+      // a type error doesn't stop the build, as the types are not used when the code runs
+      build.onEnd(async () => {
+        const messages = checkFiles(files);
+        if (messages.length) console.error((await build.esbuild.formatMessages(messages, { kind: "warning", color: Boolean(process.stderr.isTTY) })).join(""));
       });
     },
   };

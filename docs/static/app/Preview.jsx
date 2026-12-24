@@ -24,6 +24,16 @@ function Failure({ error, onShow, onClose }) {
 	</div>;
 }
 
+// The page works with these errors, so they are only listed.
+function TypeErrors({ errors, onShow }) {
+	return <div className="console types">
+		<header>{errors.length === 1 ? "1 type error" : `${errors.length} type errors`}</header>
+		<ol>{errors.map(({ fileName, lineNumber, message }, i) => <li key={i} className="error">
+			<button className="place" onClick={() => onShow(fileName)}>{fileName.replace("demos/", "")}, line {lineNumber + 1}</button> {message}
+		</li>)}</ol>
+	</div>;
+}
+
 function Console({ logs, onClear }) {
 	const scroll = element => { if (element) element.scrollTop = element.scrollHeight; };
 
@@ -36,7 +46,7 @@ function Console({ logs, onClear }) {
 const Time = ({ label, value }) => <span>{label} <b>{value === undefined ? "–" : value.toFixed(2) + " ms"}</b></span>;
 
 /** Runs the files in a frame. Its ref has a run(file) method, for the file that is changed. */
-export default forwardRef(function Preview({ files, pathOf, codeOf, current, error, onError, onRestart, onShowError }, ref) {
+export default forwardRef(function Preview({ files, pathOf, codeOf, current, error, onError, typeErrors, onTypeErrors, onShowFile, onRestart, onShowError }, ref) {
 	const [tab, setTab] = useState("preview");
 	const [times, setTimes] = useState({});
 	const [logs, setLogs] = useState([]);
@@ -68,6 +78,7 @@ export default forwardRef(function Preview({ files, pathOf, codeOf, current, err
 			},
 			onLog: log => setLogs(list => [...list, log].slice(-MAX_LOGS)),
 			onError,
+			onTypeErrors,
 			onRender: () => rings.current?.pulse(),
 		});
 		run(files[0]);
@@ -76,7 +87,7 @@ export default forwardRef(function Preview({ files, pathOf, codeOf, current, err
 	function transpile() {
 		if (current.endsWith(".css")) return "// a style sheet is not transpiled";
 		try {
-			return frame.current.contentWindow.preview.transpile(codeOf(current)).trim();
+			return frame.current.contentWindow.preview.transpile(codeOf(current), current).trim();
 		}
 		catch (error) {
 			return `// ${error.message}`;
@@ -96,6 +107,7 @@ export default forwardRef(function Preview({ files, pathOf, codeOf, current, err
 			<Rings ref={rings}/>
 			<iframe ref={frame} src="preview.html" title="Preview" hidden={tab !== "preview"} onLoad={start}/>
 			{tab === "transpiled" && <Editor name="transpiled.jsx" code={transpile()}/>}
+			{tab === "preview" && typeErrors.length > 0 && !error && <TypeErrors errors={typeErrors} onShow={onShowFile}/>}
 			{tab === "preview" && logs.length > 0 && <Console logs={logs} onClear={() => setLogs([])}/>}
 			{error && tab === "preview" && <Failure error={error} onShow={onShowError} onClose={() => onError(null)}/>}
 		</div>

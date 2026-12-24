@@ -21,13 +21,14 @@ async function load(files) {
 const codeOf = file => edits[file] ?? originals[file];
 
 export default function Workbench({ demo }) {
-	const files = [demo.name + ".jsx", ...demo.files ?? []];
+	const files = [demo.file ?? demo.name + ".jsx", ...demo.files ?? []];
 
 	const [isLoaded, setLoaded] = useState(false);
 	const [file, setFile] = useState(files[0]);
 	const [, setEdited] = useState(0);
 	const [version, setVersion] = useState(0); // the preview starts again when it is changed
 	const [error, setError] = useState(null);
+	const [typeErrors, setTypeErrors] = useState([]);
 	const preview = useRef(null);
 	const timer = useRef(null);
 
@@ -49,6 +50,7 @@ export default function Workbench({ demo }) {
 	function restart() {
 		clearTimeout(timer.current);
 		setError(null);
+		setTypeErrors([]);
 		setVersion(n => n + 1);
 	}
 
@@ -80,13 +82,14 @@ export default function Workbench({ demo }) {
 						: <span className="note">editable</span>}
 				</div>
 				{isLoaded
-					? <Editor key={file} name={file} code={codeOf(file)} onChange={edit} wrongLine={failed_file === file ? error.lineNumber : null}/>
+					? <Editor key={file} name={file} code={codeOf(file)} onChange={edit} wrongLine={failed_file === file ? error.lineNumber : null}
+						notes={typeErrors.filter(x => x.fileName === pathOf(file)).map(x => ({ line: x.lineNumber, text: x.message }))}/>
 					: <div/>}
 			</section>
 
 			{isLoaded
 				? <Preview key={version} ref={preview} files={files} pathOf={pathOf} codeOf={codeOf} current={file}
-					error={error} onError={setError} onRestart={restart} onShowError={() => failed_file && setFile(failed_file)}/>
+					error={error} onError={setError} typeErrors={typeErrors} onTypeErrors={setTypeErrors} onShowFile={path => setFile(files.find(x => pathOf(x) === path))} onRestart={restart} onShowError={() => failed_file && setFile(failed_file)}/>
 				: <section/>}
 		</div>
 	</div>;

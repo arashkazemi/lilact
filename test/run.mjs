@@ -33,9 +33,13 @@ await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const browser = await playwright[options.browser].launch();
 const page = await browser.newPage();
 const query = new URLSearchParams({ lib: options.lib, only: options.only });
+const results = [];
 
-await page.goto(`http://127.0.0.1:${server.address().port}/test/index.html?${query}`);
-const results = await (await page.waitForFunction(() => window.results, null, { timeout: 0 })).jsonValue();
+for (const address of [`index.html?${query}`, "runtime.html"]) {
+	await page.goto(`http://127.0.0.1:${server.address().port}/test/${address}`);
+	while (!await page.evaluate(() => window.results)) await new Promise(resolve => setTimeout(resolve, 100)); // waitForFunction needs unsafe-eval
+	results.push(...await page.evaluate(() => window.results));
+}
 
 for (const { name, error } of results) console.log(error ? `FAIL  ${name}\n      ${error}` : `pass  ${name}`);
 

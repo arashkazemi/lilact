@@ -100,7 +100,7 @@ function parseArgs(argv) {
 		if (!k || !k.startsWith("--")) continue;
 		const key = k.slice(2);
 
-		if (key === "watch" || key === "minify" || key === "split") {
+		if (key === "watch" || key === "minify" || key === "split" || key === "runtime") {
 			args[key] = true;
 			continue;
 		}
@@ -118,7 +118,7 @@ async function run() {
 
 	if (!userEntry) {
 		console.error(
-			"Usage: lilact-bundler --watch --split --minify --entry ./path/to/entry.js --mode production --out ./dist --name bundle"
+			"Usage: lilact-bundler --watch --split --minify --runtime --entry ./path/to/entry.js --mode production --out ./dist --name bundle"
 			);
 		process.exit(1);
 	}
@@ -128,6 +128,7 @@ async function run() {
 	const watch = args?.watch === true;
 	const minify = args?.minify === true;
 	const split = args?.split === true;
+	const runtime = args?.runtime === true; // without the transpiler and the type checker
 
 	const userOutDir = args.out
 			? path.resolve(userProjectRoot, args.out)
@@ -159,12 +160,16 @@ async function run() {
 
 		absWorkingDir: userProjectRoot,
 
-		conditions: ["module", mode], // the debug switch is on in the development mode, see the exports in package.json
-		resolveExtensions: [".js", ".jsx", ".json"],
+		// they choose the file of Lilact, see the exports in package.json. The debug switch is on in the development mode.
+		conditions: ["module", mode, ...(runtime? ["lilact-runtime"] : [])],
+		banner: runtime && mode==="development"? { js: "globalThis.LILACT_DEBUG === undefined && (globalThis.LILACT_DEBUG = true);" } : {},
+		resolveExtensions: [".tsx", ".ts", ".js", ".jsx", ".json"],
 
 		loader: {
 			".js": "js",
 			".jsx": "jsx",
+			".ts": "ts",
+			".tsx": "tsx",
 			".css": "css",
 		},
 

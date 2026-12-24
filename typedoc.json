@@ -22,6 +22,7 @@
     ".tmp/src/redux.jsx",
     ".tmp/src/timers.jsx",
     ".tmp/src/transition.jsx",
+    ".tmp/src/types.jsx",
     // ".tmp/src/lilact.jsx"
   ],
 }
