@@ -28,7 +28,7 @@
 
 */
 
-import { createContext, useContext, useRef, useState, useEffect } from './hooks.jsx'
+import { createContext, useCallback, useContext, useRef, useSyncExternalStore } from './hooks.jsx'
 import { shallowEqual } from './misc.jsx'
 
 import { CORE } from "./symbols.jsx"
@@ -83,35 +83,23 @@ export function useDispatch()
  * @param [equalityFn=(a, b) => a === b] - Determines when the selected value should update.
  * @returns The selected slice of state.
  */
-export function useSelector(selector, equalityFn = (a, b) => a === b) {
-  const store = useStore();
-  const latestSelected = useRef();
-  const selectorRef = useRef(selector);
-  selectorRef.current = selector;
+export function useSelector(selector, equalityFn = (a, b) => a === b)
+{
+	const store = useStore();
+	const latest = useRef();
+	const subscribe = useCallback(update=>store.subscribe(update), [store]);
 
-  const [selected, setSelected] = useState(() => selector(store.getState()));
+	return useSyncExternalStore(subscribe, ()=>{
+		const state = store.getState();
+		const { current } = latest;
+		if(current?.state===state && current.selector===selector) return current.value;
 
-  // Keep ref in sync for the subscription callback
-  latestSelected.current = selected;
+		let value = selector(state);
+		if(current && equalityFn(current.value, value)) value = current.value;
 
-  useEffect(() => {
-    function checkForUpdates() {
-      const nextSelected = selectorRef.current(store.getState());
-      if (!equalityFn(latestSelected.current, nextSelected)) {
-        latestSelected.current = nextSelected;
-        setSelected(nextSelected);
-      }
-    }
-
-    const unsubscribe = store.subscribe(checkForUpdates);
-
-    // In case state changed between render and effect
-    checkForUpdates();
-
-    return unsubscribe;
-  }, [store, equalityFn]);
-
-  return selected;
+		latest.current = { state, selector, value };
+		return value;
+	});
 }
 
 

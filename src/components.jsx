@@ -29,9 +29,10 @@
 */
 
 import Lilact from './lilact.jsx';
-import { ComponentCore, ROOT_ENTITY, renderCores, rootOf, throwAll } from './core.jsx';
+import { ComponentCore, ROOT_ENTITY, markPath, renderCores, rootOf, throwAll } from './core.jsx';
 
 import { CORE, COMPONENT, TEXT, IDX, CHILD_CLASS_ADDENDUM, MEMOIZED, CLONED_STYLE, SLOTS } from "./symbols.jsx"
+import { shallowEqual, isSameProps } from "./misc.jsx"
 
 
 
@@ -79,13 +80,13 @@ function doUpdates()
 }
 
 
-/** @ignore Makes the scheduled updates now. */
+/** @ignore Makes the scheduled updates now, and the ones that are requested by their callbacks and layout effects. */
 export function flushUpdates()
 {
-	if(Lilact.update_set.size===0) return;
-
-	NATIVE_TIMERS.clearTimeout(Lilact.update_timeout);
-	doUpdates();
+	for(let i=0; i<25 && Lilact.update_set.size; i++) {
+		NATIVE_TIMERS.clearTimeout(Lilact.update_timeout);
+		doUpdates();
+	}
 }
 
 
@@ -292,7 +293,7 @@ export class Component
 		NATIVE_TIMERS.clearTimeout(Lilact.update_timeout);
 
 		core.is_updated = true;
-		for(let c=core.parent; core.container && c && c!==core.container; c=c.parent) c.must_render = true;
+		if(core.container) markPath(core.parent, core.container);
 
 		Lilact.update_set.add(core.container || core);
 		if(callback) Lilact.update_cbs.add(callback.bind(this));
@@ -308,11 +309,11 @@ export class Component
 	*/
 	setState(next_state, callback)
 	{
-		if(this.getSnapshotBeforeUpdate!==undefined) {
-			this[CORE].last_snapshot = this.getSnapshotBeforeUpdate(this[CORE].props, this.state);
-		}
-
 		const core = this[CORE];
+
+		if(this.getSnapshotBeforeUpdate!==undefined && !core.is_react) {
+			core.last_snapshot = this.getSnapshotBeforeUpdate(core.props, this.state);
+		}
 
 		// it can be called several times before the component is rendered
 		if(typeof(next_state)==='function') next_state = next_state({ ...core.state, ...core.next_state }, core.props);
@@ -345,6 +346,24 @@ export class Component
 	static getDerivedStateFromProps	 (props, state) {}
 	static contextType
 	*/
+}
+
+/**
+ * @class
+ * A `Component` that renders only if its props, its children, or its state are changed. They are compared shallowly, like
+ * {@link memo}. `forceUpdate` always renders it.
+ *
+ * @example
+ * class Row extends PureComponent {
+ *   render() { return <li>{this.props.item.name}</li>; }
+ * }
+ */
+export class PureComponent extends Component
+{
+	shouldComponentUpdate(next_props, next_state)
+	{
+		return !isSameProps(this.props, next_props) || !shallowEqual(this.state, next_state);
+	}
 }
 
 /**
@@ -440,10 +459,11 @@ export class RootComponent extends HTMLComponent
  */
 export function createComponent(entity, props, ...children)
 {
+	if(typeof(entity)==='object' && entity?.Consumer) entity = entity.Provider; // a context
 	if (typeof(entity)!=='string' && typeof(entity)!=='function' )
 	{
-		if(typeof(entity)!=='object' || !entity[MEMOIZED]) {
-			throw new Error("Invalid entity for createComponent.");		
+		if(!entity?.[MEMOIZED]) {
+			throw new Error("Invalid entity for createComponent.");
 		}
 	}
 
@@ -580,6 +600,8 @@ export function createPortal(children, element)
  */
 export function cloneComponent(component, propsPatch, ...children)
 {
+	if(!component?.entity) throw new Error("Only an element can be cloned.");
+
 	const cc = { entity: component.entity, props: {...component.props, ...propsPatch }, [CORE]: null };
 
 	cc.props.children = prepareChildren(children.length? children : cc.props.children);
@@ -670,25 +692,27 @@ export function resumeUpdates(target)
 
 /**
  * Makes a component that renders only if its props, its children, or its state are changed. The props are compared
- * shallowly. Unlike React, it also works on class components.
+ * shallowly.
  *
  * @param {Function} component - The component.
+ * @param {Function} [isEqual] - Compares the previous and the next props instead, and returns `true` to skip the render.
  * @returns {Object} The memoized component.
  *
  * @example
  * const Row = memo(({ item }) => <li>{item.name}</li>);
  */
-export function memo(component)
+export function memo(component, isEqual)
 {
-	if(typeof(component)==='object') {
-		component[MEMOIZED] = true;
+	if(component?.[MEMOIZED]) {
+		if(!isEqual) return component;
+		component = component.component;
 	}
-	else {
-		component = { component, [MEMOIZED]: true, [CORE]: null };
-	}
-	return component;
+	return { component, isEqual, [MEMOIZED]: true, [CORE]: null };
 }
 
+
+/** @ignore For the classes of lilact/react. See react.js. */
+export const createCore = (component, props)=>new ComponentCore(component, props);
 
 /** The same as {@link createComponent}, for compatibility with React. */
 export const createElement = createComponent;

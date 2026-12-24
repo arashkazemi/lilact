@@ -30,7 +30,7 @@
 import Lilact from './lilact.jsx';
 
 //import { setTimeout, clearTimeout } from "./timers.jsx"
-import { Children, isKeyed } from "./misc.jsx"
+import { Children, isKeyed, keyOf } from "./misc.jsx"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "./hooks.jsx"
 
 import { CORE, COMPONENT, CHILD_CLASS_ADDENDUM } from "./symbols.jsx"
@@ -48,7 +48,8 @@ const EXITING =   "exiting";
  *
  * @param props - Component props.
  * @param props.in - Boolean/flag indicating whether the component should be entered/shown.
- * @param [props.timeout=defaultTransitionTimeout] - Duration (or durations) for the transition.
+ * @param [props.timeout=defaultTransitionTimeout] - Duration in milliseconds, or `{ enter, exit, appear }`. If `appear` isn't
+ * given, it is the same as `enter`.
  * @param [props.mountOnEnter=false] - If true, mount the child only when entering.
  * @param [props.unmountOnExit=false] - If true, unmount the child after exiting.
  * @param [props.appear=false] - If true, run the enter transition on initial mount.
@@ -83,6 +84,8 @@ export function Transition({
 	this[CORE].is_appeared ??= inProp;
 	this[CORE].timer ??= null;
 
+	const { enter = 0, exit = 0, appear: first = enter } = typeof(timeout)==='object'? timeout ?? {} : { enter: timeout, exit: timeout };
+
 	this[CORE].childFunctionHandler = (func)=>{
 		return func(this[CORE].mount_state); 
 	}
@@ -110,7 +113,7 @@ export function Transition({
 					this.forceUpdate();
 					this[CORE].is_appeared = true;
 					onEntered?.(!this[CORE].is_appeared);
-				}, timeout);
+				}, first);
 			});
 		}
 	}, []);
@@ -132,7 +135,7 @@ export function Transition({
 					this.forceUpdate();
 					this[CORE].is_appeared = true;
 					onEntered?.();
-				}, timeout);
+				}, enter);
 			});
 		} 
 		else {
@@ -152,10 +155,10 @@ export function Transition({
 						this[CORE].mount_state = UNMOUNTED;
 						this.forceUpdate();
 					}
-				}, timeout);
+				}, exit);
 			});
 		}
-	}, [inProp, timeout]);
+	}, [inProp, enter, exit]);
 
 	if (!this[CORE].is_mounted) return null;
 
@@ -187,7 +190,8 @@ export function Transition({
  *
  * @param props - Component props.
  * @param props.in - Boolean/flag indicating whether the component should be entered/shown.
- * @param [props.timeout=defaultTransitionTimeout] - Duration (or durations) for the transition.
+ * @param [props.timeout=defaultTransitionTimeout] - Duration in milliseconds, or `{ enter, exit, appear }`. If `appear` isn't
+ * given, it is the same as `enter`.
  * @param [props.classNames="fade"] - Base CSS class name(s) used for the transition states.
  * @param [props.mountOnEnter=false] - If true, mount the child only when entering.
  * @param [props.unmountOnExit=false] - If true, unmount the child after exiting.
@@ -381,7 +385,7 @@ export function SwitchTransition({
   return (
     <div style={{ position: "relative" }}>
       {childArray.map((child, index) => {
-        const key = isKeyed(child) ? child.props.key : index;
+        const key = isKeyed(child) ? keyOf(child) : index;
 
         const isIncoming = key === activeKey;
         const isOutgoing = key === exitingKey;

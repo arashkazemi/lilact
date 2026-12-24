@@ -41,6 +41,13 @@ const { stderr, status } = spawnSync(process.execPath, ["bin/bundle.cjs", "--ent
 check("bundler: a TypeScript file", status === 0 && read("app.js").includes(" = 7") && !read("app.js").includes("interface Props"));
 check("bundler: its type errors", stderr.includes(`Type '"l"' is not assignable to type 'Size'.`) && stderr.includes("app.tsx:3:") && stderr.match(/\w+\.tsx?:\d+/g).length === 1);
 
+// the libraries of React
+fs.writeFileSync(path.join(out, "react.jsx"), `import React, { useState } from "react"; import { createRoot } from "react-dom/client"; import { jsx } from "react/jsx-runtime"; import { useAtom } from "jotai"; import { PropTypes } from "lilact";
+	createRoot(document.body).render(<><b/>{jsx("i", {})}</>);`);
+execFileSync(process.execPath, ["bin/bundle.cjs", "--entry", `${out}/react.jsx`, "--name", "react", "--react", "--runtime", "--out", out], { cwd: project, stdio: "pipe" });
+check("bundler: --react", read("react.js").includes("transitional.element") && !/node_modules\/react\b/.test(read("react.js")));
+check("bundler: --react has one copy of Lilact", read("react.js").match(/LILACT:CORE/g).length === 1);
+
 // the names before 1.1. the development ones only have the switch in addition.
 for (const [older, name] of [["lilact.development.js", "lilact.js"], ["lilact.development.min.js", "lilact.min.js"], ["lilact.production.min.js", "lilact.min.js"]]) {
 	const code = read(`../../dist/${older}`);

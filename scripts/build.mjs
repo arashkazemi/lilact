@@ -90,9 +90,10 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 `;
 
 
-async function build(outfile, { isMinified = true, isRuntime = false } = {}) {
+async function build(outfile, { entry = "lilact.jsx", isMinified = true, isRuntime = false } = {}) {
   await esbuild.build({
-    entryPoints: [".tmp/src/lilact.jsx"],
+    entryPoints: [`.tmp/src/${entry}`],
+    external: ["lilact"], // lilact/react imports it
     bundle: true,
     format: "esm",
     platform: "browser",
@@ -142,6 +143,9 @@ await build("dist/lilact.min.js");
 
 // For the code that is already transpiled. It doesn't have the transpiler and the type checker.
 await build("dist/lilact.runtime.min.js", { isRuntime: true });
+
+// For the libraries that import react. It imports lilact.
+await build("dist/lilact.react.min.js", { entry: "react.js" });
 
 
 // These are the same files, with the names that they had before 1.1. The debug switch is on in the development ones.

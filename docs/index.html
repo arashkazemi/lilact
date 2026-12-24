@@ -33,25 +33,48 @@
 <a href="https://github.com/sponsors/arashkazemi">Sponsor me on GitHub</a></p>
 <hr>
 <h2 id="overview" class="tsd-anchor-link">Overview<a href="#overview" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p><code>Lilact</code> is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around <code>164kb</code> minified and around <code>58kb</code> gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The <a href="#without-the-transpiler">bundled projects</a> can leave out the last two, and use a version that is around <code>95kb</code> minified and <code>33kb</code> gzipped. It is tested and works on <strong>Chrome</strong>, <strong>Firefox</strong>, <strong>Edge</strong>, and <strong>Safari</strong>.</p>
+<p><code>Lilact</code> is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around <code>170kb</code> minified and around <code>60kb</code> gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The <a href="#without-the-transpiler">bundled projects</a> can leave out the last two, and use a version that is around <code>100kb</code> minified and <code>35kb</code> gzipped. It is tested and works on <strong>Chrome</strong>, <strong>Firefox</strong>, <strong>Edge</strong>, and <strong>Safari</strong>.</p>
 <p><code>Lilact</code> is very fast, uses minimal resources, and handles memory very efficiently.</p>
 <p>In a Node.js environment, <code>Lilact</code> can be incorporated and imported similarly to React, and it can also be used as a static library in other platforms.</p>
 <hr>
 <h2 id="jsx-transpiler" class="tsd-anchor-link">JSX Transpiler<a href="#jsx-transpiler" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p><code>Lilact</code> uses its own JSX transpiler (not Babel). It is a recursive-descent parser with lookahead. It doesn’t parse the full JavaScript syntax and instead relies on the JS runtime to detect some errors.</p>
 <p>It also runs TypeScript, see <a href="#typescript">TypeScript</a>.</p>
-<p>The transpiler is only a few kilobytes and can be incorporated into other React engines as well. It even generates sourcemaps without relying on any third-party library.</p>
-<p>There is a <code>transpile.js</code> helper in the <code>bin</code> directory to demonstrate how to use it.</p>
+<p>The transpiler is around <code>7kb</code> gzipped, or <code>14kb</code> with TypeScript, and can be incorporated into other React engines as well. It even generates sourcemaps without relying on any third-party library.</p>
+<p>There is a <code>transpile.js</code> helper in the <code>bin</code> directory to demonstrate how to use it: <code>npx -p lilact transpile App.jsx --out App.js</code>.</p>
 <hr>
 <h2 id="react-apis-libraries-and-built-in-components" class="tsd-anchor-link">React APIs, Libraries, and Built-in Components<a href="#react-apis-libraries-and-built-in-components" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p><code>Lilact</code> implements both the <strong>legacy class-based</strong> API and the <strong>modern hook-based</strong> API, and it includes almost everything you need.</p>
+<p><code>Lilact</code> implements both the <strong>legacy class-based</strong> API and the <strong>modern hook-based</strong> API, and it includes almost everything you need:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hooks</td>
+<td><code>useState</code>, <code>useReducer</code>, <code>useEffect</code>, <code>useLayoutEffect</code>, <code>useInsertionEffect</code>, <code>useRef</code>, <code>useImperativeHandle</code>, <code>useMemo</code>, <code>useCallback</code>, <code>useContext</code>, <code>useSyncExternalStore</code>, <code>useId</code>, <code>useTransition</code>, <code>useDeferredValue</code>, <code>useActionState</code>, <code>useDebugValue</code>, and <code>use</code></td>
+</tr>
+<tr>
+<td>Components</td>
+<td><code>Component</code>, <code>PureComponent</code>, <code>Fragment</code>, <code>Suspense</code>, <code>StrictMode</code></td>
+</tr>
+<tr>
+<td>Functions</td>
+<td><code>createRoot</code>, <code>createElement</code>, <code>cloneElement</code>, <code>isValidElement</code>, <code>createContext</code>, <code>createRef</code>, <code>createPortal</code>, <code>forwardRef</code>, <code>memo</code>, <code>lazy</code>, <code>startTransition</code>, <code>Children</code></td>
+</tr>
+</tbody>
+</table>
+<p>What is not available, and what works in another way, is listed in <a href="#differences-from-react">Differences from React</a>. There is also an entry for the <a href="#libraries-of-react">libraries of React</a>.</p>
 <p>In addition to the API itself, it bundles the official <code>Redux</code> library (see the <code>redux.jsx</code> example). As a result, it has Redux support and provides all necessary functions and hooks for working with it.</p>
 <p>It also includes the amazing <code>@emotion/css</code> library to ease working with styles. You can access it via <code>Lilact.emotion</code> or by importing <code>@emotion/css</code>.</p>
 <p>For convenience, it already includes components such as:</p>
 <ul>
 <li><code>HashRouter</code></li>
 <li><code>ErrorBoundary</code></li>
-<li><code>Suspense</code></li>
+<li><code>Transition</code></li>
 <li><code>CSSTransition</code></li>
 <li><code>SwitchTransition</code></li>
 <li><code>PropTypes</code></li>
@@ -62,6 +85,7 @@
 <li><code>SplitPane</code></li>
 <li><code>DragHandle</code></li>
 </ul>
+<p>and <code>useLocalStorage</code>, that is a <code>useState</code> that is saved in the browser.</p>
 <p><code>Lilact</code> supports module <strong>hot-reload</strong> and <strong>async (lazy)</strong> loading of components. It also includes an internal timeout implementation that can be paused and resumed at will, and the updates of <a href="#pausing-a-part-of-the-page">a part of the page</a> can be paused too. <code>Lilact</code>’s <code>Suspense</code> includes additional features beyond the standard API.</p>
 <p>You can see all available members and methods in the documentation. There is also a list of demos you can view alongside their code at:<br>
 <a href="https://arashkazemi.github.io/lilact/static">Lilact Demo Examples</a></p>
@@ -120,6 +144,11 @@
 <td><code>--runtime</code></td>
 <td>off</td>
 <td>Leaves the transpiler and the type checker out of the bundle. See below.</td>
+</tr>
+<tr>
+<td><code>--react</code></td>
+<td>off</td>
+<td>For the projects that use <a href="#libraries-of-react">the libraries of React</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -180,7 +209,7 @@ The scripts run in the strict mode, and only see <code>module</code> and the glo
 <pre><code class="html"><span class="hl-10">&lt;</span><span class="hl-11">script</span><span class="hl-12"> </span><span class="hl-13">type</span><span class="hl-12">=</span><span class="hl-14">&quot;module&quot;</span><span class="hl-12"> </span><span class="hl-13">src</span><span class="hl-12">=</span><span class="hl-14">&quot;https://unpkg.com/lilact/dist/lilact.min.js&quot;</span><span class="hl-10">&gt;&lt;/</span><span class="hl-11">script</span><span class="hl-10">&gt;</span>
 </code><button type="button">Copy</button></pre>
 
-<p><code>lilact.js</code> is the same script, that is not minified. <code>lilact.runtime.min.js</code> is only for the code that is <a href="#without-the-transpiler">already transpiled</a>.</p>
+<p><code>lilact.js</code> is the same script, that is not minified. <code>lilact.runtime.min.js</code> is only for the code that is <a href="#without-the-transpiler">already transpiled</a>, and <code>lilact.react.min.js</code> is for the <a href="#libraries-of-react">libraries of React</a>.</p>
 <h3 id="debugging" class="tsd-anchor-link">Debugging<a href="#debugging" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <p>While you are changing the code, turn on the debug switch by adding <code>?debug</code> to the address:</p>
 <pre><code class="html"><span class="hl-10">&lt;</span><span class="hl-11">script</span><span class="hl-12"> </span><span class="hl-13">type</span><span class="hl-12">=</span><span class="hl-14">&quot;module&quot;</span><span class="hl-12"> </span><span class="hl-13">src</span><span class="hl-12">=</span><span class="hl-14">&quot;https://unpkg.com/lilact/dist/lilact.min.js?debug&quot;</span><span class="hl-10">&gt;&lt;/</span><span class="hl-11">script</span><span class="hl-10">&gt;</span>
@@ -369,15 +398,68 @@ The scripts run in the strict mode, and only see <code>module</code> and the glo
 
 <hr>
 <h2 id="differences-from-react" class="tsd-anchor-link">Differences from React<a href="#differences-from-react" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>The tests draw the same components with React 19 and with <code>Lilact</code>, and compare the pages and the order of the calls after every step. These are the differences that are known:</p>
+<p><strong>Rendering</strong></p>
 <ul>
 <li>The updates of an event are drawn together shortly after it, and the ones of <code>input</code> and <code>change</code> events at once. There is no concurrent rendering, and <code>startTransition</code> doesn't change the priority of the updates.</li>
-<li>Events propagate in the DOM tree, also from a portal.</li>
-<li><code>memo</code> compares the children shallowly too, and works on class components.</li>
+<li>When a component without an element of its own is updated, the ones that are beside it may be rendered too. Use <code>memo</code> if this is expensive.</li>
+<li><code>Suspense</code> removes its content while the fallback is shown, so the state of what was already there is lost. It also has <code>minDelay</code> and <code>minShowTime</code>, to prevent the flickers.</li>
+<li><code>StrictMode</code> only draws its children.</li>
+</ul>
+<p><strong>Elements and props</strong></p>
+<ul>
+<li><code>props.children</code> is always an array, even if there is one child, or a text, or a function. Use <code>Children</code>, or <code>children[0]</code> for a function.</li>
+<li><code>props.key</code> can be read, and the type of an element is in <code>element.entity</code>, not in <code>element.type</code>.</li>
+<li><code>Children</code> and <code>isValidElement</code> work as in React, but the numbers are given as strings, and what draws nothing is left out.</li>
+<li><code>memo</code> and <code>PureComponent</code> compare the members of the children too, as they are always in a new array.</li>
 <li>A <code>ref</code> on a function component without <code>forwardRef</code> gets the component instance.</li>
-<li><code>componentDidUpdate</code>, <code>componentWillReceiveProps</code> and <code>componentWillUpdate</code> are also called for the first render.</li>
+<li>A <code>ref</code> function isn't called with <code>null</code> when another function takes its place in the same element. If it returns a cleanup function, that is called.</li>
+</ul>
+<p><strong>Events and fields</strong></p>
+<ul>
+<li>Events propagate in the DOM tree, also from a portal. <code>onFocus</code> and <code>onBlur</code> don't propagate. Use <code>onFocusIn</code> and <code>onFocusOut</code> on the parents.</li>
+<li>The function in the <code>action</code> of a form receives the submit event, not the <code>FormData</code>. The one that <code>useActionState</code> returns is only for the <code>action</code> of a form, and gives the <code>FormData</code> to your function.</li>
 <li>A field with a fixed <code>value</code> can still be edited by the user until it is rendered again.</li>
+</ul>
+<p><strong>Classes and hooks</strong></p>
+<ul>
+<li><code>componentDidUpdate</code>, <code>componentWillReceiveProps</code> and <code>componentWillUpdate</code> are also called for the first render.</li>
 <li>The dependencies of the hooks can also be an object.</li>
-<li><code>useLocalStorage</code>, <code>Suspense</code> with <code>minDelay</code> and <code>minShowTime</code>, <code>SplitPane</code>, <code>DragHandle</code>, <code>Spinner</code>, and the timers and the updates that can be paused, don't exist in React.</li>
+<li>When a component is removed, the effects of its children are cleaned before its own.</li>
+</ul>
+<p><strong>Not available:</strong> <code>Activity</code>, <code>Profiler</code>, <code>useEffectEvent</code>, <code>useOptimistic</code>, <code>useFormStatus</code>, <code>flushSync</code>, <code>act</code>, and the rendering on the server.</p>
+<p>Most of these don't matter for your own components. The libraries that are made for React depend on some of them, so there is a separate entry for them:</p>
+<hr>
+<h2 id="libraries-of-react" class="tsd-anchor-link">Libraries of React<a href="#libraries-of-react" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p><code>lilact/react</code> takes the place of <code>react</code> and <code>react-dom</code>, for the libraries that are made for React. It is only <code>5kb</code> gzipped, as it uses the same <code>Lilact</code> with the elements, <code>children</code>, keys, refs, classes and events of React. It also has the functions that are listed above as not available, except the rendering on the server.</p>
+<p>With <code>lilact-bundler</code>, add <code>--react</code>:</p>
+<pre><code class="bash"><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">i</span><span class="hl-1"> </span><span class="hl-2">@mui/material</span><span class="hl-1"> </span><span class="hl-2">@emotion/react</span><span class="hl-1"> </span><span class="hl-2">@emotion/styled</span><br/><span class="hl-0">npx</span><span class="hl-1"> </span><span class="hl-2">lilact-bundler</span><span class="hl-1"> </span><span class="hl-3">--react</span><span class="hl-1"> </span><span class="hl-3">--runtime</span><span class="hl-1"> </span><span class="hl-3">--minify</span><span class="hl-1"> </span><span class="hl-3">--entry</span><span class="hl-1"> </span><span class="hl-2">client/App.jsx</span><span class="hl-1"> </span><span class="hl-3">--name</span><span class="hl-1"> </span><span class="hl-2">bundle</span><span class="hl-1"> </span><span class="hl-3">--out</span><span class="hl-1"> </span><span class="hl-2">public/dist</span>
+</code><button type="button">Copy</button></pre>
+
+<pre><code class="jsx"><span class="hl-6">import</span><span class="hl-1"> { </span><span class="hl-7">useState</span><span class="hl-1"> } </span><span class="hl-6">from</span><span class="hl-1"> </span><span class="hl-2">&quot;react&quot;</span><span class="hl-1">;</span><br/><span class="hl-6">import</span><span class="hl-1"> { </span><span class="hl-7">createRoot</span><span class="hl-1"> } </span><span class="hl-6">from</span><span class="hl-1"> </span><span class="hl-2">&quot;react-dom/client&quot;</span><span class="hl-1">;</span><br/><span class="hl-6">import</span><span class="hl-1"> </span><span class="hl-7">Button</span><span class="hl-1"> </span><span class="hl-6">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@mui/material/Button&quot;</span><span class="hl-1">;</span><br/><br/><span class="hl-3">function</span><span class="hl-1"> </span><span class="hl-0">App</span><span class="hl-1">() {</span><br/><span class="hl-1">  </span><span class="hl-3">const</span><span class="hl-1"> [</span><span class="hl-8">count</span><span class="hl-1">, </span><span class="hl-8">setCount</span><span class="hl-1">] = </span><span class="hl-0">useState</span><span class="hl-1">(</span><span class="hl-17">0</span><span class="hl-1">);</span><br/><span class="hl-1">  </span><span class="hl-6">return</span><span class="hl-1"> </span><span class="hl-10">&lt;</span><span class="hl-9">Button</span><span class="hl-1"> </span><span class="hl-13">variant</span><span class="hl-1">=</span><span class="hl-2">&quot;contained&quot;</span><span class="hl-1"> </span><span class="hl-13">onClick</span><span class="hl-1">=</span><span class="hl-3">{</span><span class="hl-12">() </span><span class="hl-3">=&gt;</span><span class="hl-12"> </span><span class="hl-0">setCount</span><span class="hl-12">(</span><span class="hl-7">count</span><span class="hl-12"> </span><span class="hl-1">+</span><span class="hl-12"> </span><span class="hl-17">1</span><span class="hl-12">)</span><span class="hl-3">}</span><span class="hl-10">&gt;</span><span class="hl-3">{</span><span class="hl-7">count</span><span class="hl-3">}</span><span class="hl-10">&lt;/</span><span class="hl-9">Button</span><span class="hl-10">&gt;</span><span class="hl-1">;</span><br/><span class="hl-1">}</span><br/><br/><span class="hl-0">createRoot</span><span class="hl-1">(</span><span class="hl-7">document</span><span class="hl-1">.</span><span class="hl-0">getElementById</span><span class="hl-1">(</span><span class="hl-2">&quot;app&quot;</span><span class="hl-1">)).</span><span class="hl-0">render</span><span class="hl-1">(</span><span class="hl-10">&lt;</span><span class="hl-9">App</span><span class="hl-10">/&gt;</span><span class="hl-1">);</span>
+</code><button type="button">Copy</button></pre>
+
+<p>The JSX of the project makes the elements of React too, and the components of <code>Lilact</code> like <code>SplitPane</code> and <code>HashRouter</code> can still be imported from <code>lilact</code>. With the other bundlers, replace the names:</p>
+<pre><code class="js"><span class="hl-4">// esbuild</span><br/><span class="hl-1">{ </span><span class="hl-5">jsx</span><span class="hl-1">: </span><span class="hl-2">&quot;automatic&quot;</span><span class="hl-1">, </span><span class="hl-5">alias</span><span class="hl-1">: { </span><span class="hl-2">&quot;react&quot;</span><span class="hl-1">: </span><span class="hl-2">&quot;lilact/react&quot;</span><span class="hl-1">, </span><span class="hl-2">&quot;react-dom&quot;</span><span class="hl-1">: </span><span class="hl-2">&quot;lilact/react&quot;</span><span class="hl-1"> } }</span><br/><br/><span class="hl-4">// Vite</span><br/><span class="hl-1">{ </span><span class="hl-5">resolve</span><span class="hl-1">: { </span><span class="hl-5">alias</span><span class="hl-1">: [{ </span><span class="hl-7">find:</span><span class="hl-18"> /</span><span class="hl-19">^</span><span class="hl-18">react</span><span class="hl-20">(</span><span class="hl-18">-dom</span><span class="hl-20">)</span><span class="hl-21">?</span><span class="hl-20">(?=</span><span class="hl-19">$|</span><span class="hl-16">\/</span><span class="hl-20">)</span><span class="hl-18">/</span><span class="hl-1">, </span><span class="hl-7">replacement:</span><span class="hl-1"> </span><span class="hl-2">&quot;lilact/react&quot;</span><span class="hl-1"> }] } }</span>
+</code><button type="button">Copy</button></pre>
+
+<h3 id="without-a-build-step" class="tsd-anchor-link">Without a build step<a href="#without-a-build-step" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>An import map can do the same in the page. This is for the libraries that only have hooks, as the JSX that is transpiled in the page makes the elements of <code>Lilact</code>:</p>
+<pre><code class="html"><span class="hl-10">&lt;</span><span class="hl-11">script</span><span class="hl-12"> </span><span class="hl-13">type</span><span class="hl-12">=</span><span class="hl-14">&quot;importmap&quot;</span><span class="hl-10">&gt;</span><br/><span class="hl-12">{</span><br/><span class="hl-12">  &quot;imports&quot;: {</span><br/><span class="hl-12">    &quot;lilact&quot;: &quot;https://unpkg.com/lilact/dist/lilact.min.js&quot;,</span><br/><span class="hl-12">    &quot;react&quot;: &quot;https://unpkg.com/lilact/dist/lilact.react.min.js&quot;,</span><br/><span class="hl-12">    &quot;zustand&quot;: &quot;https://esm.sh/zustand?external=react&quot;</span><br/><span class="hl-12">  }</span><br/><span class="hl-12">}</span><br/><span class="hl-10">&lt;/</span><span class="hl-11">script</span><span class="hl-10">&gt;</span><br/><span class="hl-10">&lt;</span><span class="hl-11">script</span><span class="hl-12"> </span><span class="hl-13">type</span><span class="hl-12">=</span><span class="hl-14">&quot;module&quot;</span><span class="hl-10">&gt;</span><br/><span class="hl-12">  </span><span class="hl-6">import</span><span class="hl-12"> </span><span class="hl-7">Lilact</span><span class="hl-12"> </span><span class="hl-6">from</span><span class="hl-12"> </span><span class="hl-2">&quot;lilact&quot;</span><span class="hl-12">;</span><br/><span class="hl-12">  </span><span class="hl-6">import</span><span class="hl-12"> </span><span class="hl-3">*</span><span class="hl-12"> </span><span class="hl-6">as</span><span class="hl-12"> </span><span class="hl-7">zustand</span><span class="hl-12"> </span><span class="hl-6">from</span><span class="hl-12"> </span><span class="hl-2">&quot;zustand&quot;</span><span class="hl-12">;</span><br/><span class="hl-12">  </span><span class="hl-7">Lilact</span><span class="hl-12">.</span><span class="hl-7">importObjectPaths</span><span class="hl-12">.</span><span class="hl-7">zustand</span><span class="hl-12"> </span><span class="hl-1">=</span><span class="hl-12"> </span><span class="hl-7">zustand</span><span class="hl-12">;</span><br/><span class="hl-10">&lt;/</span><span class="hl-11">script</span><span class="hl-10">&gt;</span><br/><span class="hl-10">&lt;</span><span class="hl-11">script</span><span class="hl-12"> </span><span class="hl-13">type</span><span class="hl-12">=</span><span class="hl-14">&quot;text/jsx&quot;</span><span class="hl-12"> </span><span class="hl-13">src</span><span class="hl-12">=</span><span class="hl-14">&quot;./App.jsx&quot;</span><span class="hl-10">&gt;&lt;/</span><span class="hl-11">script</span><span class="hl-10">&gt;</span>
+</code><button type="button">Copy</button></pre>
+
+<h3 id="what-is-tested" class="tsd-anchor-link">What is tested<a href="#what-is-tested" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>These are in the tests, and are compared with React 19 after every step:</p>
+<ul>
+<li><code>zustand</code>, <code>jotai</code>, <code>@tanstack/react-query</code>, <code>react-hook-form</code>, <code>react-redux</code>, <code>mobx-react-lite</code>, <code>swr</code>, <code>react-error-boundary</code></li>
+<li><code>MUI</code>, <code>Radix UI</code>, <code>Headless UI</code>, <code>react-select</code>, <code>react-router</code>, <code>react-markdown</code>, <code>framer-motion</code>, <code>react-transition-group</code></li>
+</ul>
+<p>The known differences are:</p>
+<ul>
+<li>There is no concurrent rendering.</li>
+<li><code>Suspense</code> removes its content while the fallback is shown, and <code>Activity</code> while it is hidden, so their state is lost.</li>
+<li>The events of a portal reach the parents of its element in the page, not the parents of the component.</li>
+<li><code>hydrateRoot</code> draws the page again, instead of using what the server has made.</li>
 </ul>
 <hr>
 <h2 id="upgrading" class="tsd-anchor-link">Upgrading<a href="#upgrading" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
@@ -388,33 +470,66 @@ The scripts run in the strict mode, and only see <code>module</code> and the glo
 </code><button type="button">Copy</button></pre>
 
 <p>To see the examples, run <code>npm run build</code> and <code>npm run examples</code>. The page of the examples is in <code>examples/app</code>, and each example is a file in <code>examples/demos</code>. To add one, put it there and in the list of <code>examples/app/demos.jsx</code>.</p>
-<p>The first run of the tests needs <code>npx playwright install chromium</code>. <code>test/mistakes.js</code> has what the type checker finds and what it doesn't, and is compared with <code>tsc</code>. The other tests run in the page itself, so you can also check any other browser: serve the root of the repository, and open <code>test/</code> in it. <code>test/runtime.html</code> is for the version without the transpiler.</p>
-<p>The tests also run on GitHub for every push, in Chromium, Firefox and WebKit. See <code>.github/workflows/test.yml</code>.</p>
+<p>The first run of the tests needs <code>npx playwright install chromium</code>. They have these parts:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>test/cases.js</code></td>
+<td><code>Lilact</code> itself, in the page. To check any other browser, serve the root of the repository, and open <code>test/</code> in it.</td>
+</tr>
+<tr>
+<td><code>test/react-cases.jsx</code></td>
+<td>Components that should give the same result with React, in <code>Lilact</code> and in <code>lilact/react</code>.</td>
+</tr>
+<tr>
+<td><code>test/react-rules.jsx</code>, <code>test/react-libraries.jsx</code>, <code>test/react-kits.jsx</code></td>
+<td>The same for <code>lilact/react</code>: its own rules, the libraries, and the collections of components, that are used by the mouse and the keyboard.</td>
+</tr>
+<tr>
+<td><code>test/runtime.js</code></td>
+<td>The version without the transpiler. Open <code>test/runtime.html</code> to run it.</td>
+</tr>
+<tr>
+<td><code>test/bundler.mjs</code></td>
+<td><code>lilact-bundler</code>, and the files of <code>dist</code>.</td>
+</tr>
+<tr>
+<td><code>test/types.tsx</code>, <code>test/types-react.tsx</code>, <code>test/mistakes.js</code></td>
+<td>The types of the API, and what the type checker finds and what it doesn't, compared with <code>tsc</code>.</td>
+</tr>
+</tbody>
+</table>
+<p><code>node test/run.mjs --only context --browser firefox</code> runs only the ones that have <code>context</code> in their name, in Firefox. <code>.github/workflows/test.yml</code> runs all of them on GitHub for every push, in Chromium, Firefox and WebKit.</p>
 <p>The source is in <code>src</code>:</p>
 <ul>
 <li><code>jsx.js</code>, <code>expscan.js</code>, <code>entities.js</code> and <code>vlq.js</code> are the transpiler. They don't need a browser.</li>
 <li><code>typescript.js</code> parses TypeScript and removes the types, and <code>typecheck.js</code> checks them. They don't need a browser either. <code>types.jsx</code> checks the modules of the page.</li>
 <li><code>run.jsx</code> loads and runs the modules, <code>evaluate.js</code> calls <code>eval</code>, and <code>errors.jsx</code> finds the source of the errors.</li>
 <li><code>runtime.js</code> takes the place of <code>jsx.js</code>, <code>types.jsx</code> and <code>evaluate.js</code> in <code>lilact.runtime.min.js</code>.</li>
+<li><code>react.js</code> is <code>lilact/react</code>. The renderer treats its elements in the way of React where <code>is_react</code> is set.</li>
 <li><code>core.jsx</code> renders the components and changes the document, and <code>cache.jsx</code> matches them with the ones of the previous render, and replaces them in a hot reload.</li>
 <li><code>styles.jsx</code> keeps the global styles of the modules, and replaces them in a hot reload.</li>
 <li><code>components.jsx</code>, <code>hooks.jsx</code>, and the other files are the API.</li>
 </ul>
 <hr>
-<h2 id="learn-more-examples--beta-status" class="tsd-anchor-link">Learn More / Examples / Beta Status<a href="#learn-more-examples--beta-status" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p><code>Lilact</code> tries to mimic <code>React</code> API as close as possible. So the <a href="https://react.dev/reference/react">Official React API Reference</a> can be used as a perfect resource. Most of its examples would work in <code>Lilact</code> with just substituting import source &quot;react&quot; with &quot;lilact&quot;! You can even do:</p>
-<pre><code class="jsx"><span class="hl-6">import</span><span class="hl-1"> </span><span class="hl-7">React</span><span class="hl-1"> </span><span class="hl-6">from</span><span class="hl-1"> </span><span class="hl-2">&quot;lilact&quot;</span><br/>
+<h2 id="learn-more" class="tsd-anchor-link">Learn More<a href="#learn-more" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p><code>Lilact</code> follows the API of <code>React</code> as closely as possible, so the <a href="https://react.dev/reference/react">Official React API Reference</a> can be used for it too. Most of its examples work by only changing the import, and even the name can stay the same:</p>
+<pre><code class="jsx"><span class="hl-6">import</span><span class="hl-1"> </span><span class="hl-7">React</span><span class="hl-1">, { </span><span class="hl-7">useState</span><span class="hl-1"> } </span><span class="hl-6">from</span><span class="hl-1"> </span><span class="hl-2">&quot;lilact&quot;</span><span class="hl-1">;</span>
 </code><button type="button">Copy</button></pre>
 
-<p>And things will probably work just fine. For <code>redux</code> and <code>emotion</code> just import as you would do, <code>Lilact</code> will fix the references automatically:</p>
-<pre><code class="jsx"><span class="hl-6">import</span><span class="hl-1"> </span><span class="hl-7">redux</span><span class="hl-1"> </span><span class="hl-6">from</span><span class="hl-1"> </span><span class="hl-2">&quot;redux&quot;</span><span class="hl-1">;</span><br/><span class="hl-6">import</span><span class="hl-1"> </span><span class="hl-7">emotion</span><span class="hl-1"> </span><span class="hl-6">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@emotion/css&quot;</span><span class="hl-1">;</span>
+<p><code>redux</code> and <code>@emotion/css</code> are included, and are imported as usual:</p>
+<pre><code class="jsx"><span class="hl-6">import</span><span class="hl-1"> </span><span class="hl-3">*</span><span class="hl-1"> </span><span class="hl-6">as</span><span class="hl-1"> </span><span class="hl-7">redux</span><span class="hl-1"> </span><span class="hl-6">from</span><span class="hl-1"> </span><span class="hl-2">&quot;redux&quot;</span><span class="hl-1">;</span><br/><span class="hl-6">import</span><span class="hl-1"> { </span><span class="hl-7">css</span><span class="hl-1"> } </span><span class="hl-6">from</span><span class="hl-1"> </span><span class="hl-2">&quot;@emotion/css&quot;</span><span class="hl-1">;</span>
 </code><button type="button">Copy</button></pre>
 
-<p>Some functions are not implemented in <code>Lilact</code>, mostly because <code>Lilact</code> is only client side and doesn't need server side API. Besides that, a few missing hooks and components like <code>Profiler</code> or <code>StrictMode</code> exist, which will be implemented in the future. There are also a few differences that are mentioned in the <code>Lilact</code> documentation.</p>
-<p>To know more about using <code>Lilact</code>, see the included examples:<br>
-<a href="https://arashkazemi.github.io/lilact/static">Lilact Examples</a></p>
-<p>For the details, see the documentation.</p>
-<p><code>Lilact</code> is currently in its beta state. It is under heavy testing and improvements are being made. Please report any possible issues or bugs—They will be fixed without any hesitation!</p>
+<p>The <a href="https://arashkazemi.github.io/lilact/">documentation</a> has all of the API, and the <a href="https://arashkazemi.github.io/lilact/static">examples</a> can be edited in the page.</p>
+<h3 id="status" class="tsd-anchor-link">Status<a href="#status" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p><code>Lilact</code> is tested as it is described in <a href="#development">Development</a>, but it is still a young project. If something doesn't work as it should, please <a href="https://github.com/arashkazemi/lilact/issues">report it</a>. It will be fixed without any hesitation!</p>
 <hr>
 <p>Copyright (C) 2024-2026 Arash Kazemi <a href="mailto:contact.arash.kazemi@gmail.com">contact.arash.kazemi@gmail.com</a>. All rights reserved.</p>
 <p>Lilact project is subject to the terms of BSD-2-Clause License. See the <code>LICENSE.TXT</code> file for more details.</p>
@@ -467,9 +582,17 @@ The scripts run in the strict mode, and only see <code>module</code> and the glo
 <li><a href="#errors"><span>Errors</span></a></li>
 <li><a href="#configuration"><span>Configuration</span></a></li>
 <li><a href="#differences-from-react"><span>Differences from <wbr/>React</span></a></li>
+<li><a href="#libraries-of-react"><span>Libraries of <wbr/>React</span></a></li>
+<li>
+<ul>
+<li><a href="#without-a-build-step"><span>Without a build step</span></a></li>
+<li><a href="#what-is-tested"><span>What is tested</span></a></li></ul></li>
 <li><a href="#upgrading"><span>Upgrading</span></a></li>
 <li><a href="#development"><span>Development</span></a></li>
-<li><a href="#learn-more-examples--beta-status"><span>Learn <wbr/>More / <wbr/>Examples / <wbr/>Beta <wbr/>Status</span></a></li></ul></div></details></div>
+<li><a href="#learn-more"><span>Learn <wbr/>More</span></a></li>
+<li>
+<ul>
+<li><a href="#status"><span>Status</span></a></li></ul></li></ul></div></details></div>
 <div class="site-menu">
 <nav class="tsd-navigation"><a href="modules.html">Lilact</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">

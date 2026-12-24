@@ -25,7 +25,8 @@
 <div class="tsd-comment tsd-typography"><p>Initial state value, or a function that returns it. The function is called only once.</p>
 </div></li></ul></div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">any</span><span class="tsd-signature-symbol">[]</span></h4><p><code>[state, setState]</code>. <code>setState</code> accepts the new value, or a function that receives the previous
-value and returns the new one. It is always the same function.</p>
+value and returns the new one. It is always the same function. If the new value is the same as the current one, nothing
+is rendered. So to change an object or an array, give a new one: <code>setList([...list, item])</code>.</p>
 
 <div class="tsd-comment tsd-typography">
 <div class="tsd-tag-example">
@@ -34,7 +35,7 @@ value and returns the new one. It is always the same function.</p>
 
 </div></div><aside class="tsd-sources">
 <ul>
-<li>Defined in hooks.jsx:67</li></ul></aside></div></li></ul></section></div>
+<li>Defined in hooks.jsx:68</li></ul></aside></div></li></ul></section></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

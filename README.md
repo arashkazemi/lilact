@@ -32,7 +32,7 @@ If you find Lilact useful, please consider sponsoring. Your support funds ongoin
 
 ## Overview
 
-`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `164kb` minified and around `58kb` gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The [bundled projects](#without-the-transpiler) can leave out the last two, and use a version that is around `95kb` minified and `33kb` gzipped. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
+`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `170kb` minified and around `60kb` gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The [bundled projects](#without-the-transpiler) can leave out the last two, and use a version that is around `100kb` minified and `35kb` gzipped. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
 
 `Lilact` is very fast, uses minimal resources, and handles memory very efficiently.
 
@@ -46,15 +46,23 @@ In a Node.js environment, `Lilact` can be incorporated and imported similarly to
 
 It also runs TypeScript, see [TypeScript](#typescript).
 
-The transpiler is only a few kilobytes and can be incorporated into other React engines as well. It even generates sourcemaps without relying on any third-party library.
+The transpiler is around `7kb` gzipped, or `14kb` with TypeScript, and can be incorporated into other React engines as well. It even generates sourcemaps without relying on any third-party library.
 
-There is a `transpile.js` helper in the `bin` directory to demonstrate how to use it.
+There is a `transpile.js` helper in the `bin` directory to demonstrate how to use it: `npx -p lilact transpile App.jsx --out App.js`.
 
 ---
 
 ## React APIs, Libraries, and Built-in Components
 
-`Lilact` implements both the **legacy class-based** API and the **modern hook-based** API, and it includes almost everything you need.
+`Lilact` implements both the **legacy class-based** API and the **modern hook-based** API, and it includes almost everything you need:
+
+| | |
+| --- | --- |
+| Hooks | `useState`, `useReducer`, `useEffect`, `useLayoutEffect`, `useInsertionEffect`, `useRef`, `useImperativeHandle`, `useMemo`, `useCallback`, `useContext`, `useSyncExternalStore`, `useId`, `useTransition`, `useDeferredValue`, `useActionState`, `useDebugValue`, and `use` |
+| Components | `Component`, `PureComponent`, `Fragment`, `Suspense`, `StrictMode` |
+| Functions | `createRoot`, `createElement`, `cloneElement`, `isValidElement`, `createContext`, `createRef`, `createPortal`, `forwardRef`, `memo`, `lazy`, `startTransition`, `Children` |
+
+What is not available, and what works in another way, is listed in [Differences from React](#differences-from-react). There is also an entry for the [libraries of React](#libraries-of-react).
 
 In addition to the API itself, it bundles the official `Redux` library (see the `redux.jsx` example). As a result, it has Redux support and provides all necessary functions and hooks for working with it.
 
@@ -64,7 +72,7 @@ For convenience, it already includes components such as:
 
 - `HashRouter`
 - `ErrorBoundary`
-- `Suspense`
+- `Transition`
 - `CSSTransition`
 - `SwitchTransition`
 - `PropTypes`
@@ -74,6 +82,8 @@ and helper components like:
 - `Spinner`
 - `SplitPane`
 - `DragHandle`
+
+and `useLocalStorage`, that is a `useState` that is saved in the browser.
 
 `Lilact` supports module **hot-reload** and **async (lazy)** loading of components. It also includes an internal timeout implementation that can be paused and resumed at will, and the updates of [a part of the page](#pausing-a-part-of-the-page) can be paused too. `Lilact`’s `Suspense` includes additional features beyond the standard API.
 
@@ -102,6 +112,7 @@ npx lilact-bundler --watch --minify --entry client/App.jsx --mode production --n
 | `--minify` | off | Minifies the bundle. |
 | `--split` | off | Puts the shared code, and what is loaded by `import()`, in separate files. |
 | `--runtime` | off | Leaves the transpiler and the type checker out of the bundle. See below. |
+| `--react` | off | For the projects that use [the libraries of React](#libraries-of-react). |
 
 The `.ts` and `.tsx` files are bundled too, and their [type errors](#what-is-checked) are listed after every build. They don't stop it.
 
@@ -197,7 +208,7 @@ It is also available via unpkg CDN and can be included in HTML like:
 <script type="module" src="https://unpkg.com/lilact/dist/lilact.min.js"></script>
 ```
 
-`lilact.js` is the same script, that is not minified. `lilact.runtime.min.js` is only for the code that is [already transpiled](#without-the-transpiler).
+`lilact.js` is the same script, that is not minified. `lilact.runtime.min.js` is only for the code that is [already transpiled](#without-the-transpiler), and `lilact.react.min.js` is for the [libraries of React](#libraries-of-react).
 
 ### Debugging
 
@@ -431,14 +442,111 @@ Lilact.resolver = path => files[path];
 
 ## Differences from React
 
+The tests draw the same components with React 19 and with `Lilact`, and compare the pages and the order of the calls after every step. These are the differences that are known:
+
+**Rendering**
+
 - The updates of an event are drawn together shortly after it, and the ones of `input` and `change` events at once. There is no concurrent rendering, and `startTransition` doesn't change the priority of the updates.
-- Events propagate in the DOM tree, also from a portal.
-- `memo` compares the children shallowly too, and works on class components.
+- When a component without an element of its own is updated, the ones that are beside it may be rendered too. Use `memo` if this is expensive.
+- `Suspense` removes its content while the fallback is shown, so the state of what was already there is lost. It also has `minDelay` and `minShowTime`, to prevent the flickers.
+- `StrictMode` only draws its children.
+
+**Elements and props**
+
+- `props.children` is always an array, even if there is one child, or a text, or a function. Use `Children`, or `children[0]` for a function.
+- `props.key` can be read, and the type of an element is in `element.entity`, not in `element.type`.
+- `Children` and `isValidElement` work as in React, but the numbers are given as strings, and what draws nothing is left out.
+- `memo` and `PureComponent` compare the members of the children too, as they are always in a new array.
 - A `ref` on a function component without `forwardRef` gets the component instance.
-- `componentDidUpdate`, `componentWillReceiveProps` and `componentWillUpdate` are also called for the first render.
+- A `ref` function isn't called with `null` when another function takes its place in the same element. If it returns a cleanup function, that is called.
+
+**Events and fields**
+
+- Events propagate in the DOM tree, also from a portal. `onFocus` and `onBlur` don't propagate. Use `onFocusIn` and `onFocusOut` on the parents.
+- The function in the `action` of a form receives the submit event, not the `FormData`. The one that `useActionState` returns is only for the `action` of a form, and gives the `FormData` to your function.
 - A field with a fixed `value` can still be edited by the user until it is rendered again.
+
+**Classes and hooks**
+
+- `componentDidUpdate`, `componentWillReceiveProps` and `componentWillUpdate` are also called for the first render.
 - The dependencies of the hooks can also be an object.
-- `useLocalStorage`, `Suspense` with `minDelay` and `minShowTime`, `SplitPane`, `DragHandle`, `Spinner`, and the timers and the updates that can be paused, don't exist in React.
+- When a component is removed, the effects of its children are cleaned before its own.
+
+**Not available:** `Activity`, `Profiler`, `useEffectEvent`, `useOptimistic`, `useFormStatus`, `flushSync`, `act`, and the rendering on the server.
+
+Most of these don't matter for your own components. The libraries that are made for React depend on some of them, so there is a separate entry for them:
+
+---
+
+## Libraries of React
+
+`lilact/react` takes the place of `react` and `react-dom`, for the libraries that are made for React. It is only `5kb` gzipped, as it uses the same `Lilact` with the elements, `children`, keys, refs, classes and events of React. It also has the functions that are listed above as not available, except the rendering on the server.
+
+With `lilact-bundler`, add `--react`:
+
+```bash
+npm i @mui/material @emotion/react @emotion/styled
+npx lilact-bundler --react --runtime --minify --entry client/App.jsx --name bundle --out public/dist
+```
+
+```jsx
+import { useState } from "react";
+import { createRoot } from "react-dom/client";
+import Button from "@mui/material/Button";
+
+function App() {
+  const [count, setCount] = useState(0);
+  return <Button variant="contained" onClick={() => setCount(count + 1)}>{count}</Button>;
+}
+
+createRoot(document.getElementById("app")).render(<App/>);
+```
+
+The JSX of the project makes the elements of React too, and the components of `Lilact` like `SplitPane` and `HashRouter` can still be imported from `lilact`. With the other bundlers, replace the names:
+
+```js
+// esbuild
+{ jsx: "automatic", alias: { "react": "lilact/react", "react-dom": "lilact/react" } }
+
+// Vite
+{ resolve: { alias: [{ find: /^react(-dom)?(?=$|\/)/, replacement: "lilact/react" }] } }
+```
+
+### Without a build step
+
+An import map can do the same in the page. This is for the libraries that only have hooks, as the JSX that is transpiled in the page makes the elements of `Lilact`:
+
+```html
+<script type="importmap">
+{
+  "imports": {
+    "lilact": "https://unpkg.com/lilact/dist/lilact.min.js",
+    "react": "https://unpkg.com/lilact/dist/lilact.react.min.js",
+    "zustand": "https://esm.sh/zustand?external=react"
+  }
+}
+</script>
+<script type="module">
+  import Lilact from "lilact";
+  import * as zustand from "zustand";
+  Lilact.importObjectPaths.zustand = zustand;
+</script>
+<script type="text/jsx" src="./App.jsx"></script>
+```
+
+### What is tested
+
+These are in the tests, and are compared with React 19 after every step:
+
+- `zustand`, `jotai`, `@tanstack/react-query`, `react-hook-form`, `react-redux`, `mobx-react-lite`, `swr`, `react-error-boundary`
+- `MUI`, `Radix UI`, `Headless UI`, `react-select`, `react-router`, `react-markdown`, `framer-motion`, `react-transition-group`
+
+The known differences are:
+
+- There is no concurrent rendering.
+- `Suspense` removes its content while the fallback is shown, and `Activity` while it is hidden, so their state is lost.
+- The events of a portal reach the parents of its element in the page, not the parents of the component.
+- `hydrateRoot` draws the page again, instead of using what the server has made.
 
 ---
 
@@ -459,9 +567,18 @@ npm run build         # makes them, the examples and the docs
 
 To see the examples, run `npm run build` and `npm run examples`. The page of the examples is in `examples/app`, and each example is a file in `examples/demos`. To add one, put it there and in the list of `examples/app/demos.jsx`.
 
-The first run of the tests needs `npx playwright install chromium`. `test/mistakes.js` has what the type checker finds and what it doesn't, and is compared with `tsc`. The other tests run in the page itself, so you can also check any other browser: serve the root of the repository, and open `test/` in it. `test/runtime.html` is for the version without the transpiler.
+The first run of the tests needs `npx playwright install chromium`. They have these parts:
 
-The tests also run on GitHub for every push, in Chromium, Firefox and WebKit. See `.github/workflows/test.yml`.
+| | |
+| --- | --- |
+| `test/cases.js` | `Lilact` itself, in the page. To check any other browser, serve the root of the repository, and open `test/` in it. |
+| `test/react-cases.jsx` | Components that should give the same result with React, in `Lilact` and in `lilact/react`. |
+| `test/react-rules.jsx`, `test/react-libraries.jsx`, `test/react-kits.jsx` | The same for `lilact/react`: its own rules, the libraries, and the collections of components, that are used by the mouse and the keyboard. |
+| `test/runtime.js` | The version without the transpiler. Open `test/runtime.html` to run it. |
+| `test/bundler.mjs` | `lilact-bundler`, and the files of `dist`. |
+| `test/types.tsx`, `test/types-react.tsx`, `test/mistakes.js` | The types of the API, and what the type checker finds and what it doesn't, compared with `tsc`. |
+
+`node test/run.mjs --only context --browser firefox` runs only the ones that have `context` in their name, in Firefox. `.github/workflows/test.yml` runs all of them on GitHub for every push, in Chromium, Firefox and WebKit.
 
 The source is in `src`:
 
@@ -469,36 +586,33 @@ The source is in `src`:
 - `typescript.js` parses TypeScript and removes the types, and `typecheck.js` checks them. They don't need a browser either. `types.jsx` checks the modules of the page.
 - `run.jsx` loads and runs the modules, `evaluate.js` calls `eval`, and `errors.jsx` finds the source of the errors.
 - `runtime.js` takes the place of `jsx.js`, `types.jsx` and `evaluate.js` in `lilact.runtime.min.js`.
+- `react.js` is `lilact/react`. The renderer treats its elements in the way of React where `is_react` is set.
 - `core.jsx` renders the components and changes the document, and `cache.jsx` matches them with the ones of the previous render, and replaces them in a hot reload.
 - `styles.jsx` keeps the global styles of the modules, and replaces them in a hot reload.
 - `components.jsx`, `hooks.jsx`, and the other files are the API.
 
 ---
 
-## Learn More / Examples / Beta Status
+## Learn More
 
-`Lilact` tries to mimic `React` API as close as possible. So the [Official React API Reference](https://react.dev/reference/react) can be used as a perfect resource. Most of its examples would work in `Lilact` with just substituting import source "react" with "lilact"! You can even do:
-
-```jsx
-import React from "lilact"
-
-```
-
-And things will probably work just fine. For `redux` and `emotion` just import as you would do, `Lilact` will fix the references automatically:
+`Lilact` follows the API of `React` as closely as possible, so the [Official React API Reference](https://react.dev/reference/react) can be used for it too. Most of its examples work by only changing the import, and even the name can stay the same:
 
 ```jsx
-import redux from "redux";
-import emotion from "@emotion/css";
+import React, { useState } from "lilact";
 ```
 
-Some functions are not implemented in `Lilact`, mostly because `Lilact` is only client side and doesn't need server side API. Besides that, a few missing hooks and components like `Profiler` or `StrictMode` exist, which will be implemented in the future. There are also a few differences that are mentioned in the `Lilact` documentation. 
+`redux` and `@emotion/css` are included, and are imported as usual:
 
-To know more about using `Lilact`, see the included examples:  
-[Lilact Examples](https://arashkazemi.github.io/lilact/static)
+```jsx
+import * as redux from "redux";
+import { css } from "@emotion/css";
+```
 
-For the details, see the documentation.
+The [documentation](https://arashkazemi.github.io/lilact/) has all of the API, and the [examples](https://arashkazemi.github.io/lilact/static) can be edited in the page.
 
-`Lilact` is currently in its beta state. It is under heavy testing and improvements are being made. Please report any possible issues or bugs—They will be fixed without any hesitation!
+### Status
+
+`Lilact` is tested as it is described in [Development](#development), but it is still a young project. If something doesn't work as it should, please [report it](https://github.com/arashkazemi/lilact/issues). It will be fixed without any hesitation!
 
 ---
 

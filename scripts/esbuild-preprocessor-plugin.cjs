@@ -31,7 +31,7 @@ function checkFiles(files) {
   );
 }
 
-function createLilactJsxPlugin({ mode }) {
+function createLilactJsxPlugin({ mode, factory }) {
   const DEBUG = mode !== "production";
 
   return {
@@ -41,7 +41,7 @@ function createLilactJsxPlugin({ mode }) {
 
       build.onStart(() => files.clear());
 
-      build.onLoad({ filter: /\.(jsx|tsx?)$/ }, async (args) => {
+      build.onLoad({ filter: /\.(jsx|tsx?)$/, namespace: "file" }, async (args) => {
         const source = await fs.promises.readFile(args.path, "utf8");
         const meta = {};
 
@@ -49,6 +49,7 @@ function createLilactJsxPlugin({ mode }) {
           path: args.path,
           appendSourcemap: DEBUG,
           logErrors: true,
+          ...factory && { factory },
           meta
         });
 

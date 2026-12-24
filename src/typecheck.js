@@ -51,6 +51,10 @@ interface RefObject<T>{current:T}
 type FC<P={}>=(props:P)=>any
 type FunctionComponent<P={}>=FC<P>
 class Component<P,S>{props:P;state:S;context:any;setState(x:any,f?:()=>void):void;forceUpdate(f?:()=>void):void;constructor(props:P)}
+class PureComponent<P,S> extends Component<P,S>{}
+function createRef<T>():RefObject<T|null>
+function use<T>(x:Promise<T>|{Provider:any,default:T}):T
+function useSyncExternalStore<T>(a:any,f:()=>T,g?:any):T
 function useState<T>(x:T|(()=>T)):[T,(x:T|((x:T)=>T))=>void]
 function useState<T=undefined>():[T|undefined,(x:T|undefined|((x:T|undefined)=>T|undefined))=>void]
 function useRef<T>(x?:T|null|undefined):RefObject<T>
@@ -62,7 +66,7 @@ function useInsertionEffect(f:()=>any,d?:any):void
 function useReducer<S,A>(f:(s:S,a:A)=>S,x:S,g?:any):[S,(a:A)=>void]
 function useId(x?:string):string
 function useDeferredValue<T>(x:T):T
-function createContext<T>(x?:T):{Provider:FC<{value:T,children?:any}>,default:T,displayName?:any}
+function createContext<T>(x?:T):{Provider:FC<{value:T,children?:any}>,default:T,Consumer:any,displayName?:any}
 function useContext<T>(x:{default:T}):T
 function memo<T>(x:T,f?:(a:any,b:any)=>any):T
 function forwardRef<R,P>(f:(props:P,ref:any)=>any):FC<P>

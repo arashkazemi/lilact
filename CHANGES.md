@@ -1,5 +1,47 @@
 # Changes
 
+## 1.3.0
+
+- **More of the API of React**: `useSyncExternalStore`, `use`, `createRef`, `PureComponent`, `StrictMode`, and the `Consumer` of
+  the contexts. There are two new examples for them.
+- **The libraries that are made for React can be used** by `lilact-bundler --react`, or by using `lilact/react` in place of
+  `react` and `react-dom`. MUI, Radix UI, Headless UI and many others are tested. See "Libraries of React" in the README.
+- **All the events of React work.** `onMouseEnter`, `onMouseLeave`, `onDoubleClick`, the ones of touch, animations,
+  transitions and compositions, and a few others did nothing before this.
+- The class components can have `static contextType`, and a context can be used as a component, like its `Provider`.
+- `memo` accepts a comparison function as its second argument.
+- A `ref` function can return a cleanup function.
+- `timeout` of the transitions can be `{ enter, exit, appear }`, as it was documented.
+- **The tests also draw the same components with React**, and compare the results. Several popular libraries are among them.
+  See "Differences from React" in the README, which is rewritten.
+
+### Check these when you upgrade
+
+- **Setting a state to the same value doesn't render the component**, as in React. So an effect that sets a state after every
+  render ends when the value is the same. If your code changes an array or an object and sets the same one again, set a new
+  one: `setList([...list, item])` instead of `list.push(item); setList(list)`.
+- A `ref` function is only called when the element or the function changes, not after every render.
+- `useRef(undefined)` starts with `undefined`. `useRef()` still starts with `null`.
+- `Children` gives the texts as strings, instead of internal objects. `isValidElement` is `false` for them, and `cloneElement`
+  throws an error if it is not given an element.
+
+### Fixes
+
+- **The `memo` components that have a `style` prop** don't render every time anymore. A component gets the same `style` object
+  that is given to it, so it can also be a dependency of a hook.
+- **`useSelector` and `connect`** follow a selector that depends on the props. They could show the older value.
+- **A component that waits for a promise inside a `memo` component** is drawn when it is ready.
+- **A `ref` is given after the element is in the page**, also in the first render. So a `ref` function can measure it.
+- **A portal puts its content after what is already in the element**, like in `document.body`, not before it.
+- The `action` of a form can be an address. It was lost before this.
+- A default prop is also used if the prop is `undefined`.
+- `tabIndex` works on the elements of SVG.
+- `useLocalStorage` reads the new value when its key changes.
+- A `ref` that is taken away from an element is cleared.
+- `NavLink` to `/user` isn't active in `/users`, and the addresses of the links have the `basename` of the router.
+- `DragHandle` gives the latest `data` to all of its handlers, also to `onEnd`, and doesn't have an `undefined` class.
+- A function that is given to an unknown attribute isn't written in the page as a text.
+
 ## 1.2.0
 
 - **TypeScript files run directly**, in the browser and in `lilact-bundler`: `.ts`, `.tsx`, and `<script type="text/tsx">`.

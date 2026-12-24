@@ -188,7 +188,7 @@ export function useParams() {
  */
 export function Link({ to, replace = false, state, onClick, target, download, className, style, children, ...rest }) {
 	const navigate = useNavigate();
-	const href = "#" + createURL(to);
+	const href = useHref(to);
 	function handleClick(e) {
 		if (onClick) onClick(e);
 		if (
@@ -205,6 +205,11 @@ export function Link({ to, replace = false, state, onClick, target, download, cl
 			{children}
 		</a>
 	);
+}
+
+// The address of a link, with the base name of the router.
+function useHref(to) {
+	return "#" + (useContext(RouterContext)?.basename ?? "") + createURL(to);
 }
 
 function normalizePath(p) {
@@ -252,12 +257,13 @@ export function NavLink({
 	const location = useLocation();
 	const targetPath = typeof to === "string" ? to.split("?")[0].split("#")[0] : (to.pathname || "/");
 	const currentPath = location.pathname || "/";
-	const isActive = end ? normalizePath(currentPath) === normalizePath(targetPath) : normalizePath(currentPath).startsWith(normalizePath(targetPath));
+	const [current, own] = [currentPath, targetPath].map(normalizePath);
+	const isActive = current === own || !end && (current + "/").startsWith(own.replace(/\/$/, "") + "/");
 	const resolvedClassName = typeof className === "function" ? className({ isActive }) : className;
 	const finalClassName = [resolvedClassName, isActive ? activeClassName : null].filter(Boolean).join(" ") || undefined;
 	const resolvedStyle = typeof style === "function" ? style({ isActive }) : style;
 	const mergedStyle = isActive ? { ...(resolvedStyle || {}), ...(activeStyle || {}) } : resolvedStyle;
-	const href = "#" + createURL(to);
+	const href = useHref(to);
 
 	function handleClick(e) {
 		if (onClick) onClick(e);

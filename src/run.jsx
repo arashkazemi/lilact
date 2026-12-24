@@ -190,19 +190,9 @@ export function sourceOf(path) {
  * @returns {*} The module exports, or a Promise for asynchronous modules.
  * @throws {Error} If the module cannot be loaded or evaluated.
  */
-export function require(path) 
+export function require(path, options)
 {
-	let options = {};
-
-	if (
-		arguments.length === 2 &&
-		arguments[1] &&
-		typeof arguments[1] === "object"
-	) {
-		options = arguments[1];
-	}
-
-	return loadModule(path, options);
+	return loadModule(path, options && typeof options==="object"? options : {});
 }
 
 

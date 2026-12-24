@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import playwright from "playwright";
+import { compareWithReact } from "./react.mjs";
 
 const { values: options } = parseArgs({
 	options: {
@@ -35,11 +36,12 @@ const page = await browser.newPage();
 const query = new URLSearchParams({ lib: options.lib, only: options.only });
 const results = [];
 
-for (const address of [`index.html?${query}`, "runtime.html"]) {
+for (const address of [`index.html?${query}`, ...options.only ? [] : ["runtime.html"]]) {
 	await page.goto(`http://127.0.0.1:${server.address().port}/test/${address}`);
 	while (!await page.evaluate(() => window.results)) await new Promise(resolve => setTimeout(resolve, 100)); // waitForFunction needs unsafe-eval
 	results.push(...await page.evaluate(() => window.results));
 }
+results.push(...await compareWithReact(browser, options.only));
 
 for (const { name, error } of results) console.log(error ? `FAIL  ${name}\n      ${error}` : `pass  ${name}`);
 

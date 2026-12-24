@@ -14,7 +14,7 @@ export type Node = Element | string | number | bigint | boolean | null | undefin
 export type Key = string | number;
 
 export interface RefObject<T> { current: T }
-export type Ref<T> = RefObject<T | null> | RefObject<T> | ((value: T | null) => void) | null;
+export type Ref<T> = RefObject<T | null> | RefObject<T> | ((value: T | null) => void | (() => void)) | null;
 
 export type FunctionComponent<P = {}> = ((props: P) => Node) & { displayName?: string; defaultProps?: Partial<P>; propTypes?: any };
 export type FC<P = {}> = FunctionComponent<P>;
@@ -27,6 +27,7 @@ export type ComponentProps<T> = T extends keyof JSX.IntrinsicElements ? JSX.Intr
 export interface ErrorInfo { componentStack: any[]; componentStackLog: string }
 
 export class Component<P = {}, S = {}> {
+	static contextType?: Context<any>;
 	constructor(props: P);
 	props: Readonly<P> & { readonly children?: any };
 	state: Readonly<S>;
@@ -44,6 +45,9 @@ export class Component<P = {}, S = {}> {
 	getChildContext?(): any;
 }
 
+/** Renders only if its props or its state are changed. */
+export class PureComponent<P = {}, S = {}> extends Component<P, S> {}
+
 export function createElement(type: any, props?: any, ...children: Node[]): Element;
 export const createComponent: typeof createElement;
 export function cloneElement(element: Element, props?: any, ...children: Node[]): Element;
@@ -52,8 +56,10 @@ export function isValidElement(value: unknown): value is Element;
 export const isValidComponent: typeof isValidElement;
 
 export const Fragment: FC<{ children?: Node; key?: Key }>;
+export const StrictMode: FC<{ children?: Node; key?: Key }>;
+export function createRef<T = any>(): RefObject<T | null>;
 export function createPortal(children: Node, container: globalThis.Element): Element;
-export function memo<T extends ComponentType<any>>(component: T): T;
+export function memo<T extends ComponentType<any>>(component: T, isEqual?: (previous: Readonly<ComponentProps<T>>, next: Readonly<ComponentProps<T>>) => boolean): T;
 export function forwardRef<T, P = {}>(render: (props: P, ref: Ref<T>) => Node): FC<P & { ref?: Ref<T> }>;
 export function lazy<T extends ComponentType<any>>(load: () => T | { default: T } | Promise<T | { default: T }>): T;
 export function findDOMNode(component: any): globalThis.Element | null;
@@ -105,10 +111,12 @@ export function useImperativeHandle<T>(ref: Ref<T> | undefined, create: () => T,
 export function useDebugValue<T>(value: T, format?: (value: T) => any): void;
 export function useLocalStorage<T>(key: string | readonly string[], initial: T): [T, Dispatch<SetStateAction<T>>];
 
-export interface Context<T> { Provider: FC<{ value: T; children?: Node }>; default: T; displayName?: string }
+export interface Context<T> { (props: { value: T; children?: Node }): Node; Provider: FC<{ value: T; children?: Node }>; Consumer: FC<{ children: (value: T) => Node }>; default: T; displayName?: string }
 export function createContext<T>(value: T): Context<T>;
 export function createContext<T>(): Context<T | undefined>;
 export function useContext<T>(context: Context<T>): T;
+export function use<T>(resource: PromiseLike<T> | Context<T>): T;
+export function useSyncExternalStore<T>(subscribe: (update: () => void) => () => void, getSnapshot: () => T, getServerSnapshot?: () => T): T;
 
 
 // Included components
@@ -236,6 +244,9 @@ export interface HTMLAttributes<T> {
 	dangerouslySetInnerHTML?: { __html: string };
 	onClick?: EventHandler<MouseEvent, T>;
 	onDblClick?: EventHandler<MouseEvent, T>;
+	onDoubleClick?: EventHandler<MouseEvent, T>;
+	onMouseEnter?: EventHandler<MouseEvent, T>;
+	onMouseLeave?: EventHandler<MouseEvent, T>;
 	onContextMenu?: EventHandler<MouseEvent, T>;
 	onMouseDown?: EventHandler<MouseEvent, T>;
 	onMouseUp?: EventHandler<MouseEvent, T>;
@@ -247,6 +258,11 @@ export interface HTMLAttributes<T> {
 	onPointerMove?: EventHandler<PointerEvent, T>;
 	onPointerEnter?: EventHandler<PointerEvent, T>;
 	onPointerLeave?: EventHandler<PointerEvent, T>;
+	onTouchStart?: EventHandler<TouchEvent, T>;
+	onTouchMove?: EventHandler<TouchEvent, T>;
+	onTouchEnd?: EventHandler<TouchEvent, T>;
+	onTransitionEnd?: EventHandler<TransitionEvent, T>;
+	onAnimationEnd?: EventHandler<AnimationEvent, T>;
 	onKeyDown?: EventHandler<KeyboardEvent, T>;
 	onKeyUp?: EventHandler<KeyboardEvent, T>;
 	onFocus?: EventHandler<FocusEvent, T>;

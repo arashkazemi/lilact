@@ -30,6 +30,7 @@
 
 import Lilact from "./lilact.jsx";
 import { isValidComponent } from "./misc.jsx";
+import { TEXT } from "./symbols.jsx";
 
 
 function isNullOrUndefined(v) {
@@ -59,7 +60,7 @@ function isNode(x) {
   // primitives render
   if (typeof x === "string" || typeof x === "number") return true;
 
-  if (isValidComponent(x)) return true;
+  if (isValidComponent(x) || x[TEXT] !== undefined) return true;
 
   // arrays are accepted as children; renderer will flatten later
   if (Array.isArray(x)) return x.every(isNode);

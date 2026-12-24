@@ -90,11 +90,16 @@ export function releaseSyntheticEvent(event) {
 
 // As in React, the updates that are requested by these events are made before the next key can be pressed.
 // Otherwise a field may get back an older value.
-const urgent_events = new Set(["input", "change"]);
+const urgent_events = new Map;
 
-for (const type of urgent_events) {
-	window.addEventListener(type, () => flushUpdates());
+/** @ignore */
+export function addUrgentEvents(types, update) {
+	for (const type of types) {
+		urgent_events.set(type, update);
+		window.addEventListener(type, () => update());
+	}
 }
+addUrgentEvents(["input", "change"], flushUpdates);
 
 export function wrapListener(fn, opts = {}) {
 	const { stopPropagationOnTrueReturn = false } = opts;
@@ -115,7 +120,7 @@ export function wrapListener(fn, opts = {}) {
 		}
 
 		// it doesn't reach the window
-		if (nativeEvent.cancelBubble && urgent_events.has(nativeEvent.type)) flushUpdates();
+		if (nativeEvent.cancelBubble) urgent_events.get(nativeEvent.type)?.();
 	};
 }
 

@@ -1,0 +1,149 @@
+/* What only lilact/react does like React, as Lilact itself has other rules for them. See react-cases.jsx. */
+import React, {
+	Activity, Children, Component, Fragment, PureComponent, Suspense, cloneElement, createContext, createElement, createRef, forwardRef,
+	isValidElement, memo, useActionState, useEffect, useEffectEvent, useLayoutEffect, useOptimistic, useRef, useState, useTransition
+} from "react";
+import { createPortal, flushSync, useFormStatus } from "react-dom";
+import { jsx } from "react/jsx-runtime";
+
+const later = (value, ms = 100) => new Promise(resolve => setTimeout(resolve, ms, value));
+
+export const rules = {
+
+	async "children are given as they are written"({ draw, log }) {
+		const Show = ({ children }) => { log(Array.isArray(children) ? `array ${children.length}` : typeof children, String(children?.key), typeof children === "string" ? children : ""); return null; };
+		await draw(<><Show/><Show>text</Show><Show>{5}</Show><Show><b key="k"/></Show><Show>{() => 1}</Show><Show>a{1}</Show><Show>{null}</Show><Show>{[1, 2]}</Show></>);
+	},
+
+	async "Children: the keys, and what draws nothing"({ draw, log }) {
+		const list = [<b key="a"/>, null, "x", [<i key="b:c"/>, <u key="1/2"/>, [3]], false, <p/>];
+		log(Children.toArray(list).map(x => x.key ?? x).join(" "));
+		log(Children.map(list, (x, i) => isValidElement(x) ? cloneElement(x, { key: x.type === "b" ? "new" : undefined }) : <s>{String(x)}{i}</s>).map(x => x.key).join(" "));
+		log(Children.map(list.slice(0, 1), x => [x, <em key="e"/>, <em/>]).map(x => x.key).join(" "));
+		log(Children.count(list), Children.count(undefined), Children.count("a"), Children.map(null, x => x), Children.toArray(null).length);
+		await draw(<div>{Children.map(list, x => x)}</div>);
+	},
+
+	async "elements: their type, key and props"({ log, draw }) {
+		const Box = ({ a = 1, ...props }) => <p>{a}{Object.keys(props).join()}</p>;
+		class Old extends Component { static defaultProps = { a: 5, b: 6 }; render() { return Object.entries(this.props).join(" "); } }
+		const element = <Box key="k" ref={null} b={2}/>;
+		log(element.type === Box, element.key, Object.keys(element.props).join(), "key" in element.props, <b/>.key);
+		log(<Old a={undefined} b={null}/>.props.a, (<></>).type === Fragment, isValidElement({}), jsx("i", { a: 1 }, 7).key);
+		const copy = cloneElement(element, { c: 3, key: undefined }, "x", "y");
+		log(copy.key, Object.keys(copy.props).join(), copy.props.children.length);
+		await draw(<>{element}{copy}<Old ref={createRef()} key="o" b={null}/></>);
+	},
+
+	async "a component isn't drawn again for the same element"({ draw, log, click }) {
+		const Child = ({ name }) => { log(name); useEffect(() => { log(`effect ${name}`); }); return <b>{name}</b>; };
+		const Parent = ({ children }) => { const [n, setN] = useState(0); return <div onClick={() => setN(n + 1)}>{n}{children}<Child name="own"/></div>; };
+		await draw(<Parent><Child name="given"/><p><Child name="inside"/></p></Parent>);
+		await click("b"); await click("b");
+	},
+
+	async "classes: updates, snapshots and contextType"({ draw, log, click }) {
+		const Theme = createContext("light");
+		class Old extends Component {
+			static contextType = Theme;
+			constructor(props, context) { super(props, context); log("constructor", context); this.ref = createRef(); this.state = { n: 0 }; }
+			getSnapshotBeforeUpdate(props, state) { log("snapshot", props.a, state.n, this.ref.current.textContent); return this.ref.current.textContent; }
+			componentDidMount() { log("mount"); }
+			componentDidUpdate(props, state, snapshot) { log("did update", props.a, state.n, snapshot, this.ref.current.textContent); }
+			render() { return <p ref={this.ref} onClick={() => this.setState({ n: this.state.n + 1 })}>{this.context}{this.props.a}{this.state.n}</p>; }
+		}
+		await draw(<Old a={1}/>);
+		await draw(<Theme.Provider value="dark"><Old a={1}/></Theme.Provider>);
+		await draw(<Theme.Provider value="blue"><Old a={2}/></Theme.Provider>);
+		await click("p");
+		await draw(<Theme value={undefined}><Old a={3}/></Theme>);
+		class Older extends Component {
+			state = { n: 0 };
+			UNSAFE_componentWillMount() { log("will mount"); }
+			UNSAFE_componentWillReceiveProps(next) { log("receive", this.props.a, next.a); this.setState({ n: next.a * 10 }); }
+			UNSAFE_componentWillUpdate(props, state) { log("will update", props.a, state.n); }
+			componentDidUpdate(props, state) { log("did update", props.a, state.n); }
+			render() { return <b onClick={() => this.setState({ n: 1 })}>{this.props.a}{this.state.n}</b>; }
+		}
+		await draw(<Older a={1}/>); await draw(<Older a={2}/>); await click("b");
+	},
+
+	async "classes: the older ones, made by functions"({ draw, log, click }) {
+		function Old(props) { Component.call(this, props); this.props = props; this.state = { n: 1 }; this.add = this.add.bind(this); }
+		Old.prototype = Object.create(Component.prototype, { constructor: { value: Old } });
+		Object.setPrototypeOf(Old, Component);
+		Old.prototype.add = function() { this.setState({ n: this.state.n + 1 }, () => { log("added", this.state.n); }); };
+		Old.prototype.render = function() { return createElement("button", { onClick: this.add }, this.state.n, this.props.a); };
+		class Pure extends PureComponent { render() { log("pure"); return this.props.children; } }
+		const child = <Old a="x"/>;
+		await draw(<Pure>{child}</Pure>); await click("button");
+		await draw(<Pure>{child}</Pure>);
+		await draw(<Pure><Old a="y"/></Pure>);
+		log(new Old({}) instanceof Component, Boolean(Component.prototype.isReactComponent));
+	},
+
+	async "refs: in the props of the functions, and cleanups"({ draw, log }) {
+		const Input = ({ ref, ...props }) => <input ref={ref} {...props}/>;
+		const Forwarded = forwardRef((props, ref) => { log(ref === null, "ref" in props); return <b ref={ref}/>; });
+		const [a, b, c] = [createRef(), createRef(), createRef()];
+		class Old extends Component { render() { return <i {...this.props}/>; } }
+		await draw(<><Input ref={a} title="t"/><Forwarded ref={b}/><Forwarded/><Old ref={c} title="o"/></>);
+		log(a.current.tagName, b.current.tagName, c.current instanceof Old);
+		await draw(<b ref={x => { log("set", x.tagName); return () => log("clean"); }}/>);
+		await draw(null);
+		log(String(a.current), String(c.current));
+	},
+
+	async "events: the focus reaches the parents, and the updates are made before the next event"({ draw, log, root }) {
+		const App = () => {
+			const [isDown, setDown] = useState(false);
+			return <div onFocus={e => log(e.type, e.target.id, isDown)} onBlur={e => log(e.type, e.target.id)} onMouseDown={() => setDown(true)}><input id="a"/><input id="b" autoFocus/></div>;
+		};
+		await draw(<App/>);
+		log(document.activeElement.id);
+		root.querySelector("#a").dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+		await null;
+		root.querySelector("#a").focus();
+	},
+
+	async "forms: actions, their status, and the optimistic state"({ draw, log, root, wait, pages }) {
+		const Status = () => { const { pending, data } = useFormStatus(); return <i>{pending ? `sending ${data.get("name")}` : "ready"}</i>; };
+		const App = () => {
+			const [list, setList] = useState(["a"]);
+			const [shown, add] = useOptimistic(list, (all, x) => [...all, `${x}?`]);
+			return <form action={async data => { const name = data.get("name"); add(name); await later(null, 250); setList(x => [...x, name]); }}><input name="name" defaultValue="b"/><Status/><p>{shown.join()}</p></form>;
+		};
+		await draw(<App/>);
+		root.querySelector("form").requestSubmit(); await wait(60);
+		await wait(500);
+		const Counter = () => { const [n, change, isPending] = useActionState(async (n, by) => { await later(null, 150); return n + by; }, 1); const [, start] = useTransition(); return <button onClick={() => start(() => { change(5); change(2); })}>{n}{String(isPending)}</button>; };
+		await draw(<Counter/>);
+		root.querySelector("button").click(); await wait(60); await wait(700);
+		pages.keep(0, 1, 2, 3, 4, 5);
+	},
+
+	async "react-dom: flushSync and portals in the body"({ draw, log, root }) {
+		let set;
+		const App = () => { const [n, setN] = useState(0); set = setN; return <p>{n}{createPortal(<section>{n}</section>, document.body)}{createPortal(<section>second</section>, document.body)}</p>; };
+		await draw(<App/>);
+		flushSync(() => { set(1); set(x => x + 1); });
+		log(root.textContent, [...document.body.children].map(x => x.tagName + (x === root ? "" : x.textContent)).slice(-3).join());
+	},
+
+	async "the other hooks and components"({ draw, log }) {
+		const App = ({ a }) => {
+			const event = useEffectEvent(() => { log("event", a); });
+			useEffect(() => { event(); }, [a > 1]);
+			return <Activity mode="visible">{String(useRef().current)}{a}</Activity>;
+		};
+		await draw(<App a={1}/>); await draw(<App a={2}/>); await draw(<App a={3}/>);
+		const Kept = memo(({ list }) => { log("kept"); return list.length; });
+		Kept.Provider = "nothing to do with a context";
+		const list = [1];
+		await draw(<Kept list={list}/>); await draw(<Kept list={list}/>); await draw(<Kept list={[1]}/>);
+		class Boundary extends Component { state = {}; static getDerivedStateFromError(error) { return { error }; } componentDidCatch(error, info) { log(error === failure, typeof info.componentStack); } render() { return this.state.error === failure ? "caught" : this.props.children; } }
+		const failure = { code: 5 };
+		const Bad = () => { throw failure; };
+		await draw(<Boundary><Suspense fallback="wait"><Bad/></Suspense></Boundary>);
+	},
+};

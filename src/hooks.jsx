@@ -30,7 +30,7 @@
 
 import Lilact from './lilact.jsx';
 import { isEmpty, isThenable, shallowEqual } from "./misc.jsx"
-import { onRollBack, catchLateError } from "./core.jsx"
+import { onRollBack, catchLateError, markPath } from "./core.jsx"
 
 import { CORE, COMPONENT, FORWARDED } from "./symbols.jsx"
 
@@ -58,7 +58,8 @@ export function useHook()
  *
  * @param {any} initialValue - Initial state value, or a function that returns it. The function is called only once.
  * @returns {Array} `[state, setState]`. `setState` accepts the new value, or a function that receives the previous
- * value and returns the new one. It is always the same function.
+ * value and returns the new one. It is always the same function. If the new value is the same as the current one, nothing
+ * is rendered. So to change an object or an array, give a new one: `setList([...list, item])`.
  *
  * @example
  * const [count, setCount] = useState(0);
@@ -73,9 +74,10 @@ export function useState(initialValue)
 		else hk.value = initialValue;
 		
 		hk.set_func = function(core, hk, value) {
-			if(typeof(value)==='function') hk.value = value(hk.value);
-			else hk.value = value;
+			if(typeof(value)==='function') value = value(hk.value);
+			if(Object.is(value, hk.value) && !core.is_crashed) return;
 
+			hk.value = value;
 			core.component.forceUpdate();
 		}.bind(undefined, Lilact.current_component[0], hk);
 
@@ -126,7 +128,9 @@ export function useCallback(callback, deps)
  * Creates a context object for sharing a value through the component tree.
  *
  * @param {any} [defaultValue] - The value when there is no `Provider` above the component.
- * @returns {Object} A context object. Its `Provider` component receives the `value`.
+ * @returns {Object} A context object. Its `Provider` component receives the `value`. Its `Consumer` component receives a
+ * function as its child, that is called with the current value. It is for the class components, and the others can use
+ * {@link useContext}.
  *
  * @example
  * const Theme = createContext("light");
@@ -134,6 +138,9 @@ export function useCallback(callback, deps)
  * const Label = () => <b className={useContext(Theme)}>text</b>;
  *
  * const App = () => <Theme.Provider value="dark"><Label/></Theme.Provider>;
+ *
+ * @example
+ * <Theme.Consumer>{theme => <b className={theme}>text</b>}</Theme.Consumer>
  */
 export function createContext(defaultValue)
 {
@@ -143,16 +150,27 @@ export function createContext(defaultValue)
 		// the memoized components in between should not stop the new value
 		for(const [consumer, seen] of core.consumers ?? []) {
 			if(Object.is(seen, value)) continue;
-			for(let c=consumer; c && c!==core; c=c.parent) c.must_render = true;
+			markPath(consumer.parent, core);
+			consumer.must_render = true;
 		}
 
 		return children;
 	};
 
-	return {
+	const context = {
 		default: defaultValue,
-		Provider: prov
-	}
+		Provider: prov,
+		Consumer({ children }) {
+			const draw = [children].flat().find(x=>typeof(x)==='function');
+			if(!draw) throw new Error("The child of a Consumer should be a function that receives the value.");
+			return draw(useContext(context));
+		}
+	};
+
+	context.Provider.displayName = "Context.Provider";
+	context.Consumer.displayName = "Context.Consumer";
+
+	return context;
 }
 
 /**
@@ -161,22 +179,116 @@ export function createContext(defaultValue)
  * @param {any} context - Context object created by `createContext`.
  * @returns {any} Current context value.
  */
-export function useContext(context) {
-	const consumer = Lilact.current_component[0];
-	let core = consumer?.parent;
+export function useContext(context)
+{
+	return readContext(context, Lilact.current_component[0]);
+}
 
-	while (core && core.entity !== context.Provider) {
-		core = core.parent;
+/** @ignore Reads the context in a component, that is rendered again when the value changes. */
+export function readContext(context, consumer)
+{
+	const provider = providerOf(context, consumer?.parent);
+
+	if(provider) {
+		(provider.consumers ??= new Map).set(consumer, provider.props.value);
+		(consumer.providers ??= new Set).add(provider);
+	}
+	return valueOf(context, provider);
+}
+
+/** @ignore The value of the context in a core. */
+export const findContext = (context, core)=>valueOf(context, providerOf(context, core));
+
+function providerOf(context, core)
+{
+	while(core && core.entity!==context.Provider) core = core.parent;
+	return core;
+}
+
+function valueOf(context, provider)
+{
+	if(!provider) return context.default;
+
+	const { value } = provider.props;
+	return value===undefined && !provider.is_react? context.default : value;
+}
+
+/**
+ * Reads a promise or a context. Unlike the hooks, it can also be called in conditions and loops.
+ *
+ * While the promise is pending, the component waits, and the nearest `Suspense` above it shows its fallback. If the promise
+ * is rejected, the error is given to the nearest error boundary. The promise should be the same in the next renders, so
+ * create it outside of the component, or keep it by `useState` or `useMemo` in a component above the `Suspense`.
+ *
+ * @param {Promise|Object} resource - A promise, or a context that is created by `createContext`.
+ * @returns {any} The result of the promise, or the value of the context.
+ *
+ * @example
+ * const User = ({ request }) => <b>{use(request).name}</b>;
+ *
+ * const request = fetch("/user").then(x => x.json());
+ *
+ * <Suspense fallback="Loading..."><User request={request}/></Suspense>
+ */
+export function use(resource)
+{
+	if(resource?.Provider) return useContext(resource);
+	if(!isThenable(resource)) throw new Error("use only accepts a promise or a context.");
+
+	// the state is kept in the promise by the same names as in React, as some libraries set or read them
+	if(resource.status==='fulfilled') return resource.value;
+	if(resource.status==='rejected') throw resource.reason;
+
+	if(resource.status===undefined) {
+		resource.status = 'pending';
+		resource.then(
+			value=>{ resource.status = 'fulfilled'; resource.value = value; },
+			reason=>{ resource.status = 'rejected'; resource.reason = reason; }
+		);
 	}
 
-	if(!core) return context.default;
+	throw resource;
+}
 
-	const { value } = core.props;
+/**
+ * Reads a value from a store that is outside of Lilact, and renders the component when it changes. Many of the state
+ * libraries are based on it.
+ *
+ * @param {Function} subscribe - Receives a function that should be called when the store changes, and returns a function that
+ * stops it. If another function is given in the next render, the store is subscribed again. So define it outside of the
+ * component, or keep it by `useCallback`.
+ * @param {Function} getSnapshot - Returns the current value. It should return the same object until the store changes.
+ * @returns {any} The current value.
+ *
+ * @example
+ * const subscribe = update => {
+ *   window.addEventListener("resize", update);
+ *   return () => window.removeEventListener("resize", update);
+ * };
+ *
+ * const Width = () => <p>{useSyncExternalStore(subscribe, () => window.innerWidth)}</p>;
+ */
+export function useSyncExternalStore(subscribe, getSnapshot)
+{
+	const latest = useRef();
+	const { component } = Lilact.current_component[0];
+	const value = getSnapshot();
 
-	(core.consumers ??= new Map).set(consumer, value);
-	(consumer.providers ??= new Set).add(core);
+	// it is not set while rendering, as the render may fail
+	useLayoutEffect(()=>{ latest.current = { value, getSnapshot }; });
 
-	return value===undefined? context.default : value;
+	useEffect(()=>{
+		const check = ()=>{
+			const { value, getSnapshot } = latest.current;
+			let is_same = false;
+			try { is_same = Object.is(value, getSnapshot()); } catch(e) {} // it is thrown again by the render
+			if(!is_same) component.forceUpdate();
+		};
+		check(); // it may have changed since the render
+		return subscribe(check);
+	}, [subscribe]);
+
+	return value;
 }
 
 /**
@@ -254,37 +366,32 @@ export function useTransition()
  */
 export function useLocalStorage(key, initialValue)
 {
-	if(Array.isArray(key)) key=key.join(":");
+	if(Array.isArray(key)) key = key.join(":");
+
 	const hk = useHook();
-	let val;
+	const core = Lilact.current_component[0];
 
-	try {
-		val = JSON.parse(localStorage[key]);
+	if( hk.key!==key ) {
+		let value;
+		try { value = JSON.parse(localStorage[key]); } catch(e) {} // it doesn't exist, or isn't written by this hook
+
+		if(value===undefined) {
+			value = typeof(initialValue)==='function'? initialValue() : initialValue;
+			localStorage[key] = JSON.stringify(value);
+		}
+
+		hk.key = key;
+		hk.value = value;
 	}
-	catch(e) {
-	}
 
-	if(val===undefined) {
-		if(typeof(initialValue)==='function') initialValue = initialValue();
-		val = initialValue;
-		localStorage[key] = JSON.stringify(val);
-	}
+	hk.set_func ??= (value)=>{
+		if(typeof(value)==='function') value = value(hk.value);
+		if(value===hk.value) return;
 
-	if( isEmpty(hk) ) {
-		hk.value = val;
-		hk.set_func = function(core, hk, val) {
-
-			if(typeof(val)==='function') val = val(hk.value);
-
-			if(val===hk.value) return;
-
-			localStorage[key] = JSON.stringify(val);
-
-			hk.value = val;
-			core.component.forceUpdate();
-
-		}.bind(undefined, Lilact.current_component[0], hk);
-	}
+		localStorage[hk.key] = JSON.stringify(value);
+		hk.value = value;
+		core.component.forceUpdate();
+	};
 
 	return [hk.value, hk.set_func];
 }
@@ -301,9 +408,10 @@ export function useLocalStorage(key, initialValue)
  * useEffect(() => input.current.focus(), []);
  * return <input ref={input}/>;
  */
-export function useRef(initialValue = null)
+export function useRef(initialValue)
 {
 	const hk = useHook();
+	if(!arguments.length) initialValue = null;
 
 	if( isEmpty(hk) ) {
 		hk.current = initialValue;
@@ -646,7 +754,7 @@ export function useImperativeHandle(ref, factory, deps)
 			ref(value);
 			hk.cleanup = ()=>ref(null);
 		}
-		else if(!core.entity[FORWARDED]) {
+		else if(!core.entity[FORWARDED] && !core.is_react) {
 			// it is the component's reference to itself, so the parent has the component. see renderChildren in core.jsx.
 			Object.assign(ref.current, value);
 		}

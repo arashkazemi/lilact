@@ -339,9 +339,9 @@ export function DragHandle({
 
 	const endDrag = useCallback((reason = "up") => {
 		if (!draggingRef.current) return;
-		onEnd?.(reason);
+		onEnd?.(reason, data);
 		resetDrag();
-	}, [onEnd, resetDrag]);
+	}, [onEnd, data, resetDrag]);
 
 	const onPointerDown = useCallback((e) => {
 		// todo: only left mouse / primary touch, should other buttons be supported too? 
@@ -363,7 +363,7 @@ export function DragHandle({
 		} catch {
 			// ignore if unsupported
 		}
-	}, [onStart]);
+	}, [onStart, data]);
 
 	const onPointerMove = useCallback((e) => {
 		if (!draggingRef.current) return;
@@ -374,16 +374,16 @@ export function DragHandle({
 
 		lastClientXRef.current = e.clientX;
 		lastClientYRef.current = e.clientY;
-	}, [computeDeltaFromStart, onDelta]);
+	}, [computeDeltaFromStart, onDelta, data]);
 
 	const onPointerUp = useCallback((e) => {
 		if (activePointerIdRef.current !== e.pointerId) return;
-		endDrag("up", data);
+		endDrag("up");
 	}, [endDrag]);
 
 	const onPointerCancel = useCallback((e) => {
 		if (activePointerIdRef.current !== e.pointerId) return;
-		endDrag("cancel", data);
+		endDrag("cancel");
 	}, [endDrag]);
 
 	return (
@@ -391,7 +391,7 @@ export function DragHandle({
 			role="button"
 			tabIndex={0}
 			style={{ ...style, touchAction: "none" }}
-			className={`${className}  ${isDragging?"dragging":""}`}
+			className={cx(className, isDragging && "dragging")}
 			onPointerDown={onPointerDown}
 			onPointerMove={onPointerMove}
 			onPointerUp={onPointerUp}

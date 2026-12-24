@@ -1,7 +1,7 @@
 // Uses the API in TypeScript, to check types/lilact.d.ts by tsc: node test/types.mjs
 import Lilact, {
-	Component, ErrorBoundary, HashRouter, Link, NavLink, Provider, Route, Routes, Spinner, SplitPane, Suspense, Transition, checkTypes, createContext,
-	createRoot, forwardRef, lazy, memo, pauseUpdates, render, useActionState, useCallback, useContext, useEffect, useImperativeHandle, useLocalStorage,
+	Component, PureComponent, StrictMode, ErrorBoundary, HashRouter, Link, NavLink, Provider, Route, Routes, Spinner, SplitPane, Suspense, Transition, checkTypes, createContext,
+	createRef, createRoot, use, useSyncExternalStore, forwardRef, lazy, memo, pauseUpdates, render, useActionState, useCallback, useContext, useEffect, useImperativeHandle, useLocalStorage,
 	useMemo, useNavigate, useParams, useReducer, useRef, useSelector, useState, useTransition, type FC, type Node, type Ref,
 } from "lilact";
 import { createStore } from "redux";
@@ -69,6 +69,19 @@ const Panel: FC<{ title: string; children?: Node }> = ({ title, children }) => {
 	);
 };
 
+class Item extends PureComponent<{ name: string }> {
+	field = createRef<HTMLInputElement>();
+	componentDidMount() { this.field.current?.focus(); }
+	render() { return <StrictMode><input ref={this.field}/><Theme.Consumer>{theme => <b>{theme.toUpperCase()}{this.props.name}</b>}</Theme.Consumer></StrictMode>; }
+}
+
+const listeners = new Set<() => void>();
+const subscribe = (update: () => void) => { listeners.add(update); return () => { listeners.delete(update); }; };
+const Width = () => <p>{useSyncExternalStore(subscribe, () => window.innerWidth).toFixed()}</p>;
+const Loaded = ({ request }: { request: Promise<User> }) => <p>{use(request).name.trim()}{use(Theme).trim()}</p>;
+const Same = memo(({ user }: { user: User }) => <p>{user.name}</p>, (previous, next) => previous.user.id === next.user.id);
+export const parts = <><Item name="a"/><Width/><Loaded request={Promise.resolve({ id: 1, name: "a" })}/><Same user={{ id: 1, name: "a" }}/></>;
+
 const Page = lazy(async () => ({ default: Panel }));
 
 createRoot("#app").render(
@@ -101,3 +114,7 @@ export const e5 = <Clock/>;
 export const e6: [string, any] = useState(1);
 // @ts-expect-error
 useActionState((n: number) => n, "a");
+// @ts-expect-error
+export const e7 = <Item name={1}/>;
+// @ts-expect-error
+export const e8: number = use(Theme);

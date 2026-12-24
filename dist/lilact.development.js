@@ -1927,6 +1927,8 @@ __export(misc_exports, {
   Children: () => Children,
   Fragment: () => Fragment2,
   Portal: () => Portal,
+  StrictMode: () => StrictMode,
+  createRef: () => createRef,
   deepEqual: () => deepEqual,
   eval_num: () => eval_num,
   findDOMNode: () => findDOMNode,
@@ -1938,9 +1940,11 @@ __export(misc_exports, {
   isEmpty: () => isEmpty,
   isError: () => isError2,
   isKeyed: () => isKeyed,
+  isSameProps: () => isSameProps,
   isThenable: () => isThenable,
   isValidComponent: () => isValidComponent,
   isValidElement: () => isValidElement,
+  keyOf: () => keyOf,
   shallowEqual: () => shallowEqual,
   toBool: () => toBool
 });
@@ -1952,7 +1956,7 @@ var typeOf = (input) => {
 };
 var isValidComponent = (value) => {
   return Boolean(
-    value && (value[CORE] !== void 0 || value[TEXT] !== void 0)
+    value && value[CORE] !== void 0
   );
 };
 var isValidElement = isValidComponent;
@@ -1964,6 +1968,12 @@ function Fragment2({ children }) {
   return children;
 }
 Fragment2.displayName = "Fragment";
+function StrictMode({ children }) {
+  return children;
+}
+function createRef() {
+  return { current: null };
+}
 function Portal({ children, view }) {
   this[CORE].portal = view;
   return children;
@@ -1975,38 +1985,35 @@ var Children = {
    * @returns {boolean}
    */
   _isNil(x) {
-    return x === null || x === void 0;
+    return x === null || x === void 0 || typeof x === "boolean";
   },
   /**
-   * Recursively flattens nested arrays into `out`, omitting null/undefined.
+   * Recursively flattens nested arrays into `out`, omitting what draws nothing.
    * @param {Array<any>} out
    * @param {any} input
    */
   _flattenInto(out, input) {
     if (this._isNil(input)) return;
-    if (Array.isArray(input)) {
+    if (typeof input !== "string" && input[Symbol.iterator]) {
       for (const v of input) this._flattenInto(out, v);
       return;
     }
-    out.push(input);
+    out.push(typeof input === "object" ? input[TEXT] ?? input : typeof input === "function" ? input : String(input));
   },
   /**
    * Converts an iterable children collection into a flat array,
-   * omitting `null`/`undefined`.
+   * omitting what draws nothing.
    *
    * @param {Iterable<any>} children
    * @returns {Array<any>}
    */
   toArray(children) {
     const out = [];
-    if (!children) return out;
-    for (const item of children) {
-      this._flattenInto(out, item);
-    }
+    this._flattenInto(out, children);
     return out;
   },
   /**
-   * Returns the number of non-null/undefined children (after flattening).
+   * Returns the number of the children that draw something (after flattening).
    * @param {Iterable<any>} children
    * @returns {number}
    */
@@ -2148,6 +2155,7 @@ function isEmpty(value) {
   for (let i in value) return false;
   return true;
 }
+var isSameProps = (props, next_props) => shallowEqual(props, next_props, "children") && shallowEqual(props?.children, next_props?.children);
 var shallowEqual = (source, target, ignore) => {
   if (Object.is(source, target)) {
     return true;
@@ -2225,12 +2233,393 @@ function toBool(value) {
   }
   return Boolean(value);
 }
+var keyOf = (element2) => element2?.$$typeof ? element2.key : element2?.props?.key;
 function isKeyed(element2) {
-  const key = element2?.props?.key;
+  const key = keyOf(element2);
   return key !== void 0 && key !== null && !String(key).startsWith("::");
 }
 var id_num = Math.floor(Math.random() * 1e4);
 var eval_num = 0;
+
+// .tmp/src/hooks.jsx
+var hooks_exports = {};
+__export(hooks_exports, {
+  createContext: () => createContext,
+  findContext: () => findContext,
+  readContext: () => readContext,
+  startTransition: () => startTransition,
+  use: () => use,
+  useActionState: () => useActionState,
+  useCallback: () => useCallback,
+  useContext: () => useContext,
+  useDebugValue: () => useDebugValue,
+  useDeferredValue: () => useDeferredValue,
+  useEffect: () => useEffect,
+  useHook: () => useHook,
+  useId: () => useId,
+  useImperativeHandle: () => useImperativeHandle,
+  useInsertionEffect: () => useInsertionEffect,
+  useLayoutEffect: () => useLayoutEffect,
+  useLocalStorage: () => useLocalStorage,
+  useMemo: () => useMemo,
+  useReducer: () => useReducer,
+  useRef: () => useRef,
+  useState: () => useState,
+  useSyncExternalStore: () => useSyncExternalStore,
+  useTransition: () => useTransition
+});
+function useHook() {
+  const core = lilact_default.current_component[0];
+  if (core.hooks[core.hook_index] === void 0) {
+    core.hooks.push({});
+  }
+  return core.hooks[core.hook_index++];
+}
+function useState(initialValue) {
+  const hk = useHook();
+  if (isEmpty(hk)) {
+    if (typeof initialValue === "function") hk.value = initialValue();
+    else hk.value = initialValue;
+    hk.set_func = function(core, hk2, value) {
+      if (typeof value === "function") value = value(hk2.value);
+      if (Object.is(value, hk2.value) && !core.is_crashed) return;
+      hk2.value = value;
+      core.component.forceUpdate();
+    }.bind(void 0, lilact_default.current_component[0], hk);
+  }
+  return [hk.value, hk.set_func];
+}
+function useCallback(callback, deps) {
+  if (deps !== void 0 && !Array.isArray(deps) && deps !== null && typeof deps !== "object") {
+    throw new Error("Callback dependencies must be an array, object  or omitted.");
+  }
+  const hk = useHook();
+  if (!isEmpty(hk)) {
+    if (deps !== void 0 && hk?.deps !== void 0 && shallowEqual(deps, hk.deps)) {
+      return hk.callback;
+    }
+  }
+  if (hk?.cleanup) {
+    hk.cleanup();
+  }
+  hk.deps = deps;
+  hk.callback = callback;
+  return hk.callback;
+}
+function createContext(defaultValue) {
+  const prov = function({ value, children }) {
+    const core = this[CORE];
+    for (const [consumer, seen] of core.consumers ?? []) {
+      if (Object.is(seen, value)) continue;
+      markPath(consumer.parent, core);
+      consumer.must_render = true;
+    }
+    return children;
+  };
+  const context = {
+    default: defaultValue,
+    Provider: prov,
+    Consumer({ children }) {
+      const draw = [children].flat().find((x) => typeof x === "function");
+      if (!draw) throw new Error("The child of a Consumer should be a function that receives the value.");
+      return draw(useContext(context));
+    }
+  };
+  context.Provider.displayName = "Context.Provider";
+  context.Consumer.displayName = "Context.Consumer";
+  return context;
+}
+function useContext(context) {
+  return readContext(context, lilact_default.current_component[0]);
+}
+function readContext(context, consumer) {
+  const provider = providerOf(context, consumer?.parent);
+  if (provider) {
+    (provider.consumers ??= /* @__PURE__ */ new Map()).set(consumer, provider.props.value);
+    (consumer.providers ??= /* @__PURE__ */ new Set()).add(provider);
+  }
+  return valueOf(context, provider);
+}
+var findContext = (context, core) => valueOf(context, providerOf(context, core));
+function providerOf(context, core) {
+  while (core && core.entity !== context.Provider) core = core.parent;
+  return core;
+}
+function valueOf(context, provider) {
+  if (!provider) return context.default;
+  const { value } = provider.props;
+  return value === void 0 && !provider.is_react ? context.default : value;
+}
+function use(resource) {
+  if (resource?.Provider) return useContext(resource);
+  if (!isThenable(resource)) throw new Error("use only accepts a promise or a context.");
+  if (resource.status === "fulfilled") return resource.value;
+  if (resource.status === "rejected") throw resource.reason;
+  if (resource.status === void 0) {
+    resource.status = "pending";
+    resource.then(
+      (value) => {
+        resource.status = "fulfilled";
+        resource.value = value;
+      },
+      (reason) => {
+        resource.status = "rejected";
+        resource.reason = reason;
+      }
+    );
+  }
+  throw resource;
+}
+function useSyncExternalStore(subscribe, getSnapshot) {
+  const latest = useRef();
+  const { component } = lilact_default.current_component[0];
+  const value = getSnapshot();
+  useLayoutEffect(() => {
+    latest.current = { value, getSnapshot };
+  });
+  useEffect(() => {
+    const check = () => {
+      const { value: value2, getSnapshot: getSnapshot2 } = latest.current;
+      let is_same = false;
+      try {
+        is_same = Object.is(value2, getSnapshot2());
+      } catch (e) {
+      }
+      if (!is_same) component.forceUpdate();
+    };
+    check();
+    return subscribe(check);
+  }, [subscribe]);
+  return value;
+}
+function useId(prefix2 = "N") {
+  const hk = useHook();
+  if (isEmpty(hk)) {
+    hk.id = prefix2 + lilact_default.id_num++;
+  }
+  return hk.id;
+}
+function useTransition() {
+  const hk = useHook();
+  if (isEmpty(hk)) {
+    hk.count = 0;
+    hk.func = (async function(core, hk2, fn) {
+      if (hk2.count === 0) {
+        core.component.forceUpdate();
+      }
+      hk2.count++;
+      try {
+        return await fn();
+      } finally {
+        hk2.count--;
+        if (hk2.count === 0) {
+          core.component.forceUpdate();
+        }
+      }
+    }).bind(void 0, lilact_default.current_component[0], hk);
+  }
+  return [hk.count != 0, hk.func];
+}
+function useLocalStorage(key, initialValue) {
+  if (Array.isArray(key)) key = key.join(":");
+  const hk = useHook();
+  const core = lilact_default.current_component[0];
+  if (hk.key !== key) {
+    let value;
+    try {
+      value = JSON.parse(localStorage[key]);
+    } catch (e) {
+    }
+    if (value === void 0) {
+      value = typeof initialValue === "function" ? initialValue() : initialValue;
+      localStorage[key] = JSON.stringify(value);
+    }
+    hk.key = key;
+    hk.value = value;
+  }
+  hk.set_func ??= (value) => {
+    if (typeof value === "function") value = value(hk.value);
+    if (value === hk.value) return;
+    localStorage[hk.key] = JSON.stringify(value);
+    hk.value = value;
+    core.component.forceUpdate();
+  };
+  return [hk.value, hk.set_func];
+}
+function useRef(initialValue) {
+  const hk = useHook();
+  if (!arguments.length) initialValue = null;
+  if (isEmpty(hk)) {
+    hk.current = initialValue;
+  }
+  return hk;
+}
+function checkDeps(name, deps) {
+  if (deps !== void 0 && !Array.isArray(deps) && deps !== null && typeof deps !== "object") {
+    throw new Error(`${name} dependencies must be an array, object or omitted.`);
+  }
+}
+function scheduleEffect(name, effects, effect, deps) {
+  checkDeps(name, deps);
+  const hk = useHook();
+  const core = lilact_default.current_component[0];
+  if (!isEmpty(hk)) {
+    if (deps !== void 0 && hk.deps !== void 0 && shallowEqual(deps, hk.deps)) return;
+  }
+  const attempt = async (func) => {
+    try {
+      await func();
+    } catch (e) {
+      if (!catchLateError(core, e)) throw e;
+    }
+  };
+  const cleanup = () => attempt(() => {
+    const func = hk.cleanup;
+    hk.cleanup = void 0;
+    if (typeof func === "function") return func();
+  });
+  const run2 = () => attempt(async () => {
+    if (core.is_unmounted) return;
+    if (hk.cleanup) cleanup();
+    let result = effect();
+    if (isThenable(result)) result = await result;
+    hk.cleanup = result;
+    if (core.is_unmounted) cleanup();
+  });
+  const scheduled = { cleanup, run: run2 };
+  const previous_deps = hk.deps;
+  hk.deps = deps;
+  const cancel = () => {
+    hk.deps = previous_deps;
+    effects.delete(scheduled);
+  };
+  onRollBack(cancel);
+  core.scheduled_effects ??= [];
+  core.scheduled_effects.push({ add: () => effects.add(scheduled), cancel });
+  NATIVE_TIMERS.clearTimeout(lilact_default.effect_timeout);
+  lilact_default.effect_timeout = NATIVE_TIMERS.setTimeout(lilact_default.processEffects, 0);
+}
+function useLayoutEffect(effect, deps) {
+  scheduleEffect("Layout effect", lilact_default.layout_effects, effect, deps);
+}
+function useEffect(effect, deps) {
+  scheduleEffect("Effect", lilact_default.passive_effects, effect, deps);
+}
+function useInsertionEffect(effect, deps) {
+  scheduleEffect("Insertion effect", lilact_default.insertion_effects, effect, deps);
+}
+function useMemo(factory, deps) {
+  if (deps !== void 0 && !Array.isArray(deps) && deps !== null && typeof deps !== "object") {
+    throw new Error("Memo dependencies must be an array or omitted.");
+  }
+  const hk = useHook();
+  if (!isEmpty(hk)) {
+    if (deps !== void 0 && hk?.deps !== void 0 && shallowEqual(deps, hk.deps)) {
+      return hk.value;
+    }
+  }
+  hk.deps = deps;
+  hk.value = factory();
+  return hk.value;
+}
+function useActionState(action, initialState) {
+  const hk = useHook();
+  const [is_pending, tran_start_func] = useTransition();
+  if (isEmpty(hk)) {
+    hk.state = initialState;
+    hk.form_action = (event) => {
+      event.preventDefault();
+      tran_start_func(
+        async () => {
+          const form_data = new FormData(event.target, event.submitter);
+          hk.state = await action(hk.state, form_data);
+        }
+      );
+      return false;
+    };
+  }
+  return [hk.state, hk.form_action, is_pending];
+}
+function useReducer(reducer, initialArg, init) {
+  const hk = useHook();
+  if (isEmpty(hk)) {
+    hk.state = init ? init(initialArg) : initialArg;
+    hk.dispatch = function(core, hk2, action) {
+      const newState = hk2.reducer(hk2.state, action);
+      if (!lilact_default.defaultIsEqual(newState, hk2.state)) {
+        hk2.state = newState;
+        core.component.forceUpdate();
+      }
+    }.bind(void 0, lilact_default.current_component[0], hk);
+  }
+  hk.reducer = reducer;
+  return [hk.state, hk.dispatch];
+}
+function useDeferredValue(value, initialValue) {
+  const { useEffect: useEffect2, useRef: useRef2, useState: useState2 } = lilact_default;
+  const [deferred, setDeferred] = useState2(
+    typeof initialValue !== "undefined" ? initialValue : value
+  );
+  const lastValueRef = useRef2(value);
+  const pendingRef = useRef2(null);
+  useEffect2(() => {
+    if (lastValueRef.current === value) return;
+    lastValueRef.current = value;
+    if (pendingRef.current != null) {
+      pendingRef.current.cancelled = true;
+      pendingRef.current = null;
+    }
+    const job = { cancelled: false };
+    pendingRef.current = job;
+    Promise.resolve().then(() => {
+      if (job.cancelled) return;
+      setDeferred(value);
+      pendingRef.current = null;
+    });
+    return () => {
+      if (pendingRef.current) {
+        pendingRef.current.cancelled = true;
+        pendingRef.current = null;
+      }
+    };
+  }, [value]);
+  return deferred;
+}
+function useImperativeHandle(ref, factory, deps) {
+  checkDeps("Imperative handle", deps);
+  const hk = useHook();
+  const core = lilact_default.current_component[0];
+  if (hk.ref === ref && deps !== void 0 && hk.deps !== void 0 && shallowEqual(deps, hk.deps)) return;
+  const set = () => {
+    hk.cleanup?.();
+    hk.cleanup = void 0;
+    hk.ref = ref;
+    hk.deps = deps;
+    if (!ref) return;
+    const value = factory();
+    if (typeof ref === "function") {
+      ref(value);
+      hk.cleanup = () => ref(null);
+    } else if (!core.entity[FORWARDED] && !core.is_react) {
+      Object.assign(ref.current, value);
+    } else {
+      ref.current = value;
+      hk.cleanup = () => {
+        if (ref.current === value) ref.current = null;
+      };
+    }
+  };
+  core.handles ??= [];
+  core.handles.push(set);
+}
+function useDebugValue(val, formatter = (x) => x) {
+  if (lilact_default.debug) {
+    console.log(formatter(val));
+  }
+}
+function startTransition(transition) {
+  transition();
+}
 
 // .tmp/src/errors.jsx
 var errors_exports = {};
@@ -3498,6 +3887,10 @@ interface RefObject<T>{current:T}
 type FC<P={}>=(props:P)=>any
 type FunctionComponent<P={}>=FC<P>
 class Component<P,S>{props:P;state:S;context:any;setState(x:any,f?:()=>void):void;forceUpdate(f?:()=>void):void;constructor(props:P)}
+class PureComponent<P,S> extends Component<P,S>{}
+function createRef<T>():RefObject<T|null>
+function use<T>(x:Promise<T>|{Provider:any,default:T}):T
+function useSyncExternalStore<T>(a:any,f:()=>T,g?:any):T
 function useState<T>(x:T|(()=>T)):[T,(x:T|((x:T)=>T))=>void]
 function useState<T=undefined>():[T|undefined,(x:T|undefined|((x:T|undefined)=>T|undefined))=>void]
 function useRef<T>(x?:T|null|undefined):RefObject<T>
@@ -3509,7 +3902,7 @@ function useInsertionEffect(f:()=>any,d?:any):void
 function useReducer<S,A>(f:(s:S,a:A)=>S,x:S,g?:any):[S,(a:A)=>void]
 function useId(x?:string):string
 function useDeferredValue<T>(x:T):T
-function createContext<T>(x?:T):{Provider:FC<{value:T,children?:any}>,default:T,displayName?:any}
+function createContext<T>(x?:T):{Provider:FC<{value:T,children?:any}>,default:T,Consumer:any,displayName?:any}
 function useContext<T>(x:{default:T}):T
 function memo<T>(x:T,f?:(a:any,b:any)=>any):T
 function forwardRef<R,P>(f:(props:P,ref:any)=>any):FC<P>
@@ -4479,7 +4872,7 @@ function checkTypes(path, tree, host2) {
     let props;
     if (!is_html) {
       const names = path2.slice(1).reduce((x, name) => ({ t: "member", object: x, name, begin: tag.begin }), { t: "name", name: path2[0], begin: tag.begin });
-      props = propsOf(real(typeOf2(names, scope)), node2, scope);
+      props = propsOf2(real(typeOf2(names, scope)), node2, scope);
     }
     const target = props && real(props);
     const is_known = target?.k === "object";
@@ -4524,7 +4917,7 @@ function checkTypes(path, tree, host2) {
     }
     return ANY;
   }
-  function propsOf(component, node2, scope) {
+  function propsOf2(component, node2, scope) {
     if (component.k === "class") return property(instanceOf(component, node2.type_args?.map((x) => convert(x, scope)) ?? component.node.type_params?.map(() => ANY)), "props");
     if (component.k !== "function" || component.signatures.length > 1) return;
     const { params, type_params } = component.signatures[0];
@@ -4764,12 +5157,8 @@ function sourceOf(path) {
     path
   );
 }
-function require2(path) {
-  let options = {};
-  if (arguments.length === 2 && arguments[1] && typeof arguments[1] === "object") {
-    options = arguments[1];
-  }
-  return loadModule(path, options);
+function require2(path, options) {
+  return loadModule(path, options && typeof options === "object" ? options : {});
 }
 function exportEntries(value) {
   return value && typeof value === "object" ? value : { default: value };
@@ -5258,6 +5647,7 @@ var events_exports = {};
 __export(events_exports, {
   SyntheticEvent: () => SyntheticEvent,
   addChangeListener: () => addChangeListener,
+  addUrgentEvents: () => addUrgentEvents,
   addWrappedEventListener: () => addWrappedEventListener,
   createSyntheticEvent: () => createSyntheticEvent,
   releaseSyntheticEvent: () => releaseSyntheticEvent,
@@ -5269,10 +5659,12 @@ var components_exports = {};
 __export(components_exports, {
   Component: () => Component,
   HTMLComponent: () => HTMLComponent,
+  PureComponent: () => PureComponent,
   RootComponent: () => RootComponent,
   cloneComponent: () => cloneComponent,
   cloneElement: () => cloneElement,
   createComponent: () => createComponent2,
+  createCore: () => createCore,
   createElement: () => createElement,
   createPortal: () => createPortal,
   createRoot: () => createRoot,
@@ -5311,9 +5703,10 @@ function doUpdates() {
   throwAll(errors);
 }
 function flushUpdates() {
-  if (lilact_default.update_set.size === 0) return;
-  NATIVE_TIMERS.clearTimeout(lilact_default.update_timeout);
-  doUpdates();
+  for (let i = 0; i < 25 && lilact_default.update_set.size; i++) {
+    NATIVE_TIMERS.clearTimeout(lilact_default.update_timeout);
+    doUpdates();
+  }
 }
 function processEffects() {
   const _insertion_effects = lilact_default.insertion_effects;
@@ -5453,7 +5846,7 @@ var Component = class {
     if (core.is_unmounted) return;
     NATIVE_TIMERS.clearTimeout(lilact_default.update_timeout);
     core.is_updated = true;
-    for (let c = core.parent; core.container && c && c !== core.container; c = c.parent) c.must_render = true;
+    if (core.container) markPath(core.parent, core.container);
     lilact_default.update_set.add(core.container || core);
     if (callback) lilact_default.update_cbs.add(callback.bind(this));
     lilact_default.update_timeout = NATIVE_TIMERS.setTimeout(doUpdates, lilact_default.update_interval_margin);
@@ -5466,10 +5859,10 @@ var Component = class {
   * @returns {void}
   */
   setState(next_state, callback) {
-    if (this.getSnapshotBeforeUpdate !== void 0) {
-      this[CORE].last_snapshot = this.getSnapshotBeforeUpdate(this[CORE].props, this.state);
-    }
     const core = this[CORE];
+    if (this.getSnapshotBeforeUpdate !== void 0 && !core.is_react) {
+      core.last_snapshot = this.getSnapshotBeforeUpdate(core.props, this.state);
+    }
     if (typeof next_state === "function") next_state = next_state({ ...core.state, ...core.next_state }, core.props);
     if (next_state !== void 0 && typeof next_state !== "object") {
       throw new Error("Component.setState only accepts objects or functions as new state.");
@@ -5498,6 +5891,11 @@ var Component = class {
   	static contextType
   	*/
 };
+var PureComponent = class extends Component {
+  shouldComponentUpdate(next_props, next_state) {
+    return !isSameProps(this.props, next_props) || !shallowEqual(this.state, next_state);
+  }
+};
 var HTMLComponent = class extends Component {
   constructor(entity, props) {
     super(props);
@@ -5521,8 +5919,9 @@ var RootComponent = class extends HTMLComponent {
   }
 };
 function createComponent2(entity, props, ...children) {
+  if (typeof entity === "object" && entity?.Consumer) entity = entity.Provider;
   if (typeof entity !== "string" && typeof entity !== "function") {
-    if (typeof entity !== "object" || !entity[MEMOIZED]) {
+    if (!entity?.[MEMOIZED]) {
       throw new Error("Invalid entity for createComponent.");
     }
   }
@@ -5562,6 +5961,7 @@ function createPortal(children, element2) {
   return createComponent2(lilact_default.Portal, { "view": element2 }, children);
 }
 function cloneComponent(component, propsPatch, ...children) {
+  if (!component?.entity) throw new Error("Only an element can be cloned.");
   const cc = { entity: component.entity, props: { ...component.props, ...propsPatch }, [CORE]: null };
   cc.props.children = prepareChildren(children.length ? children : cc.props.children);
   return cc;
@@ -5596,14 +5996,14 @@ function resumeUpdates(target) {
   processEffects();
   throwAll(errors);
 }
-function memo(component) {
-  if (typeof component === "object") {
-    component[MEMOIZED] = true;
-  } else {
-    component = { component, [MEMOIZED]: true, [CORE]: null };
+function memo(component, isEqual) {
+  if (component?.[MEMOIZED]) {
+    if (!isEqual) return component;
+    component = component.component;
   }
-  return component;
+  return { component, isEqual, [MEMOIZED]: true, [CORE]: null };
 }
+var createCore = (component, props) => new ComponentCore(component, props);
 var createElement = createComponent2;
 var current_component = [];
 var update_set = /* @__PURE__ */ new Set();
@@ -5660,10 +6060,14 @@ function createSyntheticEvent(nativeEvent, currentTarget) {
 function releaseSyntheticEvent(event) {
   if (event) event.currentTarget = null;
 }
-var urgent_events = /* @__PURE__ */ new Set(["input", "change"]);
-for (const type of urgent_events) {
-  window.addEventListener(type, () => flushUpdates());
+var urgent_events = /* @__PURE__ */ new Map();
+function addUrgentEvents(types, update) {
+  for (const type of types) {
+    urgent_events.set(type, update);
+    window.addEventListener(type, () => update());
+  }
 }
+addUrgentEvents(["input", "change"], flushUpdates);
 function wrapListener(fn, opts = {}) {
   const { stopPropagationOnTrueReturn = false } = opts;
   return function handler(nativeEvent) {
@@ -5679,7 +6083,7 @@ function wrapListener(fn, opts = {}) {
     } finally {
       releaseSyntheticEvent(event);
     }
-    if (nativeEvent.cancelBubble && urgent_events.has(nativeEvent.type)) flushUpdates();
+    if (nativeEvent.cancelBubble) urgent_events.get(nativeEvent.type)?.();
   };
 }
 function isTypedField(element2) {
@@ -5715,7 +6119,7 @@ function isNode(x) {
   if (x === null || x === void 0) return true;
   if (x === false || x === true) return true;
   if (typeof x === "string" || typeof x === "number") return true;
-  if (isValidComponent(x)) return true;
+  if (isValidComponent(x) || x[TEXT] !== void 0) return true;
   if (Array.isArray(x)) return x.every(isNode);
   return false;
 }
@@ -6014,9 +6418,12 @@ var rootOf = (element2) => root_cores.get(element2);
 var pass = null;
 var committing = null;
 var is_reloading = false;
+var is_removing = false;
 var beginPass = () => ({
   undos: [],
   // functions that restore the cores
+  snapshots: [],
+  // the calls that should be made before the changes
   removals: [],
   // changes of the document that should be made before the others
   changes: [],
@@ -6024,11 +6431,12 @@ var beginPass = () => ({
   rendered: /* @__PURE__ */ new Set()
   // the cores that are rendered
 });
-var savePoint = () => [pass.undos.length, pass.removals.length, pass.changes.length];
-function rollBack([undos, removals, changes]) {
+var savePoint = () => [pass.undos.length, pass.removals.length, pass.changes.length, pass.snapshots.length];
+function rollBack([undos, removals, changes, snapshots]) {
   while (pass.undos.length > undos) pass.undos.pop()();
   pass.removals.length = removals;
   pass.changes.length = changes;
+  pass.snapshots.length = snapshots;
 }
 function isRendering() {
   return pass !== null;
@@ -6040,7 +6448,7 @@ function commitPass(current) {
   const errors = [];
   const outer = committing;
   committing = current;
-  for (const list of [current.removals, current.changes]) {
+  for (const list of [current.snapshots, current.removals, current.changes]) {
     for (const [core, change] of list) {
       try {
         change();
@@ -6056,6 +6464,9 @@ function depthOf(core) {
   let depth = 0;
   while (core = core.parent) depth++;
   return depth;
+}
+function markPath(core, end) {
+  for (; core && core !== end; core = core.parent) core[core.is_react ? "must_pass" : "must_render"] = true;
 }
 var paused_count = 0;
 function holdUpdate(core, is_reload) {
@@ -6152,6 +6563,10 @@ var ComponentCore = class {
   change(func) {
     (pass ?? committing).changes.push([this, func]);
   }
+  // The same, but it is called after all of the elements are in the document.
+  afterChanges(func) {
+    this.change(() => this.change(func));
+  }
   pause() {
     if (this.held_updates || this.is_unmounted) return;
     this.held_updates = /* @__PURE__ */ new Map();
@@ -6166,7 +6581,7 @@ var ComponentCore = class {
     return [...held_updates];
   }
   // TODO: should componentDidUpdate be called after arranging/appending the outlet or before?
-  apply(next_props = this.next_props ?? this.props) {
+  apply(next_props = this.next_props ?? this.props, is_same = false) {
     if (!pass) {
       this.next_props = next_props;
       return throwAll(renderCores([this]));
@@ -6177,18 +6592,23 @@ var ComponentCore = class {
       return;
     }
     const start = savePoint();
-    const { is_updated, must_render, is_recovering, props, state, context, element: element2, outlet } = this;
+    const { is_updated, must_render, must_pass, is_recovering, props, state, context, element: element2, outlet, rendered } = this;
     if (outlet) {
-      onRollBack(() => Object.assign(this, { is_updated, must_render, props, state, context, element: element2, outlet }));
+      onRollBack(() => Object.assign(this, { is_updated, must_render, must_pass, props, state, context, element: element2, outlet, rendered }));
     }
-    this.is_updated = this.must_render = this.is_recovering = false;
+    this.is_updated = this.must_render = this.must_pass = this.is_recovering = false;
+    const skip = () => {
+      if (!must_pass) return;
+      this.outlet = this.renderOutlet(rendered);
+      if (this.element) this.change(() => this.arrangeOutlet());
+    };
     const { next_state: state_patch } = this;
     delete this.next_props;
     delete this.next_state;
     let next_state = state_patch ? { ...this.state, ...state_patch } : this.state;
     try {
-      if (this.outlet && this[MEMOIZED] && !is_updated && !must_render) {
-        if (shallowEqual(this.props, next_props, "children") && shallowEqual(this.props?.children, next_props?.children)) return;
+      if (this.outlet && !is_updated && !must_render) {
+        if (is_same || this[MEMOIZED] && (this[MEMOIZED].isEqual ?? isSameProps)(this.props, next_props)) return skip();
       }
       if (lilact_default.debug) {
         if (this.entity?.propTypes) {
@@ -6197,14 +6617,19 @@ var ComponentCore = class {
           PropTypes.checkPropTypes(this.component.propTypes, next_props, "prop", this.component.name);
         }
       }
-      const defaultProps = this.entity?.defaultProps || this.component?.constructor?.defaultProps;
-      if (defaultProps) {
-        next_props = {
-          ...defaultProps,
-          ...next_props || {}
-        };
+      next_props = withDefaults(next_props, this.entity?.defaultProps || this.component?.constructor?.defaultProps);
+      const is_class = !this.hooks && typeof this.entity === "function";
+      const has_snapshot = this.is_react && this.component.getSnapshotBeforeUpdate;
+      const has_older = is_class && !has_snapshot && !(this.is_react && this.entity.getDerivedStateFromProps);
+      if (this.is_react && has_older && outlet && !is_same && next_props !== props) {
+        this.call("componentWillReceiveProps", next_props);
+        if (this.next_state) {
+          next_state = { ...next_state, ...this.next_state };
+          delete this.next_state;
+          this.is_updated = false;
+        }
       }
-      if (next_props?.style && typeof next_props.style === "object" && !next_props.style[CLONED_STYLE]) {
+      if (typeof this.entity === "string" && next_props?.style && typeof next_props.style === "object" && !next_props.style[CLONED_STYLE]) {
         next_props.style = { ...next_props.style, [CLONED_STYLE]: true };
       }
       if (this?.parent?.component?.context || this?.parent?.component?.getChildContext) {
@@ -6213,6 +6638,7 @@ var ComponentCore = class {
           PropTypes.checkPropTypes(this.component.constructor.contextTypes, this.context, "context", this.entity.name);
         }
       }
+      if (this.entity?.contextType) this.context = readContext(this.entity.contextType, this);
       if (this.entity?.getDerivedStateFromProps) {
         const derived_state = this.entity.getDerivedStateFromProps(next_props, next_state ?? {});
         if (derived_state) next_state = { ...next_state, ...derived_state };
@@ -6220,7 +6646,7 @@ var ComponentCore = class {
       if (this.component.shouldComponentUpdate && this.outlet && !must_render && !this.component.shouldComponentUpdate(next_props, next_state, this.context)) {
         this.props = next_props;
         this.state = next_state;
-        return;
+        return skip();
       }
       pass.rendered.add(this);
       if (this.entity === ROOT_ENTITY) {
@@ -6240,49 +6666,62 @@ var ComponentCore = class {
         }
         this.change(() => this.updateElementProps(next_props));
       }
-      if (this.component.componentWillReceiveProps) {
-        this.component.componentWillReceiveProps(next_props);
-      }
-      if (this.component.componentWillUpdate) {
-        this.component.componentWillUpdate(next_props, next_state);
-      }
+      const has_updates = Boolean(outlet) || !this.is_react;
+      if (is_class && has_updates && has_snapshot) {
+        pass.snapshots.push([this, () => {
+          this.last_snapshot = this.component.getSnapshotBeforeUpdate(props, state);
+        }]);
+      } else if (!has_older) {
+      } else if (has_updates) {
+        if (!this.is_react) this.call("componentWillReceiveProps", next_props);
+        this.call("componentWillUpdate", next_props, next_state);
+      } else this.call("componentWillMount");
       this.props = next_props;
       this.state = next_state;
       this.outlet = this.renderChildren(next_props);
+      this.is_crashed = false;
       this.scheduled_effects?.forEach((x) => x.add());
       this.scheduled_effects = void 0;
       if (this.element) this.change(() => this.arrangeOutlet());
       if (this.handles) {
-        for (const handle of this.handles) this.change(handle);
+        for (const handle of this.handles) this.afterChanges(handle);
         delete this.handles;
       }
-      const { ref } = next_props;
-      if (ref && !this.entity[FORWARDED]) {
-        this.change(() => {
-          if (typeof ref === "function") ref(this.element || this.component);
-          else ref.current = this.element || this.component;
+      const ref = this.is_react ? this.given_ref : next_props.ref;
+      if (!this.entity[FORWARDED] && (ref || this.applied_ref)) this.afterChanges(() => {
+        if (!this.is_unmounted) this.updateRef(ref);
+      });
+      if (this.component.componentDidUpdate && has_updates) {
+        this.afterChanges(() => {
+          const { last_snapshot } = this;
+          delete this.last_snapshot;
+          this.component.componentDidUpdate(props, state, last_snapshot);
         });
       }
-      if (this.component.componentDidUpdate) {
-        const { last_snapshot } = this;
-        this.change(() => this.component.componentDidUpdate(props, state, last_snapshot));
-      }
-      delete this.last_snapshot;
     } catch (e) {
       const error2 = describeError(this, e);
       this.scheduled_effects?.forEach((x) => x.cancel());
       this.scheduled_effects = void 0;
       if (isThenable(e)) {
-        if (catchError(this, error2, e)) return;
-        throw e;
+        if (!catchError(this, error2, e)) throw e;
+        let end = this;
+        while (end && !end.entity?.catchesPromises) end = end.parent;
+        markPath(this.parent, end);
+        this.must_render = true;
+        return;
       }
       rollBack(start);
+      this.is_crashed = true;
       if (is_recovering || !this.handleError(error2, e)) throw e;
     }
   }
+  // Calls one of the older methods of the class components.
+  call(name, ...args) {
+    (this.component[name] ?? this.component[`UNSAFE_${name}`])?.apply(this.component, args);
+  }
   // Renders the component and what is in it, and returns the cores of its children.
   renderChildren(props) {
-    const ref = this.entity[FORWARDED] ? props.ref ?? null : { current: this.element || this.component };
+    const ref = this.entity[FORWARDED] ? props.ref ?? null : this.is_react ? void 0 : { current: this.element || this.component };
     let outlet;
     if (this.hooks !== void 0) {
       this.hook_index = 0;
@@ -6295,6 +6734,10 @@ var ComponentCore = class {
     } else {
       outlet = this.component.render(ref);
     }
+    return this.renderOutlet(outlet);
+  }
+  renderOutlet(outlet) {
+    this.rendered = outlet;
     if (this.portal) this.element = this.portal;
     this.cache?.begin();
     const cores = [];
@@ -6302,15 +6745,19 @@ var ComponentCore = class {
       if (item === void 0 || item === null || typeof item === "boolean") return;
       if (typeof item === "function") {
         renderItem(this.childFunctionHandler(item), slot);
-      } else if (item.constructor.name === "Array") {
-        item.forEach((x, i) => renderItem(x, `${slot}.${item[SLOTS]?.[i] ?? i}`));
+      } else if (typeof item === "object" && item[Symbol.iterator]) {
+        (Array.isArray(item) ? item : [...item]).forEach((x, i) => renderItem(x, `${slot}.${item[SLOTS]?.[i] ?? i}`));
       } else {
         if (typeof item !== "object") item = { [TEXT]: String(item) };
         const core = prepareCore(this, item, slot);
         cores.push(core);
         if (item[TEXT] === void 0) {
           core.container = this.element ? this : this.container;
-          core.apply(item.props);
+          if (!item.$$typeof) core.apply(item.props);
+          else {
+            const is_same = isUnchanged(core, item);
+            if (!is_same || core.must_pass || core.is_updated || core.must_render) core.apply(propsOf(item, core), is_same);
+          }
         } else if (!core.element) {
           core.element = document.createTextNode(item[TEXT]);
         } else if (core[TEXT] !== item[TEXT]) {
@@ -6325,7 +6772,7 @@ var ComponentCore = class {
         }
       }
     };
-    renderItem(outlet, "");
+    renderItem(outlet, this.is_react && !Array.isArray(outlet) ? ".0" : "");
     const { cache: cache3 } = this;
     if (cache3) {
       const { current_map } = cache3;
@@ -6344,7 +6791,11 @@ var ComponentCore = class {
     if (this.is_unmounted || !component.componentDidCatch && !entity?.getDerivedStateFromError) return false;
     if (isThenable(e) && !entity.catchesPromises) return false;
     const { is_updated } = this;
+    const { componentStackLog } = error2;
+    const componentStack = this.is_react ? `
+${componentStackLog}` : error2.componentStack;
     this.is_updated = false;
+    if (this.is_react) error2 = e;
     if (entity?.getDerivedStateFromError) {
       let state;
       try {
@@ -6355,7 +6806,7 @@ var ComponentCore = class {
       }
       if (state) component.setState(state);
     }
-    component.componentDidCatch?.(error2, { componentStack: error2.componentStack, componentStackLog: error2.componentStackLog });
+    component.componentDidCatch?.(error2, this.is_react ? { componentStack } : { componentStack, componentStackLog });
     this.is_recovering = this.is_updated;
     this.is_updated ||= is_updated;
     return true;
@@ -6381,15 +6832,15 @@ var ComponentCore = class {
         errors.push(e);
       }
     };
-    const ref = this.entity?.[FORWARDED] ? null : this.props?.ref;
-    attempt(() => {
-      if (typeof ref === "function") ref(null);
-      else if (ref && ref.current === (this.element || this.component)) ref.current = null;
-    });
+    attempt(() => this.updateRef(null));
     attempt(() => this.component.componentWillUnmount?.());
-    if (!this.portal && this.entity !== ROOT_ENTITY) this.element?.remove();
+    if (!this.portal && this.entity !== ROOT_ENTITY && this.element) {
+      is_removing = true;
+      this.element.remove();
+      is_removing = false;
+    }
     for (const core of this.outlet ?? []) attempt(() => removeCore(core));
-    for (const c of this.props?.children ?? []) {
+    for (const c of [this.props?.children].flat()) {
       if (c?.cleanup) attempt(() => c.cleanup());
     }
     for (const h of this.hooks ?? []) {
@@ -6397,6 +6848,23 @@ var ComponentCore = class {
     }
     await Promise.all(promises);
     throwAll(errors);
+  }
+  updateRef(ref) {
+    const value = this.element || this.component;
+    const { applied_ref } = this;
+    if (ref !== applied_ref) {
+      this.applied_ref = ref;
+      if (typeof applied_ref === "function") {
+        if (this.ref_cleanup) this.ref_cleanup();
+        else if (!ref) applied_ref(null);
+        this.ref_cleanup = void 0;
+      } else if (applied_ref?.current === value) applied_ref.current = null;
+      if (typeof ref === "function") {
+        const cleanup = ref(value);
+        if (typeof cleanup === "function") this.ref_cleanup = cleanup;
+      }
+    }
+    if (ref && typeof ref === "object") ref.current = value;
   }
   updateElementProps(patch, force = false) {
     const element2 = this.element;
@@ -6426,25 +6894,34 @@ var ComponentCore = class {
       const value = String(patch.value).slice(0, patch.maxLength);
       if (value !== element2.value) element2.value = value;
     }
-    if (patch?.action) {
-      element2.onsubmit = patch.action;
-    } else {
-      element2.onsubmit = void 0;
+    if (this.entity === "form") {
+      const { action } = patch;
+      element2.onsubmit = typeof action !== "function" ? null : this.is_react ? (event) => submitForm(event, action) : action;
     }
     this.updateElementClass(patch);
     this.applied_props = patch;
   }
   updateElementProp(a, al, value, previous) {
     const element2 = this.element;
+    if (al === "ondoubleclick") al = "ondblclick";
+    const bubbling = this.is_react && typeof value === "function" && { onfocus: "onfocusin", onblur: "onfocusout" }[al.replace("capture", "")];
+    if (bubbling) {
+      const [handler, type] = [value, al.slice(2).replace("capture", "")];
+      value = (event2) => {
+        if (is_removing) return;
+        event2.type = type;
+        return handler(event2);
+      };
+    }
     const event = events_set.has(al) ? al : capture_events_set[al];
-    const is_empty = value === void 0 || value === null;
+    const is_empty = value === void 0 || value === null || typeof value === "function";
     if (event) {
       this.event_detachers ??= {};
       this.event_detachers[al]?.();
       delete this.event_detachers[al];
       if (typeof value === "function") {
         const options = event === al ? {} : { capture: true };
-        this.event_detachers[al] = event === "onchange" ? addChangeListener(element2, value, options) : lilact_default.addWrappedEventListener(element2, event.substring(2), value, options);
+        this.event_detachers[al] = event === "onchange" ? addChangeListener(element2, value, options) : lilact_default.addWrappedEventListener(element2, (bubbling || event).substring(2), value, options);
       }
     } else if (a === "dangerouslySetInnerHTML") {
       if (value?.__html !== previous?.__html) element2.innerHTML = value?.__html ?? "";
@@ -6463,7 +6940,7 @@ var ComponentCore = class {
         element2[a] = v;
       }
     } else if (a === "autoFocus") {
-      element2["autofocus"] = toBool(value);
+      if (!this.is_react) element2["autofocus"] = toBool(value);
     } else if (al !== "value" || ["input", "textarea", "select"].indexOf(this.entity) === -1) {
       const name = attribute_names[a] ?? a;
       if (is_empty || value === false && !a.startsWith("data-") && !a.startsWith("aria-")) {
@@ -6504,14 +6981,21 @@ var ComponentCore = class {
     } else {
       this.element.insertBefore(core.element, this.next_node);
     }
+    this.placed?.add(core.element);
     if (is_new) this.callDidMount(core);
   }
   // it is called after all the changes are made.
   callDidMount(core) {
+    if (core.is_react && core.element && core.props.autoFocus) core.change(() => core.element.focus());
     if (core.component?.componentDidMount) core.change(() => core.component.componentDidMount());
   }
   arrangeOutlet() {
     this.next_node = this.element.firstChild;
+    if (this.portal) {
+      const { placed } = this;
+      this.next_node = [...this.element.childNodes].find((x) => placed?.has(x)) ?? null;
+      this.placed = /* @__PURE__ */ new Set();
+    }
     this.arrangeCores(this.outlet);
     this.next_node = null;
   }
@@ -6534,6 +7018,31 @@ var ComponentCore = class {
     return func(this.state);
   }
 };
+function propsOf(element2, core) {
+  if (!element2.$$typeof || typeof core.entity === "function" && !isClass(core.entity)) return element2.props;
+  const { ref, ...props } = element2.props;
+  core.given_ref = ref;
+  return props;
+}
+async function submitForm(event, action) {
+  if (event.defaultPrevented) return;
+  event.preventDefault();
+  const { target, submitter } = event;
+  await action(new FormData(target, submitter));
+  target.reset();
+}
+function isUnchanged(core, element2) {
+  const { props } = element2;
+  const is_same = core.element_props === props && core.outlet && typeof core.entity === "function" && !is_reloading && !core.parent[CHILD_CLASS_ADDENDUM];
+  if (!is_same) core.element_props = props;
+  return is_same;
+}
+function withDefaults(props, defaults) {
+  if (!defaults) return props;
+  props = { ...props };
+  for (const x in defaults) if (props[x] === void 0) props[x] = defaults[x];
+  return props;
+}
 function removeCore(core) {
   if (core.cleanup) return core.cleanup();
   core.element?.remove();
@@ -6554,12 +7063,12 @@ function prepareCore(parent, core, slot) {
     const isExistingCore = core instanceof ComponentCore;
     const entity = isText ? void 0 : resolveHotEntity(core.entity);
     const loc = core.props?.[LOCATION];
-    const hasExplicitKey = !isText && core.props && core.props.key !== void 0 && core.props.key !== null;
+    const given_key = isText ? void 0 : keyOf(core);
     let key;
     if (isText) {
       key = "::text";
-    } else if (hasExplicitKey) {
-      key = core.props.key;
+    } else if (given_key !== void 0 && given_key !== null) {
+      key = given_key;
     } else if (typeof entity === "function") {
       key = getHotEntityCacheToken(entity);
     } else {
@@ -6575,6 +7084,8 @@ function prepareCore(parent, core, slot) {
     );
     picked.slot = slot;
     if (loc) picked.location = loc;
+    if (!isText) picked.is_react = Boolean(core.$$typeof);
+    if (!isText && core.entity?.[MEMOIZED]) picked[MEMOIZED] = core.entity;
     return picked;
   } catch (e) {
     if (core?.component?.componentDidCatch) {
@@ -6591,7 +7102,7 @@ function constructFunc(core, parent) {
     let memoized = false;
     if (typeof entity === "object") {
       if (entity[MEMOIZED]) {
-        memoized = entity[MEMOIZED];
+        memoized = entity;
         entity = entity.component;
       } else {
         throw new Error("Invalid component.");
@@ -6601,13 +7112,8 @@ function constructFunc(core, parent) {
     if (typeof entity === "string") {
       comp = new HTMLComponent(entity, core.props);
     } else if (isClass(entity)) {
-      if (entity?.defaultProps) {
-        core.props = {
-          ...entity.defaultProps,
-          ...core.props
-        };
-      }
-      comp = new entity(core.props);
+      const props = withDefaults(propsOf(core, { entity }), entity.defaultProps);
+      comp = new entity(props, entity.contextType && findContext(entity.contextType, parent));
       const desc = Object.getOwnPropertyDescriptor(comp, "state");
       if (desc) {
         if (typeof desc.get !== "function" && typeof desc.set !== "function") {
@@ -6617,7 +7123,7 @@ function constructFunc(core, parent) {
               return this[CORE].state;
             },
             set(value) {
-              if (this[CORE].state === void 0) {
+              if (this[CORE].state === void 0 || this[CORE].is_react) {
                 this[CORE].state = value;
               } else {
                 throw new Error(
@@ -6629,13 +7135,7 @@ function constructFunc(core, parent) {
         }
       }
     } else if (typeof entity === "function") {
-      if (entity?.defaultProps) {
-        core.props = {
-          ...entity.defaultProps,
-          ...core.props
-        };
-      }
-      comp = new Component(core.props);
+      comp = new Component(withDefaults(core.props, entity.defaultProps));
       comp.render = entity.bind(comp);
       comp[CORE].hooks = [];
       comp[CORE].hook_index = 0;
@@ -6649,7 +7149,7 @@ function constructFunc(core, parent) {
       comp[CORE].container = core.container;
     }
     if (memoized) {
-      comp[CORE][MEMOIZED] = true;
+      comp[CORE][MEMOIZED] = memoized;
     }
   }
   if (parent instanceof ComponentCore) {
@@ -6660,12 +7160,13 @@ function constructFunc(core, parent) {
 var special_attributes = /* @__PURE__ */ new Set([
   "classname",
   "ref",
-  "action",
   "lilact_jsx_loc",
   "children",
   "key",
   "defaultvalue",
-  "defaultchecked"
+  "defaultchecked",
+  "suppresshydrationwarning",
+  "suppresscontenteditablewarning"
 ]);
 var events_set = /* @__PURE__ */ new Set([
   "onafterprint",
@@ -6748,9 +7249,37 @@ var events_set = /* @__PURE__ */ new Set([
   "onpointerover",
   "onpointerout",
   "onpointerenter",
-  "onpointerleave"
+  "onpointerleave",
+  "ongotpointercapture",
+  "onlostpointercapture",
+  "onmouseenter",
+  "onmouseleave",
+  "onauxclick",
+  "ontouchstart",
+  "ontouchmove",
+  "ontouchend",
+  "ontouchcancel",
+  "onanimationstart",
+  "onanimationiteration",
+  "onanimationend",
+  "onanimationcancel",
+  "ontransitionrun",
+  "ontransitionstart",
+  "ontransitionend",
+  "ontransitioncancel",
+  "onbeforeinput",
+  "oncompositionstart",
+  "oncompositionupdate",
+  "oncompositionend",
+  "onfocusin",
+  "onfocusout",
+  "onscrollend",
+  "onclose",
+  "onbeforetoggle",
+  "onencrypted",
+  "onformdata"
 ]);
-var capture_events_set = {};
+var capture_events_set = { ondoubleclickcapture: "ondblclick" };
 for (const x of events_set) {
   capture_events_set[x + "capture"] = x;
 }
@@ -6811,6 +7340,8 @@ var boolean_html_attributes_set = /* @__PURE__ */ new Set([
 ]);
 var attribute_names = {
   htmlFor: "for",
+  tabIndex: "tabindex",
+  crossOrigin: "crossorigin",
   acceptCharset: "accept-charset",
   httpEquiv: "http-equiv",
   xlinkHref: "xlink:href",
@@ -7036,319 +7567,6 @@ var emotion = {
 };
 emotion.default = emotion;
 
-// .tmp/src/hooks.jsx
-var hooks_exports = {};
-__export(hooks_exports, {
-  createContext: () => createContext,
-  startTransition: () => startTransition,
-  useActionState: () => useActionState,
-  useCallback: () => useCallback,
-  useContext: () => useContext,
-  useDebugValue: () => useDebugValue,
-  useDeferredValue: () => useDeferredValue,
-  useEffect: () => useEffect,
-  useHook: () => useHook,
-  useId: () => useId,
-  useImperativeHandle: () => useImperativeHandle,
-  useInsertionEffect: () => useInsertionEffect,
-  useLayoutEffect: () => useLayoutEffect,
-  useLocalStorage: () => useLocalStorage,
-  useMemo: () => useMemo,
-  useReducer: () => useReducer,
-  useRef: () => useRef,
-  useState: () => useState,
-  useTransition: () => useTransition
-});
-function useHook() {
-  const core = lilact_default.current_component[0];
-  if (core.hooks[core.hook_index] === void 0) {
-    core.hooks.push({});
-  }
-  return core.hooks[core.hook_index++];
-}
-function useState(initialValue) {
-  const hk = useHook();
-  if (isEmpty(hk)) {
-    if (typeof initialValue === "function") hk.value = initialValue();
-    else hk.value = initialValue;
-    hk.set_func = function(core, hk2, value) {
-      if (typeof value === "function") hk2.value = value(hk2.value);
-      else hk2.value = value;
-      core.component.forceUpdate();
-    }.bind(void 0, lilact_default.current_component[0], hk);
-  }
-  return [hk.value, hk.set_func];
-}
-function useCallback(callback, deps) {
-  if (deps !== void 0 && !Array.isArray(deps) && deps !== null && typeof deps !== "object") {
-    throw new Error("Callback dependencies must be an array, object  or omitted.");
-  }
-  const hk = useHook();
-  if (!isEmpty(hk)) {
-    if (deps !== void 0 && hk?.deps !== void 0 && shallowEqual(deps, hk.deps)) {
-      return hk.callback;
-    }
-  }
-  if (hk?.cleanup) {
-    hk.cleanup();
-  }
-  hk.deps = deps;
-  hk.callback = callback;
-  return hk.callback;
-}
-function createContext(defaultValue) {
-  const prov = function({ value, children }) {
-    const core = this[CORE];
-    for (const [consumer, seen] of core.consumers ?? []) {
-      if (Object.is(seen, value)) continue;
-      for (let c = consumer; c && c !== core; c = c.parent) c.must_render = true;
-    }
-    return children;
-  };
-  return {
-    default: defaultValue,
-    Provider: prov
-  };
-}
-function useContext(context) {
-  const consumer = lilact_default.current_component[0];
-  let core = consumer?.parent;
-  while (core && core.entity !== context.Provider) {
-    core = core.parent;
-  }
-  if (!core) return context.default;
-  const { value } = core.props;
-  (core.consumers ??= /* @__PURE__ */ new Map()).set(consumer, value);
-  (consumer.providers ??= /* @__PURE__ */ new Set()).add(core);
-  return value === void 0 ? context.default : value;
-}
-function useId(prefix2 = "N") {
-  const hk = useHook();
-  if (isEmpty(hk)) {
-    hk.id = prefix2 + lilact_default.id_num++;
-  }
-  return hk.id;
-}
-function useTransition() {
-  const hk = useHook();
-  if (isEmpty(hk)) {
-    hk.count = 0;
-    hk.func = (async function(core, hk2, fn) {
-      if (hk2.count === 0) {
-        core.component.forceUpdate();
-      }
-      hk2.count++;
-      try {
-        return await fn();
-      } finally {
-        hk2.count--;
-        if (hk2.count === 0) {
-          core.component.forceUpdate();
-        }
-      }
-    }).bind(void 0, lilact_default.current_component[0], hk);
-  }
-  return [hk.count != 0, hk.func];
-}
-function useLocalStorage(key, initialValue) {
-  if (Array.isArray(key)) key = key.join(":");
-  const hk = useHook();
-  let val;
-  try {
-    val = JSON.parse(localStorage[key]);
-  } catch (e) {
-  }
-  if (val === void 0) {
-    if (typeof initialValue === "function") initialValue = initialValue();
-    val = initialValue;
-    localStorage[key] = JSON.stringify(val);
-  }
-  if (isEmpty(hk)) {
-    hk.value = val;
-    hk.set_func = function(core, hk2, val2) {
-      if (typeof val2 === "function") val2 = val2(hk2.value);
-      if (val2 === hk2.value) return;
-      localStorage[key] = JSON.stringify(val2);
-      hk2.value = val2;
-      core.component.forceUpdate();
-    }.bind(void 0, lilact_default.current_component[0], hk);
-  }
-  return [hk.value, hk.set_func];
-}
-function useRef(initialValue = null) {
-  const hk = useHook();
-  if (isEmpty(hk)) {
-    hk.current = initialValue;
-  }
-  return hk;
-}
-function checkDeps(name, deps) {
-  if (deps !== void 0 && !Array.isArray(deps) && deps !== null && typeof deps !== "object") {
-    throw new Error(`${name} dependencies must be an array, object or omitted.`);
-  }
-}
-function scheduleEffect(name, effects, effect, deps) {
-  checkDeps(name, deps);
-  const hk = useHook();
-  const core = lilact_default.current_component[0];
-  if (!isEmpty(hk)) {
-    if (deps !== void 0 && hk.deps !== void 0 && shallowEqual(deps, hk.deps)) return;
-  }
-  const attempt = async (func) => {
-    try {
-      await func();
-    } catch (e) {
-      if (!catchLateError(core, e)) throw e;
-    }
-  };
-  const cleanup = () => attempt(() => {
-    const func = hk.cleanup;
-    hk.cleanup = void 0;
-    if (typeof func === "function") return func();
-  });
-  const run2 = () => attempt(async () => {
-    if (core.is_unmounted) return;
-    if (hk.cleanup) cleanup();
-    let result = effect();
-    if (isThenable(result)) result = await result;
-    hk.cleanup = result;
-    if (core.is_unmounted) cleanup();
-  });
-  const scheduled = { cleanup, run: run2 };
-  const previous_deps = hk.deps;
-  hk.deps = deps;
-  const cancel = () => {
-    hk.deps = previous_deps;
-    effects.delete(scheduled);
-  };
-  onRollBack(cancel);
-  core.scheduled_effects ??= [];
-  core.scheduled_effects.push({ add: () => effects.add(scheduled), cancel });
-  NATIVE_TIMERS.clearTimeout(lilact_default.effect_timeout);
-  lilact_default.effect_timeout = NATIVE_TIMERS.setTimeout(lilact_default.processEffects, 0);
-}
-function useLayoutEffect(effect, deps) {
-  scheduleEffect("Layout effect", lilact_default.layout_effects, effect, deps);
-}
-function useEffect(effect, deps) {
-  scheduleEffect("Effect", lilact_default.passive_effects, effect, deps);
-}
-function useInsertionEffect(effect, deps) {
-  scheduleEffect("Insertion effect", lilact_default.insertion_effects, effect, deps);
-}
-function useMemo(factory, deps) {
-  if (deps !== void 0 && !Array.isArray(deps) && deps !== null && typeof deps !== "object") {
-    throw new Error("Memo dependencies must be an array or omitted.");
-  }
-  const hk = useHook();
-  if (!isEmpty(hk)) {
-    if (deps !== void 0 && hk?.deps !== void 0 && shallowEqual(deps, hk.deps)) {
-      return hk.value;
-    }
-  }
-  hk.deps = deps;
-  hk.value = factory();
-  return hk.value;
-}
-function useActionState(action, initialState) {
-  const hk = useHook();
-  const [is_pending, tran_start_func] = useTransition();
-  if (isEmpty(hk)) {
-    hk.state = initialState;
-    hk.form_action = (event) => {
-      event.preventDefault();
-      tran_start_func(
-        async () => {
-          const form_data = new FormData(event.target, event.submitter);
-          hk.state = await action(hk.state, form_data);
-        }
-      );
-      return false;
-    };
-  }
-  return [hk.state, hk.form_action, is_pending];
-}
-function useReducer(reducer, initialArg, init) {
-  const hk = useHook();
-  if (isEmpty(hk)) {
-    hk.state = init ? init(initialArg) : initialArg;
-    hk.dispatch = function(core, hk2, action) {
-      const newState = hk2.reducer(hk2.state, action);
-      if (!lilact_default.defaultIsEqual(newState, hk2.state)) {
-        hk2.state = newState;
-        core.component.forceUpdate();
-      }
-    }.bind(void 0, lilact_default.current_component[0], hk);
-  }
-  hk.reducer = reducer;
-  return [hk.state, hk.dispatch];
-}
-function useDeferredValue(value, initialValue) {
-  const { useEffect: useEffect2, useRef: useRef2, useState: useState2 } = lilact_default;
-  const [deferred, setDeferred] = useState2(
-    typeof initialValue !== "undefined" ? initialValue : value
-  );
-  const lastValueRef = useRef2(value);
-  const pendingRef = useRef2(null);
-  useEffect2(() => {
-    if (lastValueRef.current === value) return;
-    lastValueRef.current = value;
-    if (pendingRef.current != null) {
-      pendingRef.current.cancelled = true;
-      pendingRef.current = null;
-    }
-    const job = { cancelled: false };
-    pendingRef.current = job;
-    Promise.resolve().then(() => {
-      if (job.cancelled) return;
-      setDeferred(value);
-      pendingRef.current = null;
-    });
-    return () => {
-      if (pendingRef.current) {
-        pendingRef.current.cancelled = true;
-        pendingRef.current = null;
-      }
-    };
-  }, [value]);
-  return deferred;
-}
-function useImperativeHandle(ref, factory, deps) {
-  checkDeps("Imperative handle", deps);
-  const hk = useHook();
-  const core = lilact_default.current_component[0];
-  if (hk.ref === ref && deps !== void 0 && hk.deps !== void 0 && shallowEqual(deps, hk.deps)) return;
-  const set = () => {
-    hk.cleanup?.();
-    hk.cleanup = void 0;
-    hk.ref = ref;
-    hk.deps = deps;
-    if (!ref) return;
-    const value = factory();
-    if (typeof ref === "function") {
-      ref(value);
-      hk.cleanup = () => ref(null);
-    } else if (!core.entity[FORWARDED]) {
-      Object.assign(ref.current, value);
-    } else {
-      ref.current = value;
-      hk.cleanup = () => {
-        if (ref.current === value) ref.current = null;
-      };
-    }
-  };
-  core.handles ??= [];
-  core.handles.push(set);
-}
-function useDebugValue(val, formatter = (x) => x) {
-  if (lilact_default.debug) {
-    console.log(formatter(val));
-  }
-}
-function startTransition(transition) {
-  transition();
-}
-
 // .tmp/src/transition.jsx
 var transition_exports = {};
 __export(transition_exports, {
@@ -7383,6 +7601,7 @@ function Transition({
   this[CORE].is_mounted ??= !mountOnEnter || inProp || appear;
   this[CORE].is_appeared ??= inProp;
   this[CORE].timer ??= null;
+  const { enter = 0, exit = 0, appear: first = enter } = typeof timeout === "object" ? timeout ?? {} : { enter: timeout, exit: timeout };
   this[CORE].childFunctionHandler = (func) => {
     return func(this[CORE].mount_state);
   };
@@ -7406,7 +7625,7 @@ function Transition({
           this.forceUpdate();
           this[CORE].is_appeared = true;
           onEntered?.(!this[CORE].is_appeared);
-        }, timeout);
+        }, first);
       });
     }
   }, []);
@@ -7424,7 +7643,7 @@ function Transition({
           this.forceUpdate();
           this[CORE].is_appeared = true;
           onEntered?.();
-        }, timeout);
+        }, enter);
       });
     } else {
       if (this[CORE].mount_state === UNMOUNTED || this[CORE].mount_state === EXITING || this[CORE].mount_state === EXITED) return;
@@ -7442,10 +7661,10 @@ function Transition({
             this[CORE].mount_state = UNMOUNTED;
             this.forceUpdate();
           }
-        }, timeout);
+        }, exit);
       });
     }
-  }, [inProp, timeout]);
+  }, [inProp, enter, exit]);
   if (!this[CORE].is_mounted) return null;
   if (classNames) {
     if (this[CORE].mount_state === ENTERING) {
@@ -7558,7 +7777,7 @@ function SwitchTransition({
     }
   };
   return createComponent("div", { "style": { position: "relative" } }, childArray.map((child, index) => {
-    const key = isKeyed(child) ? child.props.key : index;
+    const key = isKeyed(child) ? keyOf(child) : index;
     const isIncoming = key === activeKey;
     const isOutgoing = key === exitingKey;
     const inProp = isIncoming ? enterAllowed : isOutgoing ? !exitStarted : false;
@@ -7597,24 +7816,17 @@ function useDispatch() {
 }
 function useSelector(selector, equalityFn = (a, b) => a === b) {
   const store = useStore();
-  const latestSelected = useRef();
-  const selectorRef = useRef(selector);
-  selectorRef.current = selector;
-  const [selected, setSelected] = useState(() => selector(store.getState()));
-  latestSelected.current = selected;
-  useEffect(() => {
-    function checkForUpdates() {
-      const nextSelected = selectorRef.current(store.getState());
-      if (!equalityFn(latestSelected.current, nextSelected)) {
-        latestSelected.current = nextSelected;
-        setSelected(nextSelected);
-      }
-    }
-    const unsubscribe = store.subscribe(checkForUpdates);
-    checkForUpdates();
-    return unsubscribe;
-  }, [store, equalityFn]);
-  return selected;
+  const latest = useRef();
+  const subscribe = useCallback((update) => store.subscribe(update), [store]);
+  return useSyncExternalStore(subscribe, () => {
+    const state = store.getState();
+    const { current } = latest;
+    if (current?.state === state && current.selector === selector) return current.value;
+    let value = selector(state);
+    if (current && equalityFn(current.value, value)) value = current.value;
+    latest.current = { state, selector, value };
+    return value;
+  });
 }
 function connect(mapStateToProps, mapDispatchToProps) {
   const shouldSubscribe = Boolean(mapStateToProps);
@@ -7976,7 +8188,7 @@ function useParams() {
 }
 function Link({ to, replace: replace2 = false, state, onClick, target, download, className, style, children, ...rest }) {
   const navigate = useNavigate();
-  const href = "#" + createURL(to);
+  const href = useHref(to);
   function handleClick(e) {
     if (onClick) onClick(e);
     if (e.defaultPrevented || e.button !== 0 || target && target !== "_self" || e.metaKey || e.altKey || e.ctrlKey || e.shiftKey) return;
@@ -7984,6 +8196,9 @@ function Link({ to, replace: replace2 = false, state, onClick, target, download,
     navigate(to, { replace: replace2, state });
   }
   return createComponent("a", { "href": href, "onClick": handleClick, "target": target, "download": download, "className": className, "style": style, ...rest }, children);
+}
+function useHref(to) {
+  return "#" + (useContext(RouterContext)?.basename ?? "") + createURL(to);
 }
 function normalizePath(p) {
   if (!p) return "/";
@@ -8008,12 +8223,13 @@ function NavLink({
   const location = useLocation();
   const targetPath = typeof to === "string" ? to.split("?")[0].split("#")[0] : to.pathname || "/";
   const currentPath = location.pathname || "/";
-  const isActive = end ? normalizePath(currentPath) === normalizePath(targetPath) : normalizePath(currentPath).startsWith(normalizePath(targetPath));
+  const [current, own] = [currentPath, targetPath].map(normalizePath);
+  const isActive = current === own || !end && (current + "/").startsWith(own.replace(/\/$/, "") + "/");
   const resolvedClassName = typeof className === "function" ? className({ isActive }) : className;
   const finalClassName = [resolvedClassName, isActive ? activeClassName : null].filter(Boolean).join(" ") || void 0;
   const resolvedStyle = typeof style === "function" ? style({ isActive }) : style;
   const mergedStyle = isActive ? { ...resolvedStyle || {}, ...activeStyle || {} } : resolvedStyle;
-  const href = "#" + createURL(to);
+  const href = useHref(to);
   function handleClick(e) {
     if (onClick) onClick(e);
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.altKey || e.ctrlKey || e.shiftKey) return;
@@ -8258,9 +8474,9 @@ function DragHandle({
   }, []);
   const endDrag = useCallback((reason = "up") => {
     if (!draggingRef.current) return;
-    onEnd?.(reason);
+    onEnd?.(reason, data);
     resetDrag();
-  }, [onEnd, resetDrag]);
+  }, [onEnd, data, resetDrag]);
   const onPointerDown = useCallback((e) => {
     if (e.button != null && e.button !== 0) return;
     draggingRef.current = true;
@@ -8275,7 +8491,7 @@ function DragHandle({
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
     }
-  }, [onStart]);
+  }, [onStart, data]);
   const onPointerMove = useCallback((e) => {
     if (!draggingRef.current) return;
     if (activePointerIdRef.current !== e.pointerId) return;
@@ -8283,16 +8499,16 @@ function DragHandle({
     onDelta?.(dx, dy, data);
     lastClientXRef.current = e.clientX;
     lastClientYRef.current = e.clientY;
-  }, [computeDeltaFromStart, onDelta]);
+  }, [computeDeltaFromStart, onDelta, data]);
   const onPointerUp = useCallback((e) => {
     if (activePointerIdRef.current !== e.pointerId) return;
-    endDrag("up", data);
+    endDrag("up");
   }, [endDrag]);
   const onPointerCancel = useCallback((e) => {
     if (activePointerIdRef.current !== e.pointerId) return;
-    endDrag("cancel", data);
+    endDrag("cancel");
   }, [endDrag]);
-  return createComponent("div", { "role": "button", "tabIndex": 0, "style": { ...style, touchAction: "none" }, "className": `${className}  ${isDragging ? "dragging" : ""}`, "onPointerDown": onPointerDown, "onPointerMove": onPointerMove, "onPointerUp": onPointerUp, "onPointerCancel": onPointerCancel }, children);
+  return createComponent("div", { "role": "button", "tabIndex": 0, "style": { ...style, touchAction: "none" }, "className": cx(className, isDragging && "dragging"), "onPointerDown": onPointerDown, "onPointerMove": onPointerMove, "onPointerUp": onPointerUp, "onPointerCancel": onPointerCancel }, children);
 }
 var SplitPane = forwardRef(function SplitPane2({
   mode = "horizontal",
@@ -9634,7 +9850,7 @@ function hasCode(piece) {
 
 // .tmp/src/lilact.jsx
 var Lilact2 = {
-  VERSION: "1.2.0",
+  VERSION: "1.3.0",
   // Configuration
   // Shows the errors that are not caught in a dialog, and checks the PropTypes and the types of TypeScript. It can be changed at any time. It is on
   // from the beginning if the script is loaded like lilact.min.js?debug, or globalThis.LILACT_DEBUG is set before it.
@@ -9723,6 +9939,7 @@ export {
   Portal,
   PropTypes,
   Provider,
+  PureComponent,
   REPEAT,
   RootComponent,
   Route,
@@ -9730,6 +9947,7 @@ export {
   SLOTS,
   Spinner,
   SplitPane,
+  StrictMode,
   Suspense,
   SwitchTransition,
   SyntheticEvent,
@@ -9737,6 +9955,7 @@ export {
   Transition,
   TransitionGroup,
   addChangeListener,
+  addUrgentEvents,
   addWrappedEventListener,
   animationFramePromise,
   asError,
@@ -9750,8 +9969,10 @@ export {
   connect,
   createComponent2 as createComponent,
   createContext,
+  createCore,
   createElement,
   createPortal,
+  createRef,
   createRoot,
   createSyntheticEvent,
   current_component,
@@ -9762,6 +9983,7 @@ export {
   error,
   escapeHtml,
   eval_num,
+  findContext,
   findDOMNode,
   flushUpdates,
   forgetScript,
@@ -9776,11 +9998,13 @@ export {
   isEmpty,
   isError2 as isError,
   isKeyed,
+  isSameProps,
   isThenable,
   isTracedByBlock,
   isValidComponent,
   isValidElement,
   joinPaths,
+  keyOf,
   layout_effects,
   lazy,
   locateSyntaxError,
@@ -9789,6 +10013,7 @@ export {
   pauseTimers,
   pauseUpdates,
   processEffects,
+  readContext,
   redux_exports as redux,
   registerScript,
   releaseSyntheticEvent,
@@ -9820,6 +10045,7 @@ export {
   update_interval_margin,
   update_set,
   update_timeout,
+  use,
   useActionState,
   useCallback,
   useContext,
@@ -9842,6 +10068,7 @@ export {
   useSelector,
   useState,
   useStore,
+  useSyncExternalStore,
   useTransition,
   wrapListener
 };

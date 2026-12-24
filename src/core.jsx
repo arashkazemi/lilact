@@ -32,7 +32,8 @@ import Lilact, { LOCATION } from './lilact.jsx';
 import { resolveHotEntity, getHotEntityCacheToken, ComponentCache, registerComponentCore, unregisterComponentCore } from './cache.jsx';
 
 import { CORE, COMPONENT, TEXT, CHILD_CLASS_ADDENDUM, MEMOIZED, CLONED_STYLE, SLOTS, FORWARDED } from "./symbols.jsx"
-import { shallowEqual, toBool, isClass, isThenable, isKeyed } from "./misc.jsx";
+import { isSameProps, toBool, isClass, isThenable, isKeyed, keyOf } from "./misc.jsx";
+import { findContext, readContext } from "./hooks.jsx";
 import { traceError } from "./errors.jsx";
 import { addChangeListener } from "./events.jsx";
 
@@ -60,21 +61,24 @@ export const rootOf = element => root_cores.get(element);
 let pass = null;       // the one that is being rendered
 let committing = null; // the one whose changes are being made
 let is_reloading = false;
+let is_removing = false;
 
 const beginPass = ()=> ({ 
 	undos: [],          // functions that restore the cores
+	snapshots: [],      // the calls that should be made before the changes
 	removals: [],       // changes of the document that should be made before the others
 	changes: [],        // the other ones, and the calls that should be made after them
 	rendered: new Set   // the cores that are rendered
 });
 
-const savePoint = ()=> [pass.undos.length, pass.removals.length, pass.changes.length];
+const savePoint = ()=> [pass.undos.length, pass.removals.length, pass.changes.length, pass.snapshots.length];
 
-function rollBack([undos, removals, changes])
+function rollBack([undos, removals, changes, snapshots])
 {
 	while(pass.undos.length>undos) pass.undos.pop()();
 	pass.removals.length = removals;
 	pass.changes.length = changes;
+	pass.snapshots.length = snapshots;
 }
 
 /** Whether a component is being rendered now. */
@@ -96,7 +100,7 @@ function commitPass(current)
 
 	committing = current;
 
-	for(const list of [current.removals, current.changes]) {
+	for(const list of [current.snapshots, current.removals, current.changes]) {
 		for(const [core, change] of list) { // the changes may add new ones to the list
 			try {
 				change();
@@ -117,6 +121,15 @@ function depthOf(core)
 	let depth = 0;
 	while(core = core.parent) depth++;
 	return depth;
+}
+
+/**
+ * Something in these components is changed, so they can't refuse to render. The ones of lilact/react only pass it on, without
+ * being rendered again.
+ */
+export function markPath(core, end)
+{
+	for(; core && core!==end; core = core.parent) core[core.is_react? 'must_pass' : 'must_render'] = true;
 }
 
 let paused_count = 0;
@@ -275,6 +288,12 @@ export class ComponentCore
 		(pass ?? committing).changes.push([this, func]);
 	}
 
+	// The same, but it is called after all of the elements are in the document.
+	afterChanges(func)
+	{
+		this.change(()=>this.change(func));
+	}
+
 	pause()
 	{
 		if(this.held_updates || this.is_unmounted) return;
@@ -293,7 +312,7 @@ export class ComponentCore
 	}
 
 	// TODO: should componentDidUpdate be called after arranging/appending the outlet or before?
-	apply(next_props = this.next_props ?? this.props)
+	apply(next_props = this.next_props ?? this.props, is_same = false)
 	{
 		if(!pass) {
 			this.next_props = next_props;
@@ -312,13 +331,21 @@ export class ComponentCore
 		// is_updated: its own state is changed.
 		// must_render: its code or the state of a component in it is changed, so it can't refuse to render.
 		// is_recovering: it is rendering what replaces its crashed children.
-		const { is_updated, must_render, is_recovering, props, state, context, element, outlet } = this;
+		// must_pass: the same, but only what is in it should be rendered. See markPath.
+		const { is_updated, must_render, must_pass, is_recovering, props, state, context, element, outlet, rendered } = this;
 
 		if(outlet) { // otherwise it is a new one, and it is dropped
-			onRollBack(()=>Object.assign(this, { is_updated, must_render, props, state, context, element, outlet }));
+			onRollBack(()=>Object.assign(this, { is_updated, must_render, must_pass, props, state, context, element, outlet, rendered }));
 		}
 
-		this.is_updated = this.must_render = this.is_recovering = false;
+		this.is_updated = this.must_render = this.must_pass = this.is_recovering = false;
+
+		// It isn't rendered, but what is in it may be.
+		const skip = ()=>{
+			if(!must_pass) return;
+			this.outlet = this.renderOutlet(rendered);
+			if(this.element) this.change(()=>this.arrangeOutlet());
+		};
 
 		const { next_state: state_patch } = this;
 		delete this.next_props;
@@ -328,9 +355,8 @@ export class ComponentCore
 
 		try {
 
-			if(this.outlet && this[MEMOIZED] && !is_updated && !must_render) {
-				if( shallowEqual(this.props, next_props, "children") && 
-					shallowEqual(this.props?.children, next_props?.children) ) return;
+			if(this.outlet && !is_updated && !must_render) {
+				if(is_same || this[MEMOIZED] && (this[MEMOIZED].isEqual ?? isSameProps)(this.props, next_props)) return skip();
 			}
 
 			if(Lilact.debug) {
@@ -342,16 +368,25 @@ export class ComponentCore
 				}
 			}
 
-			const defaultProps = this.entity?.defaultProps || this.component?.constructor?.defaultProps;
+			next_props = withDefaults(next_props, this.entity?.defaultProps || this.component?.constructor?.defaultProps);
 
-			if (defaultProps) {
-				next_props = {
-					...defaultProps,
-					...(next_props || {}),
-				};
+			// React doesn't call the older methods if there is one of the newer ones
+			const is_class = !this.hooks && typeof(this.entity)==='function';
+			const has_snapshot = this.is_react && this.component.getSnapshotBeforeUpdate;
+			const has_older = is_class && !has_snapshot && !(this.is_react && this.entity.getDerivedStateFromProps);
+
+			if(this.is_react && has_older && outlet && !is_same && next_props!==props) {
+				this.call('componentWillReceiveProps', next_props);
+
+				if(this.next_state) { // it is a part of this render
+					next_state = { ...next_state, ...this.next_state };
+					delete this.next_state;
+					this.is_updated = false;
+				}
 			}
 
-			if(next_props?.style && typeof next_props.style === 'object' && !next_props.style[CLONED_STYLE]) {
+			// the object may be changed by its owner later. the components get the same object.
+			if(typeof(this.entity)==='string' && next_props?.style && typeof next_props.style === 'object' && !next_props.style[CLONED_STYLE]) {
 				next_props.style = { ...next_props.style, [CLONED_STYLE]: true };
 			}
 
@@ -363,6 +398,8 @@ export class ComponentCore
 				}
 			}
 
+			if(this.entity?.contextType) this.context = readContext(this.entity.contextType, this);
+
 			if(this.entity?.getDerivedStateFromProps) {
 				const derived_state = this.entity.getDerivedStateFromProps(next_props, next_state ?? {});
 				if(derived_state) next_state = { ...next_state, ...derived_state };
@@ -372,7 +409,7 @@ export class ComponentCore
 				!this.component.shouldComponentUpdate(next_props, next_state, this.context) ) {
 				this.props = next_props;
 				this.state = next_state;
-				return;
+				return skip();
 			}
 
 			pass.rendered.add(this);
@@ -400,18 +437,24 @@ export class ComponentCore
 				this.change(()=>this.updateElementProps(next_props));
 			}
 
-			if(this.component.componentWillReceiveProps) {
-				this.component.componentWillReceiveProps(next_props);
-			}
+			// React doesn't call these for the first render
+			const has_updates = Boolean(outlet) || !this.is_react;
 
-			if(this.component.componentWillUpdate) {
-				this.component.componentWillUpdate(next_props, next_state);
+			if(is_class && has_updates && has_snapshot) {
+				pass.snapshots.push([this, ()=>{ this.last_snapshot = this.component.getSnapshotBeforeUpdate(props, state); }]);
 			}
+			else if(!has_older) {}
+			else if(has_updates) {
+				if(!this.is_react) this.call('componentWillReceiveProps', next_props);
+				this.call('componentWillUpdate', next_props, next_state);
+			}
+			else this.call('componentWillMount');
 
 			this.props = next_props;
 			this.state = next_state;
 
 			this.outlet = this.renderChildren(next_props);
+			this.is_crashed = false;
 
 			this.scheduled_effects?.forEach(x=>x.add());
 			this.scheduled_effects = undefined;
@@ -420,25 +463,20 @@ export class ComponentCore
 
 			// what the component gives to its parent by useImperativeHandle
 			if(this.handles) {
-				for(const handle of this.handles) this.change(handle);
+				for(const handle of this.handles) this.afterChanges(handle);
 				delete this.handles;
 			}
 
-			const { ref } = next_props;
+			const ref = this.is_react? this.given_ref : next_props.ref;
+			if(!this.entity[FORWARDED] && (ref || this.applied_ref)) this.afterChanges(()=>{ if(!this.is_unmounted) this.updateRef(ref); });
 
-			if(ref && !this.entity[FORWARDED]) {
-				this.change(()=>{
-					if(typeof(ref)==='function') ref(this.element || this.component);
-					else ref.current = this.element || this.component;
+			if(this.component.componentDidUpdate && has_updates) {
+				this.afterChanges(()=>{
+					const { last_snapshot } = this;
+					delete this.last_snapshot;
+					this.component.componentDidUpdate(props, state, last_snapshot);
 				});
 			}
-
-			if(this.component.componentDidUpdate) {
-				const { last_snapshot } = this;
-				this.change(()=>this.component.componentDidUpdate(props, state, last_snapshot));
-			}
-
-			delete this.last_snapshot;
 		}
 		catch(e) {
 			const error = describeError(this, e);
@@ -449,22 +487,35 @@ export class ComponentCore
 
 			if(isThenable(e)) {
 				// the component waits, but the others can go on
-				if(catchError(this, error, e)) return;
-				throw e;
+				if(!catchError(this, error, e)) throw e;
+
+				// the memoized components in between should not stop it when it is ready
+				let end = this;
+				while(end && !end.entity?.catchesPromises) end = end.parent;
+				markPath(this.parent, end);
+				this.must_render = true;
+				return;
 			}
 
 			rollBack(start);
+			this.is_crashed = true; // the same state can be set again to retry
 
 			// if the fallback of a component crashes too, it is left to its parents
 			if(is_recovering || !this.handleError(error, e)) throw e;
 		}
 	}
 
+	// Calls one of the older methods of the class components.
+	call(name, ...args)
+	{
+		(this.component[name] ?? this.component[`UNSAFE_${name}`])?.apply(this.component, args);
+	}
+
 	// Renders the component and what is in it, and returns the cores of its children.
 	renderChildren(props)
 	{
 		// a component that doesn't use forwardRef gets a reference to itself
-		const ref = this.entity[FORWARDED]? props.ref ?? null : {current: this.element || this.component};
+		const ref = this.entity[FORWARDED]? props.ref ?? null : this.is_react? undefined : {current: this.element || this.component};
 		let outlet;
 
 		if(this.hooks!==undefined) {
@@ -482,6 +533,12 @@ export class ComponentCore
 			outlet = this.component.render(ref);
 		}
 
+		return this.renderOutlet(outlet);
+	}
+
+	renderOutlet(outlet)
+	{
+		this.rendered = outlet;
 		if(this.portal) this.element = this.portal;
 
 		this.cache?.begin();
@@ -495,8 +552,8 @@ export class ComponentCore
 			if(typeof(item)==='function') {
 				renderItem(this.childFunctionHandler(item), slot);
 			}
-			else if(item.constructor.name==='Array') {
-				item.forEach((x, i)=>renderItem(x, `${slot}.${item[SLOTS]?.[i] ?? i}`));
+			else if(typeof(item)==='object' && item[Symbol.iterator]) {
+				(Array.isArray(item)? item : [...item]).forEach((x, i)=>renderItem(x, `${slot}.${item[SLOTS]?.[i] ?? i}`));
 			}
 			else {
 				if(typeof(item)!=='object') item = { [TEXT]: String(item) };
@@ -506,7 +563,11 @@ export class ComponentCore
 
 				if(item[TEXT]===undefined) {
 					core.container = this.element? this : this.container;
-					core.apply(item.props);
+					if(!item.$$typeof) core.apply(item.props);
+					else {
+						const is_same = isUnchanged(core, item);
+						if(!is_same || core.must_pass || core.is_updated || core.must_render) core.apply(propsOf(item, core), is_same);
+					}
 				}
 				else if(!core.element) {
 					core.element = document.createTextNode(item[TEXT]);
@@ -520,7 +581,7 @@ export class ComponentCore
 			}
 		};
 
-		renderItem(outlet, '');
+		renderItem(outlet, this.is_react && !Array.isArray(outlet)? '.0' : ''); // in React, a single child is the same as the first one
 
 		const { cache } = this;
 
@@ -546,7 +607,11 @@ export class ComponentCore
 		if(isThenable(e) && !entity.catchesPromises) return false;
 
 		const { is_updated } = this;
+		const { componentStackLog } = error;
+		const componentStack = this.is_react? `\n${componentStackLog}` : error.componentStack;
 		this.is_updated = false;
+
+		if(this.is_react) error = e; // the libraries expect what is thrown
 
 		if(entity?.getDerivedStateFromError) {
 			let state;
@@ -562,7 +627,7 @@ export class ComponentCore
 			if(state) component.setState(state);
 		}
 
-		component.componentDidCatch?.(error, {componentStack: error.componentStack, componentStackLog: error.componentStackLog});
+		component.componentDidCatch?.(error, this.is_react? { componentStack } : { componentStack, componentStackLog });
 		this.is_recovering = this.is_updated;
 		this.is_updated ||= is_updated;
 
@@ -600,21 +665,19 @@ export class ComponentCore
 			}
 		};
 
-		const ref = this.entity?.[FORWARDED]? null : this.props?.ref;
-
-		attempt(()=>{
-			if(typeof(ref)==='function') ref(null);
-			// it may already be given to the element that has replaced this one
-			else if(ref && ref.current===(this.element || this.component)) ref.current = null;
-		});
+		attempt(()=>this.updateRef(null));
 
 		attempt(()=>this.component.componentWillUnmount?.());
 
-		if(!this.portal && this.entity!==ROOT_ENTITY) this.element?.remove();
+		if(!this.portal && this.entity!==ROOT_ENTITY && this.element) {
+			is_removing = true;
+			this.element.remove();
+			is_removing = false;
+		}
 
 		for(const core of this.outlet ?? []) attempt(()=>removeCore(core));
 
-		for(const c of this.props?.children ?? []) {
+		for(const c of [this.props?.children].flat()) {
 			if(c?.cleanup) attempt(()=>c.cleanup());
 		}
 
@@ -624,6 +687,31 @@ export class ComponentCore
 
 		await Promise.all(promises);
 		throwAll(errors);
+	}
+
+	updateRef(ref)
+	{
+		const value = this.element || this.component;
+		const { applied_ref } = this;
+
+		if(ref!==applied_ref) {
+			this.applied_ref = ref;
+
+			if(typeof(applied_ref)==='function') {
+				if(this.ref_cleanup) this.ref_cleanup();
+				else if(!ref) applied_ref(null);
+				this.ref_cleanup = undefined;
+			}
+			// it may already be given to another element
+			else if(applied_ref?.current===value) applied_ref.current = null;
+
+			if(typeof(ref)==='function') {
+				const cleanup = ref(value);
+				if(typeof(cleanup)==='function') this.ref_cleanup = cleanup;
+			}
+		}
+
+		if(ref && typeof(ref)==='object') ref.current = value;
 	}
 
 	updateElementProps(patch, force=false) 
@@ -668,11 +756,9 @@ export class ComponentCore
 			if(value!==element.value) element.value = value;
 		}
 
-		if(patch?.action) {
-			element.onsubmit = patch.action;
-		}
-		else {
-			element.onsubmit = undefined;
+		if(this.entity==='form') {
+			const { action } = patch;
+			element.onsubmit = typeof(action)!=='function'? null : this.is_react? event=>submitForm(event, action) : action;
 		}
 
 		this.updateElementClass(patch);
@@ -683,8 +769,20 @@ export class ComponentCore
 	updateElementProp(a, al, value, previous)
 	{
 		const element = this.element;
+		if(al==='ondoubleclick') al = 'ondblclick';
+
+		// in React, these also reach the parents
+		const bubbling = this.is_react && typeof(value)==='function' && { onfocus: 'onfocusin', onblur: 'onfocusout' }[al.replace('capture', '')];
+		if(bubbling) {
+			const [handler, type] = [value, al.slice(2).replace('capture', '')];
+			value = event=>{
+				if(is_removing) return; // the element that has the focus is being removed
+				event.type = type;
+				return handler(event);
+			};
+		}
 		const event = events_set.has(al)? al : capture_events_set[al];
-		const is_empty = value===undefined || value===null;
+		const is_empty = value===undefined || value===null || typeof(value)==='function'; // a function is not an attribute
 
 		if(event) {
 			this.event_detachers ??= {};
@@ -696,7 +794,7 @@ export class ComponentCore
 
 				this.event_detachers[al] = event==='onchange'?
 					addChangeListener(element, value, options) :
-					Lilact.addWrappedEventListener(element, event.substring(2), value, options);
+					Lilact.addWrappedEventListener(element, (bubbling || event).substring(2), value, options);
 			}
 		}
 		else if(a==='dangerouslySetInnerHTML') {
@@ -722,7 +820,7 @@ export class ComponentCore
 			}
 		}
 		else if(a==='autoFocus') { // not lower cased(al), as it is set as a js property
-			element['autofocus'] = toBool(value);
+			if(!this.is_react) element['autofocus'] = toBool(value); // see callDidMount
 		}
 		else if(al!=='value' || ['input', 'textarea', 'select'].indexOf(this.entity)===-1) {
 			const name = attribute_names[a] ?? a;
@@ -782,18 +880,27 @@ export class ComponentCore
 			this.element.insertBefore(core.element, this.next_node);						
 		}
 
+		this.placed?.add(core.element);
 		if(is_new) this.callDidMount(core);
 	}
 
 	// it is called after all the changes are made.
 	callDidMount(core)
 	{
+		if(core.is_react && core.element && core.props.autoFocus) core.change(()=>core.element.focus());
 		if(core.component?.componentDidMount) core.change(()=>core.component.componentDidMount());
 	}
 	
 	arrangeOutlet()
 	{
 		this.next_node = this.element.firstChild; // the elements are put before it, one after another
+
+		if(this.portal) {
+			// what is not drawn by it is left in its place, and the new elements are added after that
+			const { placed } = this;
+			this.next_node = [...this.element.childNodes].find(x=>placed?.has(x)) ?? null;
+			this.placed = new Set;
+		}
 		this.arrangeCores(this.outlet);
 		this.next_node = null;
 	}
@@ -826,6 +933,47 @@ export class ComponentCore
 
 
 
+
+// What a component receives. In the elements of lilact/react, the ref of a function is one of its props, but the elements and
+// the classes don't receive it. See react.js.
+function propsOf(element, core)
+{
+	if(!element.$$typeof || typeof(core.entity)==='function' && !isClass(core.entity)) return element.props;
+
+	const { ref, ...props } = element.props;
+	core.given_ref = ref;
+	return props;
+}
+
+// In React, the action of a form receives its data, and the form is cleared after it.
+async function submitForm(event, action)
+{
+	if(event.defaultPrevented) return;
+	event.preventDefault();
+
+	const { target, submitter } = event;
+	await action(new FormData(target, submitter));
+	target.reset();
+}
+
+// In React, a component isn't rendered if it is given the same element again.
+function isUnchanged(core, element)
+{
+	const { props } = element;
+	const is_same = core.element_props===props && core.outlet && typeof(core.entity)==='function' &&
+		!is_reloading && !core.parent[CHILD_CLASS_ADDENDUM];
+
+	if(!is_same) core.element_props = props;
+	return is_same;
+}
+
+function withDefaults(props, defaults)
+{
+	if(!defaults) return props;
+	props = { ...props };
+	for(const x in defaults) if(props[x]===undefined) props[x] = defaults[x];
+	return props;
+}
 
 function removeCore(core)
 {
@@ -860,19 +1008,15 @@ function prepareCore(parent, core, slot)
 		// the element may have moved to another line after a reload
 		const loc = core.props?.[LOCATION];
 
-		const hasExplicitKey =
-		!isText &&
-		core.props &&
-		core.props.key !== undefined &&
-		core.props.key !== null;
+		const given_key = isText ? undefined : keyOf(core);
 
 		let key;
 
 		if (isText) {
 			key = '::text';
 		}
-		else if (hasExplicitKey) {
-			key = core.props.key;
+		else if (given_key !== undefined && given_key !== null) {
+			key = given_key;
 		}
 		else if (typeof entity === "function") {
 			key = getHotEntityCacheToken(entity);
@@ -900,6 +1044,8 @@ function prepareCore(parent, core, slot)
 		picked.slot = slot;
 
 		if (loc) picked.location = loc;
+		if (!isText) picked.is_react = Boolean(core.$$typeof);
+		if (!isText && core.entity?.[MEMOIZED]) picked[MEMOIZED] = core.entity;
 
 		return picked;
 	}
@@ -924,7 +1070,7 @@ function constructFunc(core, parent) {
 
 		if (typeof entity === "object") {
 			if (entity[MEMOIZED]) {
-				memoized = entity[MEMOIZED];
+				memoized = entity;
 				entity = entity.component;
 			} else {
 				throw new Error("Invalid component.");
@@ -937,14 +1083,9 @@ function constructFunc(core, parent) {
 			comp = new HTMLComponent(entity, core.props);
 		} 
 		else if (isClass(entity)) {
-			if (entity?.defaultProps) {
-				core.props = {
-					...entity.defaultProps,
-					...core.props,
-				};
-			}
+			const props = withDefaults(propsOf(core, { entity }), entity.defaultProps);
 
-			comp = new entity(core.props);
+			comp = new entity(props, entity.contextType && findContext(entity.contextType, parent));
 
 			const desc = Object.getOwnPropertyDescriptor(comp, "state");
 
@@ -960,7 +1101,7 @@ function constructFunc(core, parent) {
 							return this[CORE].state;
 						},
 						set(value) {
-							if (this[CORE].state === undefined) {
+							if (this[CORE].state === undefined || this[CORE].is_react) {
 								this[CORE].state = value;
 							} else {
 								throw new Error(
@@ -973,14 +1114,7 @@ function constructFunc(core, parent) {
 			}
 		} 
 		else if (typeof entity === "function") {
-			if (entity?.defaultProps) {
-				core.props = {
-					...entity.defaultProps,
-					...core.props,
-				};
-			}
-
-			comp = new Component(core.props);
+			comp = new Component(withDefaults(core.props, entity.defaultProps));
 			comp.render = entity.bind(comp);
 			comp[CORE].hooks = [];
 			comp[CORE].hook_index = 0;
@@ -998,7 +1132,7 @@ function constructFunc(core, parent) {
 		}
 
 		if (memoized) {
-			comp[CORE][MEMOIZED] = true;
+			comp[CORE][MEMOIZED] = memoized;
 		}
 	}
 
@@ -1012,8 +1146,8 @@ function constructFunc(core, parent) {
 
 /** @ignore */
 export const special_attributes = new Set([
-		"classname", "ref", "action", "lilact_jsx_loc", "children", "key",
-		"defaultvalue", "defaultchecked"
+		"classname", "ref", "lilact_jsx_loc", "children", "key",
+		"defaultvalue", "defaultchecked", "suppresshydrationwarning", "suppresscontenteditablewarning"
 	]);
 
 /** @ignore */
@@ -1032,11 +1166,17 @@ export const events_set = new Set([
 	"onseeked","onseeking","onstalled","onsuspend","ontimeupdate","onvolumechange","onwaiting",
 	"ontoggle",
 	"onpointerdown", "onpointerup", "onpointermove", "onpointercancel", "onpointerover", "onpointerout", 
-	"onpointerenter", "onpointerleave"
+	"onpointerenter", "onpointerleave", "ongotpointercapture", "onlostpointercapture",
+	"onmouseenter", "onmouseleave", "onauxclick",
+	"ontouchstart", "ontouchmove", "ontouchend", "ontouchcancel",
+	"onanimationstart", "onanimationiteration", "onanimationend", "onanimationcancel",
+	"ontransitionrun", "ontransitionstart", "ontransitionend", "ontransitioncancel",
+	"onbeforeinput", "oncompositionstart", "oncompositionupdate", "oncompositionend",
+	"onfocusin", "onfocusout", "onscrollend", "onclose", "onbeforetoggle", "onencrypted", "onformdata"
 ]);
 
-/** @ignore */
-export const capture_events_set = {};
+/** @ignore The names of React that are different from the ones of the browser, and the ones that listen in the capture phase. */
+export const capture_events_set = { ondoubleclickcapture: "ondblclick" };
 for (const x of events_set) {
 	capture_events_set[x+"capture"] = x;
 }
@@ -1060,7 +1200,7 @@ export const boolean_html_attributes_set = new
 // The names that are not only different in case. The names of svg are case sensitive, and the ones that have 
 // a dash are written in camel case in JSX.
 const attribute_names = {
-	htmlFor: "for", acceptCharset: "accept-charset", httpEquiv: "http-equiv",
+	htmlFor: "for", tabIndex: "tabindex", crossOrigin: "crossorigin", acceptCharset: "accept-charset", httpEquiv: "http-equiv",
 	xlinkHref: "xlink:href", xlinkTitle: "xlink:title", xmlLang: "xml:lang", xmlSpace: "xml:space", xmlnsXlink: "xmlns:xlink"
 };
 

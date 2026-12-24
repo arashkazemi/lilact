@@ -20,7 +20,7 @@ export default function App() {
   const [isOpen, setOpen] = useState(false);
 
   return (
-    <div className="stack" style={{ transform: "rotate(-1deg)", overflow: "hidden" }}>
+    <div className="stack" style={{ transform: "rotate(-4deg)", overflow: "hidden" }}>
       <p>This box is rotated and hides what goes out of it. The message is not affected.</p>
       <button className="primary" onClick={() => setOpen(true)} disabled={isOpen}>show a message</button>
       {isOpen && <Toast onClose={() => setOpen(false)}>It is saved.</Toast>}

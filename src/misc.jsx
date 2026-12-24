@@ -57,7 +57,7 @@ const typeOf = (input) => {
 export const isValidComponent = value => {
   return Boolean(
     value &&
-    (value[CORE] !== undefined || value[TEXT] !== undefined)
+    value[CORE] !== undefined
   );
 };
 
@@ -105,6 +105,35 @@ export function Fragment({children})
 Fragment.displayName = "Fragment";
 
 /**
+ * Only draws its children. It exists for compatibility with React, as Lilact doesn't have the additional checks of React.
+ *
+ * @param {Object} props
+ * @param {any} props.children - What is drawn.
+ */
+export function StrictMode({children})
+{
+	return children;
+}
+
+/**
+ * Creates a ref object, that is usually kept in a class component. The function components should use
+ * {@link hooks.useRef}, as this one makes a new object every time.
+ *
+ * @returns {Object} An object with `current`, that is `null` until the ref is given to an element that is drawn.
+ *
+ * @example
+ * class Field extends Component {
+ *   input = createRef();
+ *   componentDidMount() { this.input.current.focus(); }
+ *   render() { return <input ref={this.input}/>; }
+ * }
+ */
+export function createRef()
+{
+	return { current: null };
+}
+
+/**
  * Draws its children in another DOM element. See also {@link components.createPortal}.
  *
  * @param {Object} props
@@ -122,8 +151,9 @@ Portal.displayName = "Portal";
 /**
  * Children namespace for utilities that operate on `props.children`.
  *
- * - Flattens nested arrays recursively.
- * - Omits `null` and `undefined` items (common React-like behavior).
+ * - They accept `props.children`, or anything that can be drawn.
+ * - The nested arrays are flattened, and what draws nothing is left out: `null`, `undefined` and the booleans.
+ * - The texts and the numbers are given as strings.
  */
 export const Children = {
   /**
@@ -131,45 +161,40 @@ export const Children = {
    * @returns {boolean}
    */
   _isNil(x) {
-    return x === null || x === undefined;
+    return x === null || x === undefined || typeof x === "boolean";
   },
 
   /**
-   * Recursively flattens nested arrays into `out`, omitting null/undefined.
+   * Recursively flattens nested arrays into `out`, omitting what draws nothing.
    * @param {Array<any>} out
    * @param {any} input
    */
   _flattenInto(out, input) {
     if (this._isNil(input)) return;
 
-    if (Array.isArray(input)) {
+    if (typeof input !== "string" && input[Symbol.iterator]) {
       for (const v of input) this._flattenInto(out, v);
       return;
     }
 
-    out.push(input);
+    out.push(typeof input === "object" ? input[TEXT] ?? input : typeof input === "function" ? input : String(input));
   },
 
   /**
    * Converts an iterable children collection into a flat array,
-   * omitting `null`/`undefined`.
+   * omitting what draws nothing.
    *
    * @param {Iterable<any>} children
    * @returns {Array<any>}
    */
   toArray(children) {
     const out = [];
-    // Per your rule, children is always iterable (often []), but keep it robust anyway.
-    if (!children) return out;
-
-    for (const item of children) {
-      this._flattenInto(out, item);
-    }
+    this._flattenInto(out, children);
     return out;
   },
 
   /**
-   * Returns the number of non-null/undefined children (after flattening).
+   * Returns the number of the children that draw something (after flattening).
    * @param {Iterable<any>} children
    * @returns {number}
    */
@@ -377,6 +402,10 @@ export function isEmpty(value)  {
 }
 
 
+/** @ignore Compares the props shallowly. The children are always in a new array, so their members are compared. */
+export const isSameProps = (props, next_props)=>
+	shallowEqual(props, next_props, "children") && shallowEqual(props?.children, next_props?.children);
+
 /**
  * Determines whether two values are shallowly equal.
  *
@@ -533,9 +562,12 @@ export function toBool(value) {
 
 // Internals
 
+/** @ignore The elements of lilact/react have their key beside the props, as in React. */
+export const keyOf = element=>element?.$$typeof? element.key : element?.props?.key;
+
 /** @ignore Whether the element has a key that is given by the user. See generateComponentKey in components.jsx. */
 export function isKeyed(element) {
-	const key = element?.props?.key;
+	const key = keyOf(element);
 	return key !== undefined && key !== null && !String(key).startsWith("::");
 }
 

@@ -39,9 +39,10 @@ function compile(file, virtual = {})
 
 const text = ({ line, message }) => `${line} ${message}`;
 check("types: tsc", compile(file).map(text));
+check("types: lilact/react", compile(path.join(path.dirname(file), "types-react.tsx")).map(text));
 
 const load = from => from === "lilact" ? { path: from, tree: lilactTypes() } : from === "./other.ts" ? { path: from, tree: parseTypeScript(other) } : undefined;
-const isGlobal = name => name in globalThis || name === "document";
+const isGlobal = name => name in globalThis || ["document", "window"].includes(name);
 const errorsOf = code => findTypeErrors(file, code, parseTypeScript(code), { load, isGlobal }).map(x => ({ line: x.lineNumber + 1, message: x.message }));
 
 const code = fs.readFileSync(file, "utf8");

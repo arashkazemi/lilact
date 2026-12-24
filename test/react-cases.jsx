@@ -1,0 +1,449 @@
+/*
+	The same components, drawn by React and by Lilact. See react.mjs, which compares what they draw and log.
+
+	Each case receives `draw(element)`, which draws in the same root and waits, `root`, `log`, `wait`, `pages`, `click(selector)` and
+	`type(selector, text)`. After each of them, what is in the page is kept to be compared.
+*/
+import React, {
+	Children, Component, Fragment, PureComponent, StrictMode, Suspense, cloneElement, createContext, createElement, createRef, forwardRef,
+	isValidElement, lazy, memo, startTransition, use, useCallback, useContext, useDeferredValue, useEffect, useImperativeHandle,
+	useInsertionEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, useTransition
+} from "react";
+import { createPortal } from "react-dom";
+
+class Boundary extends Component {
+	state = { error: null };
+	static getDerivedStateFromError(error) { return { error }; }
+	render() { return this.state.error ? <i>caught {this.state.error.message}</i> : this.props.children; }
+}
+
+const makeStore = value => {
+	const listeners = new Set;
+	return {
+		listeners,
+		get: () => value,
+		set(next) { value = next; listeners.forEach(x => x()); },
+		subscribe(f) { listeners.add(f); return () => listeners.delete(f); }
+	};
+};
+
+// Lilact waits a little before it shows the fallback, and React does the same after it
+const short = { minDelay: 0, minShowTime: 0 };
+
+const later = (value, ms = 150) => new Promise(resolve => setTimeout(resolve, ms, value));
+
+export const cases = {
+
+	async "values that draw nothing, numbers and text"({ draw }) {
+		const Empty = () => null;
+		await draw(<p>{0}{null}{undefined}{false}{true}{""}{NaN}{12n}a {"b"}{["c", ["d", 1]]}<Empty/></p>);
+		await draw(<><></><Empty/>text<b/>{[]}</>);
+		await draw(null);
+		await draw("only text");
+		await draw([<b key="1">1</b>, <i key="2">2</i>]);
+	},
+
+	async "attributes and styles"({ draw }) {
+		const props = { "data-a": 1, "aria-hidden": false, title: "t", tabIndex: 3, hidden: true };
+		await draw(<div {...props} className="a b" style={{ width: 10, opacity: .5, "--x": 3, lineHeight: 2, marginTop: "1em" }}/>);
+		await draw(<div className={undefined} style={{ width: 20, zIndex: 4 }} data-a={null} data-b={false} data-c=""/>);
+		await draw(<label htmlFor="x">a<img alt="" src="data:," width={5}/><button disabled={false}>b</button><button disabled>c</button></label>);
+		await draw(<svg viewBox="0 0 1 1"><path strokeWidth={2} d="M0 0" fillOpacity=".5"/><g className="g"/></svg>);
+		await draw(<table><tbody><tr><td colSpan={2} rowSpan="1">x</td></tr></tbody></table>);
+		await draw(<div dangerouslySetInnerHTML={{ __html: "<b>x</b>" }}/>);
+	},
+
+	async "state: batches, functions and lazy initial values"({ draw, click, log }) {
+		const App = () => {
+			const [a, setA] = useState(() => { log("init"); return 1; });
+			const [b, setB] = useState("x");
+			log("render");
+			return <button onClick={() => { setA(a + 1); setA(x => x + 1); setB(x => x + "y"); setA(x => x * 10); }}>{a}{b}</button>;
+		};
+		await draw(<App/>);
+		await click("button");
+		await click("button");
+	},
+
+	async "state: the same value"({ draw, log, wait }) {
+		const App = () => {
+			const [n, setN] = useState(0);
+			const [list, setList] = useState([1]);
+			useEffect(() => { setN(5); setList(x => x); });
+			useEffect(() => { log(`effect ${n}`); });
+			return <p>{n}{list}</p>;
+		};
+		await draw(<App/>); await wait(100);
+	},
+
+	async "state: set outside of the events"({ draw, wait }) {
+		let set;
+		const App = () => { const [n, setN] = useState(0); set = setN; return <p>{n}</p>; };
+		await draw(<App/>);
+		set(1); set(n => n + 1);
+		await wait();
+		setTimeout(() => { set(5); set(6); }, 5);
+		await wait();
+	},
+
+	async "state: set while an effect runs"({ draw, log, wait, pages }) {
+		const App = ({ to }) => {
+			const [n, setN] = useState(0);
+			useEffect(() => { if (n < to) setN(n + 1); });
+			useLayoutEffect(() => { log(`shown ${n}`); }, [n]);
+			return <p>{n}</p>;
+		};
+		await draw(<App to={3}/>); await wait(150);
+		await draw(<App to={5}/>); await wait(150);
+		pages.keep(1, 3);
+	},
+
+	async "reducer"({ draw, click }) {
+		const reduce = (state, action) => action === "same" ? state : { n: state.n + action };
+		const App = () => {
+			const [{ n }, dispatch] = useReducer(reduce, 5, n => ({ n }));
+			return <><b>{n}</b><button id="a" onClick={() => { dispatch(2); dispatch(3); }}/><button id="b" onClick={() => dispatch("same")}/></>;
+		};
+		await draw(<App/>);
+		await click("#a");
+		await click("#b");
+	},
+
+	async "effects: their order in mounts, updates and unmounts"({ draw, log }) {
+		const Item = ({ name, value, children }) => {
+			for (const [kind, hook] of [["insertion", useInsertionEffect], ["layout", useLayoutEffect], ["passive", useEffect]]) {
+				hook(() => { log(`${kind} ${name} ${value}`); return () => log(`clean ${kind} ${name} ${value}`); }, [value]);
+			}
+			return <div>{name}{children}</div>;
+		};
+		const App = ({ value, both = true }) => <Item name="outer" value={value}><Item name="a" value={value}/>{both && <Item name="b" value="fixed"/>}</Item>;
+		await draw(<App value={1}/>);
+		const mounted = log.take();
+		await draw(<App value={2}/>);
+		const updated = log.take();
+		await draw(<App value={2} both={false}/>);
+		const removed = log.take();
+		await draw(null);
+		// Lilact cleans the children first when all of them are removed, and runs the insertion effects after all of their cleanups
+		for (const [step, list] of Object.entries({ mounted, updated, removed, unmounted: log.take().sort() })) {
+			for (const kind of ["insertion", "layout", "passive"]) {
+				const found = list.filter(x => x.includes(kind));
+				log(step, (kind === "insertion" ? found.sort() : found).join());
+			}
+		}
+	},
+
+	async "effects: dependencies"({ draw, log }) {
+		const App = ({ a, b }) => {
+			useEffect(() => { log(`none`); });
+			useEffect(() => { log(`empty`); }, []);
+			useEffect(() => { log(`a ${a}`); }, [a]);
+			useEffect(() => { log(`both ${a} ${b}`); }, [a, b]);
+			return null;
+		};
+		await draw(<App a={1} b={NaN}/>);
+		await draw(<App a={1} b={NaN}/>);
+		await draw(<App a={2} b={NaN}/>);
+		await draw(<App a={2} b={0}/>);
+	},
+
+	async "memo hooks keep what they return"({ draw, log }) {
+		const seen = [];
+		const App = ({ a }) => {
+			seen.push([useMemo(() => ({ a }), [a]), useCallback(() => a, [a]), useRef({ a })]);
+			const [x, y] = [seen.at(-2), seen.at(-1)];
+			if (x) log(x.map((v, i) => v === y[i]).join());
+			return <p>{y[0].a}{y[1]()}{y[2].current.a}</p>;
+		};
+		await draw(<App a={1}/>);
+		await draw(<App a={1}/>);
+		await draw(<App a={2}/>);
+	},
+
+	async "keys: the elements are kept when they are moved"({ draw, root, log }) {
+		const Item = ({ id }) => { const [first] = useState(id); useEffect(() => { log(`+${id}`); return () => log(`-${id}`); }, []); return <li>{first}</li>; };
+		const lists = ["abcd", "dcba", "bxda", "x", "", "axb", "bacdefg", "gfedcab", "ga"];
+		for (const list of lists) {
+			const before = new Map([...root.querySelectorAll("li")].map(x => [x.textContent, x]));
+			await draw(<ul>{[...list].map(x => <Item key={x} id={x}/>)}</ul>);
+			log([...root.querySelectorAll("li")].map(x => before.get(x.textContent) === x ? "kept" : "new").join());
+			log.push(log.take().sort().join());
+		}
+	},
+
+	async "places: the type and the place decide what is kept"({ draw, click }) {
+		const Count = ({ name }) => { const [n, setN] = useState(0); return <button className={name} onClick={() => setN(n + 1)}>{name}{n}</button>; };
+		const Other = () => <Count name="other"/>;
+		await draw(<div><Count name="a"/>{false}<Count name="b"/></div>);
+		await click(".a"); await click(".b"); await click(".b");
+		await draw(<div><Count name="a"/><hr/><Count name="b"/></div>);
+		await draw(<div>{null}<hr/><Count name="b"/></div>);
+		await draw(<div><Other/><hr/><p><Count name="b"/></p></div>);
+		await draw(<section><Other/><hr/></section>);
+		await draw(<section><Other key="k"/><hr/></section>);
+	},
+
+	async "places: fragments and lists"({ draw, click }) {
+		const Count = ({ name }) => { const [n, setN] = useState(0); return <button className={name} onClick={() => setN(n + 1)}>{name}{n}</button>; };
+		await draw(<><Fragment key="1"><Count name="a"/></Fragment><Fragment key="2"><Count name="b"/></Fragment></>);
+		await click(".a"); await click(".b"); await click(".b");
+		await draw(<><Fragment key="2"><Count name="b"/></Fragment><Fragment key="1"><Count name="a"/></Fragment></>);
+		await draw(<>{[0, 1].map(x => <Fragment key={x}><i>{x}</i>{x > 0 && <Count name="c"/>}</Fragment>)}</>);
+		await click(".c");
+		await draw(<>{[0, 1, 2].map(x => <Fragment key={x}><i>{x}</i>{x > 0 && <Count name={"c" + x}/>}</Fragment>)}</>);
+	},
+
+	async "context: providers, defaults, and components that don't render"({ draw, log }) {
+		const [A, B] = [createContext("a0"), createContext("b0")];
+		const Leaf = () => { log("leaf"); return <b>{useContext(A)}{useContext(B)}</b>; };
+		const Middle = memo(() => <Leaf/>);
+		await draw(<Middle/>);
+		const App = ({ a, b, c }) => <A.Provider value={a}><Middle/><B.Provider value={b}><Middle/><A.Provider value={c}><Leaf/></A.Provider></B.Provider></A.Provider>;
+		await draw(<App a={1} b={2} c={3}/>); log.push(log.take().sort().join());
+		await draw(<App a={1} b={2} c={4}/>); log.push(log.take().sort().join());
+		await draw(<App a={5} b={2} c={4}/>);
+		await draw(<App a={null} b={0} c=""/>);
+	},
+
+	async "context: Consumer"({ draw }) {
+		const Theme = createContext("light");
+		class Label extends Component { shouldComponentUpdate() { return false; } render() { return <Theme.Consumer>{x => <b>{x}</b>}</Theme.Consumer>; } }
+		await draw(<Label/>);
+		const App = ({ value }) => <Theme.Provider value={value}><Label/><Theme.Consumer>{x => [x, "!"].join("")}</Theme.Consumer></Theme.Provider>;
+		await draw(<App value="dark"/>);
+		await draw(<App value="blue"/>);
+	},
+
+	async "memo and PureComponent"({ draw, log }) {
+		const Plain = memo(({ a }) => { log("memo"); return <b>{a}</b>; });
+		const Custom = memo(({ a, b }) => { log("custom"); return <b>{a}{b}</b>; }, (x, y) => x.a === y.a);
+		class Pure extends PureComponent { render() { log("pure"); return <i>{this.props.a}{this.props.style?.color}</i>; } }
+		const style = { color: "red" };
+		const App = ({ a, b }) => <><Plain a={a} style={style}/><Custom a={a} b={b}/><Pure a={a} style={style}/></>;
+		await draw(<App a={1} b={1}/>);
+		await draw(<App a={1} b={2}/>);
+		await draw(<App a={2} b={3}/>);
+	},
+
+	async "PureComponent: its state"({ draw, log, wait }) {
+		let app;
+		class App extends PureComponent {
+			state = { a: 1, b: { c: 2 } };
+			render() { app = this; log("render"); return <p>{this.state.a}{this.state.b.c}</p>; }
+		}
+		await draw(<App/>);
+		app.setState({ a: 1 }); await wait();
+		app.setState({ a: 2 }); await wait();
+		app.setState({ b: { c: 2 } }); await wait();
+		app.forceUpdate(); await wait();
+	},
+
+	async "refs: objects, functions, createRef, and their order"({ draw, log }) {
+		const object = createRef();
+		log(object.current);
+		class Field extends Component { input = createRef(); componentDidMount() { log(this.input.current.tagName); } render() { return <input ref={this.input}/>; } }
+		const field = createRef();
+		const App = ({ on }) => {
+			useLayoutEffect(() => { log(`layout ${object.current?.tagName}`); });
+			return <>{on && <p ref={object}>x</p>}<Field ref={field}/></>;
+		};
+		await draw(<App on/>);
+		log(field.current instanceof Field);
+		await draw(<App on={false}/>);
+		log(object.current);
+		const keep = node => { log(node ? `set ${node.tagName}` : "unset"); };
+		await draw(<b ref={keep}/>);
+		await draw(<b ref={keep}>1</b>);
+		await draw(null);
+	},
+
+	async "refs: the element is already in the page"({ draw, log }) {
+		const Field = forwardRef((props, ref) => { const own = useRef(null); useImperativeHandle(ref, () => ({ isReady: own.current?.isConnected })); return <i><b ref={own}/></i>; });
+		class Old extends Component { componentDidMount() { log("mount", this.props.field.current.isReady); } render() { return this.props.children; } }
+		const field = createRef();
+		await draw(<div><p ref={x => { if (x) log("p", x.isConnected); }}><b ref={x => { if (x) log("b", x.isConnected); }}/></p><Old field={field}><Field ref={field}/></Old></div>);
+	},
+
+	async "refs: forwardRef and useImperativeHandle"({ draw, log }) {
+		const Input = forwardRef((props, ref) => <input {...props} ref={ref}/>);
+		const Handle = forwardRef(({ value }, ref) => { useImperativeHandle(ref, () => ({ read: () => value }), [value]); return <i/>; });
+		const [a, b] = [createRef(), createRef()];
+		const App = ({ value }) => { useEffect(() => { log(`${a.current.tagName} ${b.current.read()}`); }); return <><Input ref={a} title="t"/><Handle ref={b} value={value}/></>; };
+		await draw(<App value={1}/>);
+		await draw(<App value={2}/>);
+		await draw(null);
+		log([a.current, b.current].join());
+	},
+
+	async "class components: the lifecycle"({ draw, log, wait }) {
+		let app;
+		class App extends Component {
+			static defaultProps = { b: "default" };
+			static getDerivedStateFromProps(props, state) { return props.a !== state.last ? { last: props.a, changes: (state.changes ?? 0) + 1 } : null; }
+			constructor(props) { super(props); this.state = { n: 0 }; log("constructor"); }
+			componentDidMount() { log("mount"); }
+			componentWillUnmount() { log("unmount"); }
+			shouldComponentUpdate(props, state) { return state.n !== 2 || props.a !== this.props.a; }
+			render() { app = this; return <p>{this.props.a}{this.props.b}{this.state.n}{this.state.changes}</p>; }
+		}
+		await draw(<App a={1}/>);
+		await draw(<App a={2} b="given"/>);
+		app.setState({ n: 1 }, () => log(`set ${app.state.n}`)); await wait();
+		app.setState(s => ({ n: s.n + 1 })); await wait();
+		app.setState((s, props) => ({ n: s.n + props.a })); await wait();
+		app.setState(null); await wait();
+		await draw(null);
+	},
+
+	async "error boundaries"({ draw, wait, log }) {
+		let fail;
+		const Bad = ({ on }) => { if (on) throw new Error("bad"); return <b>fine</b>; };
+		const Late = () => { const [on, set] = useState(false); fail = set; useEffect(() => { if (on) throw new Error("late"); }); return <u>ok</u>; };
+		await draw(<div><Boundary key="1"><Bad/></Boundary><Boundary key="2"><Bad on/></Boundary></div>);
+		await draw(<div><Boundary key="1"><Bad on/></Boundary><Boundary key="3"><Boundary><Late/></Boundary></Boundary></div>);
+		fail(true); await wait();
+		const Fallback = () => { throw new Error("fallback"); };
+		class Weak extends Component { state = {}; static getDerivedStateFromError() { return { failed: true }; } render() { return this.state.failed ? <Fallback/> : this.props.children; } }
+		await draw(<Boundary key="4"><Weak><Bad on/></Weak></Boundary>);
+	},
+
+	async "Suspense, lazy and use"({ draw, wait, pages }) {
+		const Late = lazy(async () => { await later(); return { default: ({ name }) => <b>late {name}</b> }; });
+		await draw(<Suspense fallback="wait" {...short}><Late name="a"/></Suspense>);
+		await wait(500);
+		const [a, b] = [later("one"), later("two", 200)];
+		const Reader = ({ from, name }) => { const [n] = useState(name); return <i>{n}{use(from)}</i>; };
+		const Middle = memo(({ from }) => <Reader from={from} name="x"/>);
+		await draw(<Suspense fallback="wait" {...short}><Middle from={a}/><Reader from={b} name="y"/></Suspense>);
+		await wait(700);
+		await draw(<Suspense fallback="wait" {...short}><Middle from={b}/></Suspense>);
+		pages.keep(0, 1, 3, 4); // React keeps the older content, but hides it
+	},
+
+	async "use: contexts in conditions, and rejected promises"({ draw, wait }) {
+		const Theme = createContext("light");
+		const Reader = ({ on }) => <b>{on ? use(Theme) : "off"}</b>;
+		await draw(<Theme.Provider value="dark"><Reader/><Reader on/></Theme.Provider>);
+		await draw(<Theme.Provider value="blue"><Reader on/><Reader/></Theme.Provider>);
+		const failed = later().then(() => { throw new Error("no"); });
+		failed.catch(() => {});
+		const Broken = () => <b>{use(failed)}</b>;
+		await draw(<Boundary><Suspense fallback="wait" {...short}><Broken/></Suspense></Boundary>);
+		await wait(500);
+	},
+
+	async "useSyncExternalStore"({ draw, wait, log }) {
+		const [a, b] = [makeStore({ n: 1, other: 0 }), makeStore({ n: 7 })];
+		const Reader = ({ store, id }) => { const n = useSyncExternalStore(store.subscribe, () => store.get().n); log(`render ${id}`); return <b>{id}{n}</b>; };
+		const Child = ({ store }) => { useLayoutEffect(() => { store.set({ ...store.get(), n: 2 }); }, []); return null; };
+		const App = ({ store }) => <><Reader store={store} id="x"/><Reader store={store} id="y"/></>;
+		await draw(<App store={a}/>);
+		a.set({ ...a.get(), n: 5 }); await wait();
+		a.set({ ...a.get(), other: 1 }); await wait();
+		await draw(<App store={b}/>);
+		a.set({ n: 100 }); await wait();
+		b.set({ n: 8 }); b.set({ n: 9 }); await wait();
+		log([a, b].map(x => x.listeners.size).join());
+		await draw(<><Reader store={b} id="z"/><Child store={b}/></>); // it changes before the reader subscribes
+		await draw(null);
+		log([a, b].map(x => x.listeners.size).join());
+	},
+
+	async "StrictMode"({ draw, click }) {
+		const Count = () => { const [n, setN] = useState(0); return <button onClick={() => setN(n + 1)}>{n}</button>; };
+		await draw(<StrictMode><Count/><p>x</p></StrictMode>);
+		await click("button");
+	},
+
+	async "fields"({ draw, type, click, root, log }) {
+		const App = () => {
+			const [text, setText] = useState("a");
+			const [on, setOn] = useState(false);
+			const [choice, setChoice] = useState("2");
+			log([text, on, choice].join());
+			return <form>
+				<input id="text" value={text} onChange={e => setText(e.target.value.toUpperCase())}/>
+				<input id="box" type="checkbox" checked={on} onChange={e => setOn(e.target.checked)}/>
+				<textarea id="area" defaultValue="free"/>
+				<select id="select" value={choice} onChange={e => setChoice(e.target.value)}><option value="1">1</option><option value="2">2</option></select>
+			</form>;
+		};
+		const values = () => log([...root.querySelectorAll("input,textarea,select")].map(x => x.type === "checkbox" ? x.checked : x.value).join());
+		await draw(<App/>); values();
+		await type("#text", "abc"); values();
+		await click("#box"); values();
+		await type("#select", "1"); values();
+		await type("#area", "changed"); values();
+	},
+
+	async "events: their order, and stopping them"({ draw, click, log }) {
+		const add = (name, stop) => e => { log(`${name} ${e.type} ${e.currentTarget.id} ${e.target.id}`); if (stop) e.stopPropagation(); };
+		const App = ({ stop }) => <div id="a" onClick={add("bubble")} onClickCapture={add("capture")}>
+			<div id="b" onClick={add("bubble", stop)}><button id="c" onClick={add("bubble")}><i id="d">x</i></button></div>
+		</div>;
+		await draw(<App/>);
+		await click("#d");
+		await draw(<App stop/>);
+		await click("#d");
+	},
+
+	async "elements: cloneElement, createElement, Children and isValidElement"({ draw, log }) {
+		const Box = ({ children, ...props }) => <div title={Object.keys(props).filter(x => x !== "key").join()}>{Children.map(children, (x, i) => isValidElement(x) ? cloneElement(x, { id: `n${i}` }) : <u>{x}</u>)}</div>;
+		await draw(<Box a="1"><b className="k">1</b>{"text"}{[<i key="x">2</i>, 3]}</Box>);
+		await draw(createElement("p", { title: "a" }, "x", createElement("b", null, "y")));
+		await draw(cloneElement(<p title="a">old</p>, { lang: "en" }, "new", <b/>));
+		log(Children.toArray([1, null, [2, "3"], false]).length, isValidElement("x"), isValidElement(<b/>), isValidElement({}));
+		log(Children.only(<b title="only"/>).props.title);
+	},
+
+	async "elements: the props keep their identity"({ draw, log }) {
+		const [style, list] = [{ color: "red" }, [1]];
+		const seen = [];
+		const Box = ({ style, list }) => { useEffect(() => { log("changed"); }, [style, list]); seen.push(style); return <p style={style}>{list}</p>; };
+		await draw(<Box style={style} list={list}/>);
+		await draw(<Box style={style} list={list}/>);
+		log(seen.every(x => x === style));
+	},
+
+	async "portals"({ draw, click, log }) {
+		const target = document.createElement("section");
+		document.body.append(target);
+		const App = ({ on }) => { const [n, setN] = useState(0); return <div>{on && createPortal(<b onClick={() => setN(n + 1)}>{n}</b>, target)}<button onClick={() => setN(n + 10)}>{n}</button></div>; };
+		await draw(<App on/>); log(target.innerHTML);
+		target.firstChild.click(); await click("button"); log(target.innerHTML);
+		await draw(<App/>); log(target.innerHTML);
+		await draw(<App on/>); log(target.innerHTML);
+		await draw(null); log(target.innerHTML);
+		target.remove();
+	},
+
+	async "transitions and deferred values end with the last value"({ draw, wait, click, pages }) {
+		const App = () => {
+			const [n, setN] = useState(0);
+			const deferred = useDeferredValue(n);
+			const [isPending, start] = useTransition();
+			return <button onClick={() => { start(async () => { await later(); }); startTransition(() => setN(x => x + 1)); }}>{n}{deferred}{String(isPending)}</button>;
+		};
+		await draw(<App/>);
+		await click("button"); await wait(300);
+		pages.keep(0, 2);
+	},
+
+	async "random trees"({ draw, log }) {
+		let seed = 7;
+		const random = n => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+		const Box = ({ children, name }) => { const [first] = useState(name); return <span title={first}>{children}</span>; };
+		const make = depth => {
+			const kind = random(depth > 3 ? 3 : 9);
+			const list = () => Array.from({ length: random(4) }, () => make(depth + 1));
+			if (kind === 0) return null;
+			if (kind < 3) return `t${random(9)}`;
+			if (kind < 5) return createElement(["p", "b", "div"][random(3)], { className: random(2) ? `c${random(3)}` : undefined }, ...list());
+			if (kind < 7) return createElement(Box, { name: `n${random(99)}` }, ...list());
+			if (kind < 8) return createElement(Fragment, null, ...list());
+			const keys = [..."abcdef"].filter(() => random(2)).sort(() => random(3) - 1);
+			return keys.map(key => createElement(random(2) ? Box : "i", { key, name: undefined, title: key }, make(depth + 1)));
+		};
+		for (let i = 0; i < 150; i++) await draw(createElement("main", null, make(0), make(0)));
+	},
+};

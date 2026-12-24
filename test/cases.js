@@ -1336,4 +1336,327 @@ export const cases = {
 			equal([reports, dialogs().length], [[1, 0], 0], "fixed");
 		} finally { console.error = error; }
 	},
+
+	"api: createRef, StrictMode and the errors of wrong uses"({ Lilact, equal }) {
+		equal(Lilact.createRef(), { current: null });
+		const message = f => { try { f(); } catch (e) { return e.message; } };
+		equal([
+			message(() => Lilact.cloneElement("text")),
+			message(() => Lilact.use(5)),
+			message(() => Lilact.Children.only([1, 2])),
+			message(() => Lilact.createElement(null)),
+		], ["Only an element can be cloned.", "use only accepts a promise or a context.", "Expected exactly one child, but received more than one.", "Invalid entity for createComponent."]);
+	},
+
+	async "api: a Consumer needs a function"({ mount, errors, ok }) {
+		const [error] = await errors(() => mount(`import { createContext } from "lilact"; const A = createContext(1);
+			export default () => <A.Consumer>text</A.Consumer>;`));
+		ok(error.text.includes("should be a function"), error.text);
+	},
+
+	async "api: use keeps the state of the component, also in a memoized one"({ mount, root, settle, equal, errors }) {
+		await mount(`import { use, useState, memo, Suspense } from "lilact";
+			const Late = () => { const [n, setN] = useState(0); const [request, setRequest] = useState(null);
+				globalThis.load = value => setRequest(new Promise(resolve => setTimeout(resolve, 150, value)));
+				return <button onClick={() => setN(n + 1)}>{n}{request && use(request)}</button>; };
+			const Middle = memo(() => <p><Late/></p>);
+			export default () => <Suspense fallback="wait"><Middle/></Suspense>;`);
+		root.querySelector("button").click(); await settle();
+		load("a"); await settle();
+		equal(root.textContent, "1", "waiting");
+		await new Promise(resolve => setTimeout(resolve, 200));
+		equal(root.textContent, "1a", "loaded");
+		load("b"); await new Promise(resolve => setTimeout(resolve, 300));
+		equal(root.textContent, "1b", "loaded again");
+	},
+
+	async "api: useSyncExternalStore in a hot reload, a pause, and with a failing snapshot"({ Lilact, mount, run, root, settle, equal, errors }) {
+		const listeners = new Set;
+		globalThis.store = { value: 1, subscribe(f) { listeners.add(f); return () => listeners.delete(f); }, set(x) { this.value = x; listeners.forEach(f => f()); } };
+		const code = mark => `import { useSyncExternalStore } from "lilact";
+			export default () => <p>${mark}{useSyncExternalStore(store.subscribe, () => { if (store.value === "bad") throw new Error("no value"); return store.value; })}</p>;`;
+		const app = await mount(code("a"));
+		run(code("b")); await settle();
+		equal([root.textContent, listeners.size], ["b1", 1], "reload");
+		const resume = Lilact.pauseUpdates(root.firstChild);
+		store.set(2); await settle();
+		equal(root.textContent, "b1", "paused");
+		resume(); await settle();
+		equal(root.textContent, "b2", "resumed");
+		equal((await errors(() => store.set("bad"))).length, 1, "error");
+		store.set(3); await settle();
+		equal(root.textContent, "b3", "after the error");
+		app.unmount(); await settle();
+		equal(listeners.size, 0, "unmounted");
+	},
+
+	async "state: the same value is only rendered again after a crash"({ mount, root, settle, equal, errors }) {
+		globalThis.renders = 0;
+		globalThis.fail = true;
+		await mount(`import { useState } from "lilact";
+			const Part = ({ on }) => { if (on && fail) throw new Error("no"); return on ? "on" : "off"; };
+			export default () => { const [on, setOn] = useState(false); renders++; return <button onClick={() => setOn(true)}><Part on={on}/></button>; };`);
+		equal((await errors(() => root.firstChild.click())).length, 1, "crash");
+		equal(root.textContent, "off");
+		fail = false;
+		root.firstChild.click(); await settle();
+		equal(root.textContent, "on", "again");
+		const before = renders;
+		root.firstChild.click(); await settle();
+		equal(renders, before, "the same");
+	},
+
+	async "forms: an address or a function in the action"({ mount, root, equal }) {
+		await mount(`export default () => <><form action="/save" method="post"/><form action={() => {}}/></>;`);
+		equal([...root.children].map(x => x.getAttribute("action")), ["/save", null]);
+	},
+
+	async "memo: a comparison function, also after a hot reload"({ mount, run, root, settle, equal }) {
+		const code = compare => `import { memo, useState } from "lilact";
+			const Row = memo(({ a, b }) => <b>{a}{b}</b>, (x, y) => ${compare});
+			export default () => { const [n, setN] = useState(0); return <p onClick={() => setN(n + 1)}><Row a={n} b="-"/></p>; };`;
+		await mount(code("true"));
+		root.firstChild.click(); await settle();
+		equal(root.textContent, "0-");
+		run(code("x.a === y.a")); await settle();
+		root.firstChild.click(); await settle();
+		equal(root.textContent, "2-");
+	},
+
+	async "refs: they are only set when they change, and are cleared"({ mount, root, settle, equal }) {
+		globalThis.calls = [];
+		globalThis.shared = { current: null };
+		await mount(`import { useState, useCallback } from "lilact";
+			export default () => { const [n, setN] = useState(0); globalThis.setN = setN;
+				const same = useCallback(x => { calls.push(x ? "same" : "same null"); }, []);
+				const cleaned = useCallback(x => { calls.push("on"); return () => { calls.push("off"); }; }, [n > 1]);
+				return <div><i ref={same}/><b ref={cleaned}/><u ref={n < 1 ? shared : undefined}/></div>; };`);
+		equal([calls, shared.current?.tagName], [["same", "on"], "U"]);
+		setN(1); await settle();
+		equal([calls.length, shared.current], [2, null], "removed");
+		setN(2); await settle();
+		equal(calls.slice(2), ["off", "on"], "changed");
+	},
+
+	async "events: all the names of React"({ Lilact, root, settle, equal }) {
+		const names = ("onAbort onAnimationEnd onAnimationIteration onAnimationStart onAuxClick onBeforeInput onBeforeToggle onBlur onCanPlay onCanPlayThrough onCancel onClick onClose " +
+			"onCompositionEnd onCompositionStart onCompositionUpdate onContextMenu onCopy onCut onDoubleClick onDrag onDragEnd onDragEnter onDragLeave onDragOver onDragStart onDrop onDurationChange " +
+			"onEmptied onEncrypted onEnded onError onFocus onGotPointerCapture onInput onInvalid onKeyDown onKeyPress onKeyUp onLoad onLoadStart onLoadedData onLoadedMetadata onLostPointerCapture onMouseDown " +
+			"onMouseEnter onMouseLeave onMouseMove onMouseOut onMouseOver onMouseUp onPaste onPause onPlay onPlaying onPointerCancel onPointerDown onPointerEnter onPointerLeave onPointerMove onPointerOut " +
+			"onPointerOver onPointerUp onProgress onRateChange onReset onResize onScroll onScrollEnd onSeeked onSeeking onSelect onStalled onSubmit onSuspend onTimeUpdate onToggle onTouchCancel onTouchEnd " +
+			"onTouchMove onTouchStart onTransitionCancel onTransitionEnd onTransitionRun onTransitionStart onVolumeChange onWaiting onWheel").split(" ");
+		const calls = [];
+		const app = Lilact.createRoot(root);
+		const props = Object.fromEntries(names.flatMap(x => [x, `${x}Capture`]).map(x => [x, () => calls.push(x)]));
+		app.render(Lilact.createElement("div", { ...props, somethingElse: () => {}, onUnknown: () => {} })); await settle();
+		equal(root.innerHTML, "<div></div>", "attributes");
+		for (const name of names) root.firstChild.dispatchEvent(new Event(name === "onDoubleClick" ? "dblclick" : name.slice(2).toLowerCase()));
+		equal(names.flatMap(x => [x, `${x}Capture`]).filter(x => calls.filter(y => y === x).length !== 1), [], "missing");
+		app.render(Lilact.createElement("div", {})); await settle();
+		calls.length = 0;
+		for (const name of names) root.firstChild.dispatchEvent(new Event(name.slice(2).toLowerCase()));
+		equal(calls, [], "removed");
+	},
+
+	async "hooks: useRef keeps undefined, and useDebugValue logs only if the debug switch is on"({ Lilact, run, mount, equal }) {
+		await mount(`import { useRef } from "lilact"; export default () => { globalThis.refs = [useRef().current, useRef(undefined).current, useRef(0).current]; return null; };`);
+		equal([refs[0] === null, refs[1] === undefined, refs[2]], [true, true, 0]);
+		const { log } = console;
+		const logs = [];
+		console.log = x => logs.push(x);
+		try {
+			for (const on of [false, true]) { Lilact.debug = on; await mount(`import { useDebugValue } from "lilact"; export default () => { useDebugValue(5, x => "value " + x); return null; };`); }
+		} finally { console.log = log; }
+		equal([...new Set(logs)], ["value 5"]);
+		Lilact.debug = false;
+	},
+
+	async "hooks: useId, useTransition and useActionState"({ mount, root, settle, equal }) {
+		await mount(`import { useId, useTransition, useActionState } from "lilact";
+			const later = value => new Promise(resolve => setTimeout(resolve, 200, value));
+			const Field = () => { const id = useId(); const [isPending, start] = useTransition();
+				return <><label htmlFor={id}/><input id={id} name="a" defaultValue="x"/><button type="button" onClick={() => start(() => later())}>{String(isPending)}</button></>; };
+			export default () => { const [state, submit, isPending] = useActionState(async (previous, data) => later(previous + data.get("a")), "s");
+				return <form action={submit}><Field/><Field/><p>{state}{isPending && "..."}</p></form>; };`);
+		const ids = [...root.querySelectorAll("input")].map(x => x.id);
+		equal([ids[0] !== ids[1], [...root.querySelectorAll("label")].map(x => x.htmlFor)], [true, ids]);
+		const button = root.querySelector("button");
+		button.click(); await settle();
+		equal(button.textContent, "true", "pending");
+		await new Promise(resolve => setTimeout(resolve, 300));
+		equal([button.textContent, root.querySelector("input").id], ["false", ids[0]], "done");
+		root.firstChild.requestSubmit(); await new Promise(resolve => setTimeout(resolve, 15));
+		equal(root.querySelector("p").textContent, "s...", "submitting");
+		await new Promise(resolve => setTimeout(resolve, 300));
+		equal(root.querySelector("p").textContent, "sx", "submitted");
+	},
+
+	async "hooks: useLocalStorage"({ mount, root, settle, equal }) {
+		localStorage.clear();
+		const code = `import { useLocalStorage } from "lilact";
+			export default ({ name = "a" }) => { const [n, setN] = useLocalStorage(["test", name], () => 5); globalThis.setN = setN; return <p>{n}</p>; };`;
+		const app = await mount(code);
+		setN(6); setN(n => n + 1); await settle();
+		equal([root.textContent, localStorage["test:a"]], ["7", "7"]);
+		app.unmount(); await settle();
+		const next = await mount(code);
+		equal(root.textContent, "7", "again");
+		const { default: App } = Lilact.run(code, "main.jsx");
+		next.render(Lilact.createElement(App, { name: "b" })); await settle();
+		equal(root.textContent, "5", "another key");
+		setN(8); await settle();
+		equal([localStorage["test:a"], localStorage["test:b"]], ["7", "8"], "each has its own value");
+		localStorage.clear();
+	},
+
+	async "redux: useSelector follows its selector, the store, and the unmounted components"({ mount, root, settle, equal }) {
+		await mount(`import { redux, Provider, useSelector, useDispatch, connect, useState } from "lilact";
+			const reducer = (state = { a: 1, b: 2, list: [1] }, { type, ...rest }) => type === "set" ? { ...state, ...rest } : state;
+			globalThis.store = redux.legacy_createStore(reducer);
+			globalThis.renders = 0;
+			const same = (x, y) => x === y;
+			const Value = ({ name }) => { renders++; return <b>{useSelector(s => s[name], same)}</b>; };
+			const Doubled = () => <u>{useSelector(s => s.list.map(x => x * 2), (x, y) => x.join() === y.join()).join()}</u>;
+			const Connected = connect((s, { name }) => ({ value: s[name] }), dispatch => ({ clear: () => dispatch({ type: "set", a: 0 }) }))(({ value, clear }) => <button onClick={clear}>{value}</button>);
+			export default () => { const [name, setName] = useState("a"); globalThis.setName = setName; const send = useDispatch.length; return <Provider store={store}><Value name={name}/><Connected name={name}/><Doubled/></Provider>; };`);
+		equal(root.textContent, "112");
+		setName("b"); await settle();
+		equal(root.textContent, "222", "another selector");
+		store.dispatch({ type: "set", b: 5 }); await settle();
+		equal(root.textContent, "552", "the store");
+		const before = renders;
+		store.dispatch({ type: "nothing" }); store.dispatch({ type: "set", list: [1] }); await settle();
+		equal([root.textContent, renders], ["552", before], "nothing is changed");
+		root.querySelector("button").click(); setName("a"); await settle();
+		equal(root.textContent, "002", "dispatch");
+	},
+
+	async "router: links, the active one, parameters and the base name"({ mount, root, settle, equal }) {
+		location.hash = "#/app/user/5?q=1";
+		const app = await mount(`import { HashRouter, Routes, Route, Link, NavLink, useParams, useLocation, useNavigate } from "lilact";
+			const User = () => <b>{useParams().id}{useLocation().search}</b>;
+			const Go = () => { globalThis.go = useNavigate(); return null; };
+			export default () => <HashRouter basename="/app"><Go/>
+				<Link to="/user/6">link</Link><NavLink to="/user">user</NavLink><NavLink to="/users">users</NavLink><NavLink to="/user/5" end>five</NavLink>
+				<Routes><Route path="/" element={<i>home</i>}/><Route path="/user/:id" element={<User/>}/><Route path="/files/*" element="files"/><Route path="*" element="none"/></Routes>
+			</HashRouter>;`);
+		const active = () => [...root.querySelectorAll(".active")].map(x => x.textContent).join();
+		equal([root.querySelector("b").textContent, active()], ["5?q=1", "user,five"]);
+		equal(root.querySelector("a").getAttribute("href"), "#/app/user/6", "the address of a link has the base name");
+		root.querySelector("a").click(); await settle();
+		equal([root.querySelector("b").textContent, active(), location.hash], ["6", "user", "#/app/user/6"]);
+		go("/users"); await settle();
+		equal([active(), root.textContent.endsWith("none")], ["users", true]);
+		go("/files/a/b", { replace: true }); await settle();
+		equal(root.textContent.endsWith("files"), true);
+		app.unmount(); await settle();
+		history.replaceState(null, "", location.pathname + location.search);
+	},
+
+	async "transitions: their states, classes and durations"({ mount, root, settle, equal }) {
+		globalThis.log = [];
+		const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+		await mount(`import { Transition, CSSTransition, useState } from "lilact";
+			export default () => { const [on, setOn] = useState(false); globalThis.setOn = setOn;
+				const events = Object.fromEntries(["onEnter", "onEntering", "onEntered", "onExit", "onExiting", "onExited"].map(x => [x, () => log.push(x)]));
+				return <><Transition in={on} timeout={{ enter: 200, exit: 400 }} {...events}>{state => <b>{state}</b>}</Transition>
+					<CSSTransition in={on} timeout={200} classNames="f" mountOnEnter unmountOnExit><i className="own"/></CSSTransition></>; };`);
+		equal([root.textContent, root.querySelector("i")], ["exited", null]);
+		setOn(true); await wait(100);
+		equal([root.textContent, root.querySelector("i").className.includes("f-enter-active")], ["entering", true]);
+		await wait(250);
+		equal([root.textContent, root.querySelector("i").className.includes("f-enter-done"), root.querySelector("i").classList.contains("own")], ["entered", true, true]);
+		setOn(false); await wait(100);
+		equal([root.textContent, root.querySelector("i").className.includes("f-exit-active")], ["exiting", true]);
+		await wait(180);
+		equal([root.textContent, root.querySelector("i")], ["exiting", null], "each has its own duration");
+		await wait(300);
+		equal([root.textContent, log.join()], ["exited", "onEnter,onEntering,onEntered,onExit,onExiting,onExited"]);
+	},
+
+	async "timers: pause, resume, reset and promises"({ Lilact, equal }) {
+		const wait = ms => new Promise(resolve => NATIVE_TIMERS.setTimeout(resolve, ms));
+		const calls = [];
+		Lilact.grabTimers();
+		setTimeout(x => calls.push(x), 30, "once");
+		const id = setInterval(() => { calls.push("tick"); if (calls.length > 3) clearInterval(id); }, 20);
+		Lilact.pauseTimers(); await wait(80);
+		equal(calls, [], "paused");
+		Lilact.resumeTimers(); await wait(200);
+		equal([calls.length, calls.includes("once")], [4, true], "resumed");
+		setTimeout(() => calls.push("never"), 10);
+		clearTimeout(setTimeout(() => calls.push("never"), 10));
+		Lilact.resetTimers(); await wait(40);
+		equal(calls.length, 4, "reset");
+		const start = performance.now();
+		await Lilact.timeoutPromise(30);
+		equal([performance.now() - start >= 28, await Lilact.animationFramePromise().then(() => "drawn")], [true, "drawn"]);
+		Lilact.releaseTimers();
+		equal(await new Promise(resolve => setTimeout(resolve, 5, "native")), "native");
+	},
+
+	async "DragHandle and SplitPane"({ mount, root, settle, equal, errors }) {
+		globalThis.log = [];
+		await mount(`import { DragHandle, SplitPane, useRef, useState } from "lilact";
+			export default () => { const [data, setData] = useState("d1"); const pane = useRef(null); globalThis.pane = pane; globalThis.setData = setData;
+				return <><DragHandle data={data} onStart={d => log.push(["start", d])} onDelta={(x, y, d) => log.push([x, y, d])} onEnd={(why, d) => log.push([why, d])}>x</DragHandle>
+					<div style={{ width: 208, height: 100 }}><SplitPane ref={pane} defaultPosition={.25} min={.2} max={.8} style={{ width: "100%", height: "100%" }}><i>a</i><i>b</i></SplitPane></div></>; };`);
+		const handle = root.firstChild;
+		const send = (type, x, y) => handle.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientX: x, clientY: y }));
+		equal(handle.className.includes("undefined"), false, "class");
+		setData("d2"); await settle();
+		send("pointerdown", 5, 5); await settle();
+		equal(handle.classList.contains("dragging"), true);
+		send("pointermove", 8, 9); send("pointerup", 8, 9); send("pointermove", 9, 9); await settle();
+		equal([log, handle.classList.contains("dragging")], [[["start", "d2"], [3, 4, "d2"], ["up", "d2"]], false]);
+		equal([pane.current.getPosition(), pane.current.getMode()], [.25, "horizontal"]);
+		pane.current.setPosition(5); await settle();
+		equal(pane.current.getPosition(), .8, "it stays in its limits");
+		pane.current.setMode("vertical"); await settle();
+		equal([pane.current.getMode(), root.querySelectorAll("i").length], ["vertical", 2]);
+	},
+
+	"helpers: Children, shallowEqual and deepEqual"({ Lilact, equal }) {
+		const { Children, createElement: h, shallowEqual, deepEqual } = Lilact;
+		const props = h("p", {}, "a", 1, null, true, [h("b", {}), ["c"]], false).props;
+		equal([Children.toArray(props.children).map(x => x.entity ?? x), Children.count(props.children)], [["a", "1", "b", "c"], 4]);
+		equal([Children.toArray("text"), Children.toArray(undefined), Children.toArray(h("i", {})).length, Children.map(5, x => x + "!")], [["text"], [], 1, ["5!"]]);
+		equal(Children.map(props.children, x => Lilact.isValidElement(x)), [false, false, true, false]);
+		equal([shallowEqual({ a: 1 }, { a: 1 }), shallowEqual({ a: 1 }, { a: 1, b: undefined }), shallowEqual([1, NaN], [1, NaN]), shallowEqual({ a: {} }, { a: {} }), shallowEqual(null, {})], [true, false, true, false, false]);
+		equal([deepEqual({ a: [1, { b: 2 }] }, { a: [1, { b: 2 }] }), deepEqual({ a: [1] }, { a: [2] })], [true, false]);
+	},
+
+	async "PropTypes: texts are nodes"({ Lilact, mount, equal }) {
+		Lilact.debug = true;
+		const logs = [];
+		const { error, warn } = console;
+		console.error = console.warn = (...x) => logs.push(x.join(" "));
+		try {
+			await mount(`import { PropTypes } from "lilact"; const Box = ({ children }) => <p>{children}</p>; Box.propTypes = { children: PropTypes.node, size: PropTypes.number.isRequired };
+				export default () => <Box size={1}>text{5}<b/></Box>;`);
+			equal(logs, []);
+			await mount(`import { PropTypes } from "lilact"; const Box2 = () => <p/>; Box2.propTypes = { size: PropTypes.number.isRequired }; export default () => <Box2/>;`, "other.jsx");
+			equal([logs.length, logs[0]?.includes("size")], [1, true]);
+		} finally { Object.assign(console, { error, warn }); }
+	},
+
+	async "the differences from React that are in the README"({ Lilact, mount, root, settle, equal }) {
+		globalThis.log = [];
+		await mount(`import { useState, useEffect, Component, createContext } from "lilact";
+			const Box = ({ children }) => { log.push([Array.isArray(children), children.length]); return typeof children[0] === "function" ? children[0]() : children; };
+			const Theme = createContext(1);
+			class Old extends Component { static contextType = Theme; componentDidUpdate() { log.push("updated"); } render() { return String(this.context); } }
+			const Same = () => { const [n, setN] = useState(0); globalThis.setN = setN; log.push("render"); return n; };
+			export default () => <div onFocusIn={e => log.push(e.type)} onFocus={() => log.push("focus")}>
+				<Box>text</Box><Box>{() => "called"}</Box><form action={e => { e.preventDefault(); log.push(e.type); }}><input value="a"/></form><Old/><Same/></div>;`);
+		equal(log, [[true, 1], [true, 1], "render", "updated"], "children and classes");
+		equal(root.textContent, "textcalled10", "texts");
+		log.length = 0;
+		root.querySelector("input").dispatchEvent(new FocusEvent("focus"));
+		root.querySelector("input").dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+		root.querySelector("form").requestSubmit();
+		equal(log, ["focusin", "submit"], "events");
+		const element = Lilact.createElement("p", { key: "k" });
+		equal([element.entity, "type" in element, element.props.key], ["p", false, "k"], "elements");
+	},
 };

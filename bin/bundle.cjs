@@ -100,7 +100,7 @@ function parseArgs(argv) {
 		if (!k || !k.startsWith("--")) continue;
 		const key = k.slice(2);
 
-		if (key === "watch" || key === "minify" || key === "split" || key === "runtime") {
+		if (key === "watch" || key === "minify" || ["split", "runtime", "react"].includes(key)) {
 			args[key] = true;
 			continue;
 		}
@@ -118,7 +118,7 @@ async function run() {
 
 	if (!userEntry) {
 		console.error(
-			"Usage: lilact-bundler --watch --split --minify --runtime --entry ./path/to/entry.js --mode production --out ./dist --name bundle"
+			"Usage: lilact-bundler --watch --split --minify --runtime --react --entry ./path/to/entry.js --mode production --out ./dist --name bundle"
 			);
 		process.exit(1);
 	}
@@ -129,6 +129,7 @@ async function run() {
 	const minify = args?.minify === true;
 	const split = args?.split === true;
 	const runtime = args?.runtime === true; // without the transpiler and the type checker
+	const react = args?.react === true; // for the libraries that are made for React
 
 	const userOutDir = args.out
 			? path.resolve(userProjectRoot, args.out)
@@ -165,6 +166,9 @@ async function run() {
 		banner: runtime && mode==="development"? { js: "globalThis.LILACT_DEBUG === undefined && (globalThis.LILACT_DEBUG = true);" } : {},
 		resolveExtensions: [".tsx", ".ts", ".js", ".jsx", ".json"],
 
+		alias: react? { "react": "lilact/react", "react-dom": "lilact/react" } : {},
+		inject: react? [path.join(__dirname, "../scripts/react-element.js")] : [],
+
 		loader: {
 			".js": "js",
 			".jsx": "jsx",
@@ -174,7 +178,7 @@ async function run() {
 		},
 
 		plugins: [
-			createLilactJsxPlugin({ mode }),
+			createLilactJsxPlugin({ mode, factory: react? "createReactElement" : undefined }),
 			logOnBuildPlugin
 		],
 	});
