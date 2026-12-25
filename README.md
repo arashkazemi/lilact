@@ -1,10 +1,3 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/arashkazemi/lilact/main/icon.png"/>
-  <img src="./icon-dark.png" alt="Lilact" width="128"/>
-</picture>
-
-# Lilact
-
 ### A Little React/JSX Runtime Implementation for the Browser
 
 ---
@@ -626,5 +619,3 @@ The [documentation](https://arashkazemi.github.io/lilact/) has all of the API, a
 Copyright (C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>. All rights reserved.
 
 Lilact project is subject to the terms of BSD-2-Clause License. See the `LICENSE.TXT` file for more details.
-
-<style>.tsd-page-title{display: none}</style>
