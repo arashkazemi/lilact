@@ -52,8 +52,7 @@ function doUpdates()
 	- Layout effects (run immediately after insertion effects, still before paint).
 	- Passive effects (useEffect)
 
-		schedule them for after paint using requestAnimationFrame, typically:
-				run the “after paint” work in the next frame or in a callback scheduled such that it runs after the browser has performed the paint.
+		schedule them for after paint. See processEffects.
 
 
 	Current task: render → DOM updates → insertion effects → layout effects
@@ -62,6 +61,8 @@ function doUpdates()
 
 
 	NATIVE_TIMERS.clearTimeout(Lilact.effect_timeout);
+
+	runPassiveEffects(); // the ones of the previous render should not see what is changed by this one
 
 	const _update_set = Lilact.update_set;
 	const _update_cbs = Lilact.update_cbs;
@@ -104,7 +105,19 @@ export function processEffects()
 	runEffects(_insertion_effects);
 	runEffects(_layout_effects);
 
-	if(_passive_effects.size) requestAnimationFrame(()=>runEffects(_passive_effects));
+	if(_passive_effects.size) {
+		waiting_effects.push(_passive_effects);
+		requestAnimationFrame(runPassiveEffects);
+		setTimeout(runPassiveEffects, 100); // there may be no frames, like when the page is in the background
+	}
+}
+
+const waiting_effects = [];
+
+/** @ignore Runs the passive effects that are waiting for the next frame. */
+export function runPassiveEffects()
+{
+	for(const effects of waiting_effects.splice(0)) runEffects(effects);
 }
 
 function runEffects(effects)

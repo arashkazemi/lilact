@@ -1777,4 +1777,26 @@ export const cases = {
 		root.firstChild.requestSubmit(); await settle();
 		equal(root.textContent, "5");
 	},
+
+	async "effects: they don't need a frame, and run before the next render"({ Lilact, run, root, equal }) {
+		const { requestAnimationFrame } = window;
+		const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+		window.requestAnimationFrame = () => 0; // like a page that is in the background
+
+		try {
+			globalThis.log = [];
+			const { default: App } = run(`import { useEffect, useState } from "lilact";
+				export default () => { const [n, setN] = useState(0); globalThis.setN = setN; log.push("render " + n);
+					useEffect(() => { log.push("effect " + n); }, [n]); return n; };`);
+			Lilact.createRoot(root).render(Lilact.createElement(App, {}));
+			await wait(250);
+			equal(log.splice(0), ["render 0", "effect 0"], "no frames");
+			setN(1); await wait(20);
+			setN(2); await wait(20);
+			equal(log, ["render 1", "effect 1", "render 2"], "the order");
+			await wait(200);
+			equal(log.at(-1), "effect 2");
+		}
+		finally { window.requestAnimationFrame = requestAnimationFrame; }
+	},
 };

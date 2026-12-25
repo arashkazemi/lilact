@@ -96,7 +96,7 @@ export {transpileJSX, transpilerConfig} from "./jsx.js";
 export const Lilact = 
 {	
 
-	VERSION: "1.3.1",
+	VERSION: LILACT_VERSION, // it is replaced by the one of package.json, see build.mjs,
 	
 	// Configuration
 

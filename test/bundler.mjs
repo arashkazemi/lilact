@@ -56,3 +56,6 @@ for (const [older, name] of [["lilact.development.js", "lilact.js"], ["lilact.de
 
 const exportsOf = file => [...read(`../../dist/${file}`).match(/export\s*\{([^}]*)\};?\s*\/\/# source/)[1].matchAll(/(\w+)\s*(?:,|$)/g)].map(x => x[1]).sort().join();
 check("dist: lilact.runtime.min.js exports the same names", exportsOf("lilact.runtime.min.js") === exportsOf("lilact.min.js"));
+
+const { version } = JSON.parse(fs.readFileSync(path.join(project, "package.json"), "utf8"));
+check("dist: the version is the one of package.json", ["lilact.js", "lilact.min.js", "lilact.runtime.min.js"].every(x => read(`../../dist/${x}`).includes(`VERSION:${x === "lilact.js" ? " " : ""}"${version}"`)));

@@ -76,6 +76,27 @@ export const cases = {
 		await draw(<App/>); await wait(100);
 	},
 
+	async "state: set while rendering"({ draw, log, click, root }) {
+		const Child = ({ name }) => { const [first] = useState(name); useEffect(() => { log("mount", name); return () => log("unmount", name); }, []); return <b>{first}</b>; };
+		const App = ({ value }) => {
+			const [last, setLast] = useState(value);
+			const [changes, count] = useReducer(n => n + 1, 0);
+			useEffect(() => { log("effect", last); }, [last]);
+			useLayoutEffect(() => { log("layout", value, changes); });
+			if (value !== last) { setLast(value); count(); return null; }
+			return <p>{last}{changes}<Child name="child"/></p>;
+		};
+		await draw(<App value={1}/>);
+		const { firstChild } = root;
+		await draw(<App value={2}/>);
+		await draw(<App value={2}/>);
+		log(root.firstChild === firstChild);
+		const Endless = () => { const [n, setN] = useState(0); setN(n + 1); return n; };
+		class Stop extends Component { state = {}; static getDerivedStateFromError() { return { failed: true }; } render() { return this.state.failed ? "stopped" : this.props.children; } }
+		await draw(<Stop><Endless/></Stop>);
+		log.take().filter(x => x !== "").forEach(x => log(x));
+	},
+
 	async "state: set outside of the events"({ draw, wait }) {
 		let set;
 		const App = () => { const [n, setN] = useState(0); set = setN; return <p>{n}</p>; };

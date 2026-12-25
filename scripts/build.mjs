@@ -90,6 +90,8 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 `;
 
 
+const { version } = JSON.parse(fs.readFileSync("package.json", "utf8"));
+
 async function build(outfile, { entry = "lilact.jsx", isMinified = true, isRuntime = false } = {}) {
   await esbuild.build({
     entryPoints: [`.tmp/src/${entry}`],
@@ -118,6 +120,8 @@ async function build(outfile, { entry = "lilact.jsx", isMinified = true, isRunti
       ".js": "js",
       ".jsx": "jsx",
     },
+
+    define: { LILACT_VERSION: JSON.stringify(version) },
 
     banner: {
       js: licenseBanner, // prepended to the top of the generated JS

@@ -2283,6 +2283,10 @@ function useHook(kind) {
   }
   return core.hooks[index];
 }
+function requestRender(core) {
+  if (lilact_default.current_component?.[0] === core) core.must_repeat = true;
+  else core.component.forceUpdate();
+}
 var isKept = (deps, hk) => deps !== void 0 && hk.deps !== void 0 && !lilact_default.current_component[0].is_refreshing && shallowEqual(deps, hk.deps);
 function useState(initialValue) {
   const hk = useHook("useState");
@@ -2293,7 +2297,7 @@ function useState(initialValue) {
       if (typeof value === "function") value = value(hk2.value);
       if (Object.is(value, hk2.value) && !core.is_crashed) return;
       hk2.value = value;
-      core.component.forceUpdate();
+      requestRender(core);
     }.bind(void 0, lilact_default.current_component[0], hk);
   }
   return [hk.value, hk.set_func];
@@ -2558,7 +2562,7 @@ function useReducer(reducer, initialArg, init) {
       const newState = hk2.reducer(hk2.state, action);
       if (!lilact_default.defaultIsEqual(newState, hk2.state)) {
         hk2.state = newState;
-        core.component.forceUpdate();
+        requestRender(core);
       }
     }.bind(void 0, lilact_default.current_component[0], hk);
   }
@@ -5709,6 +5713,7 @@ __export(components_exports, {
   render: () => render,
   resumeUpdates: () => resumeUpdates,
   roots: () => roots,
+  runPassiveEffects: () => runPassiveEffects,
   update_cbs: () => update_cbs,
   update_interval_margin: () => update_interval_margin,
   update_set: () => update_set,
@@ -5716,6 +5721,7 @@ __export(components_exports, {
 });
 function doUpdates() {
   NATIVE_TIMERS.clearTimeout(lilact_default.effect_timeout);
+  runPassiveEffects();
   const _update_set = lilact_default.update_set;
   const _update_cbs = lilact_default.update_cbs;
   lilact_default.update_set = /* @__PURE__ */ new Set();
@@ -5746,7 +5752,15 @@ function processEffects() {
   lilact_default.passive_effects = /* @__PURE__ */ new Set();
   runEffects(_insertion_effects);
   runEffects(_layout_effects);
-  if (_passive_effects.size) requestAnimationFrame(() => runEffects(_passive_effects));
+  if (_passive_effects.size) {
+    waiting_effects.push(_passive_effects);
+    requestAnimationFrame(runPassiveEffects);
+    setTimeout(runPassiveEffects, 100);
+  }
+}
+var waiting_effects = [];
+function runPassiveEffects() {
+  for (const effects of waiting_effects.splice(0)) runEffects(effects);
 }
 function runEffects(effects) {
   for (const effect of effects) effect.cleanup();
@@ -6730,8 +6744,7 @@ var ComponentCore = class {
       }
     } catch (e) {
       const error2 = describeError(this, e);
-      this.scheduled_effects?.forEach((x) => x.cancel());
-      this.scheduled_effects = void 0;
+      this.dropEffects();
       if (isThenable(e)) {
         if (!catchError(this, error2, e)) throw e;
         let end = this;
@@ -6761,13 +6774,25 @@ var ComponentCore = class {
     return this.renderOutlet(outlet);
   }
   renderWithHooks(props, ref) {
-    this.hook_index = 0;
-    lilact_default.current_component = [this, lilact_default.current_component];
-    try {
-      return this.component.render(props, ref);
-    } finally {
-      lilact_default.current_component = lilact_default.current_component[1];
+    for (let i = 0; i < 25; i++) {
+      this.hook_index = 0;
+      this.must_repeat = false;
+      lilact_default.current_component = [this, lilact_default.current_component];
+      let outlet;
+      try {
+        outlet = this.component.render(props, ref);
+      } finally {
+        lilact_default.current_component = lilact_default.current_component[1];
+      }
+      if (!this.must_repeat) return outlet;
+      this.dropEffects();
     }
+    throw new Error("Too many renders. The component changes its state every time that it is rendered.");
+  }
+  // Drops what is scheduled by a render that is not going to be used.
+  dropEffects() {
+    this.scheduled_effects?.forEach((x) => x.cancel());
+    this.scheduled_effects = this.handles = void 0;
   }
   // The first render after a hot reload. The hooks may be changed in the component itself, or in the ones that it uses.
   renderWithNewCode(props, ref) {
@@ -6791,8 +6816,7 @@ var ComponentCore = class {
     onRollBack(() => Object.assign(this, { hooks, hook_kinds }));
     this.hooks = [];
     this.hook_kinds = [];
-    this.scheduled_effects?.forEach((x) => x.cancel());
-    this.scheduled_effects = this.handles = void 0;
+    this.dropEffects();
     for (const hk of hooks) this.change(() => {
       hk.is_dropped = true;
       if (typeof hk.cleanup === "function") hk.cleanup();
@@ -7561,8 +7585,7 @@ function setActive(module, is_active) {
   module.is_inactive = !is_active;
   for (const stage of STAGES) {
     for (const tag of module.groups?.[stage]?.sheet.tags ?? []) {
-      if (is_active) tag.removeAttribute("media");
-      else tag.setAttribute("media", "not all");
+      if (tag.sheet) tag.sheet.disabled = !is_active;
     }
   }
 }
@@ -9944,7 +9967,8 @@ function hasCode(piece) {
 
 // .tmp/src/lilact.jsx
 var Lilact2 = {
-  VERSION: "1.3.1",
+  VERSION: "1.3.3",
+  // it is replaced by the one of package.json, see build.mjs,
   // Configuration
   // Shows the errors that are not caught in a dialog, and checks the PropTypes and the types of TypeScript. It can be changed at any time. It is on
   // from the beginning if the script is loaded like lilact.min.js?debug, or globalThis.LILACT_DEBUG is set before it.
@@ -10121,6 +10145,7 @@ export {
   resumeUpdates,
   roots,
   run,
+  runPassiveEffects,
   runScripts,
   scanBlockLabels,
   setInterval,

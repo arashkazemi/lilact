@@ -112,8 +112,8 @@ function setActive(module, is_active)
 
 	for (const stage of STAGES) {
 		for (const tag of module.groups?.[stage]?.sheet.tags ?? []) {
-			if (is_active) tag.removeAttribute("media");
-			else tag.setAttribute("media", "not all");
+			// not by its attributes, as Firefox reads the text of the tag again when they change, and loses the added rules
+			if (tag.sheet) tag.sheet.disabled = !is_active;
 		}
 	}
 }

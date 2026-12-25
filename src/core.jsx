@@ -483,8 +483,7 @@ export class ComponentCore
 			const error = describeError(this, e);
 
 			// its effects should wait until it is rendered completely
-			this.scheduled_effects?.forEach(x=>x.cancel());
-			this.scheduled_effects = undefined;
+			this.dropEffects();
 
 			if(isThenable(e)) {
 				// the component waits, but the others can go on
@@ -531,15 +530,30 @@ export class ComponentCore
 
 	renderWithHooks(props, ref)
 	{
-		this.hook_index = 0;
-		Lilact.current_component = [this, Lilact.current_component];
+		for(let i=0; i<25; i++) {
+			this.hook_index = 0;
+			this.must_repeat = false;
+			Lilact.current_component = [this, Lilact.current_component];
 
-		try {
-			return this.component.render(props, ref);
+			let outlet;
+			try {
+				outlet = this.component.render(props, ref);
+			}
+			finally {
+				Lilact.current_component = Lilact.current_component[1];
+			}
+			if(!this.must_repeat) return outlet;
+
+			this.dropEffects();
 		}
-		finally {
-			Lilact.current_component = Lilact.current_component[1];
-		}
+		throw new Error("Too many renders. The component changes its state every time that it is rendered.");
+	}
+
+	// Drops what is scheduled by a render that is not going to be used.
+	dropEffects()
+	{
+		this.scheduled_effects?.forEach(x=>x.cancel());
+		this.scheduled_effects = this.handles = undefined;
 	}
 
 	// The first render after a hot reload. The hooks may be changed in the component itself, or in the ones that it uses.
@@ -571,8 +585,7 @@ export class ComponentCore
 
 		this.hooks = [];
 		this.hook_kinds = [];
-		this.scheduled_effects?.forEach(x=>x.cancel());
-		this.scheduled_effects = this.handles = undefined;
+		this.dropEffects();
 
 		for(const hk of hooks) this.change(()=>{
 			hk.is_dropped = true;

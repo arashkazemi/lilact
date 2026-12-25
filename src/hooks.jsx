@@ -61,6 +61,13 @@ export function useHook(kind)
 	return core.hooks[index];
 }
 
+// If a component changes its own state while it is rendering, it is rendered again at once. See renderWithHooks in core.jsx.
+function requestRender(core)
+{
+	if(Lilact.current_component?.[0]===core) core.must_repeat = true;
+	else core.component.forceUpdate();
+}
+
 // Whether a hook can keep what it has. After the code is replaced, it can't.
 const isKept = (deps, hk)=>deps!==undefined && hk.deps!==undefined && !Lilact.current_component[0].is_refreshing && shallowEqual(deps, hk.deps);
 
@@ -89,7 +96,7 @@ export function useState(initialValue)
 			if(Object.is(value, hk.value) && !core.is_crashed) return;
 
 			hk.value = value;
-			core.component.forceUpdate();
+			requestRender(core);
 		}.bind(undefined, Lilact.current_component[0], hk);
 
 	}
@@ -659,7 +666,7 @@ export function useReducer(reducer, initialArg, init) {
 
 			if (!Lilact.defaultIsEqual(newState, hk.state)) {
 				hk.state = newState;
-				core.component.forceUpdate();
+				requestRender(core);
 			}
 		}.bind(undefined, Lilact.current_component[0], hk);
 	}

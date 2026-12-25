@@ -567,6 +567,8 @@ npm run build         # makes them, the examples and the docs
 
 To see the examples, run `npm run build` and `npm run examples`. The page of the examples is in `examples/app`, and each example is a file in `examples/demos`. To add one, put it there and in the list of `examples/app/demos.jsx`.
 
+The version is only written in `package.json`. After changing it, run `npm run build`, which puts it in the script, the documentation and the examples.
+
 The first run of the tests needs `npx playwright install chromium`. They have these parts:
 
 | | |

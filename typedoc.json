@@ -6,6 +6,7 @@
     "skipLibCheck": true,
   },
   "name": "Lilact",
+  "includeVersion": true,
   "favicon": "icon.png",
   "customCss": "scripts/typedoc.css",
   "highlightLanguages": ["jsx", "tsx", "javascript", "json", "html", "bash", "shellscript", "ts"],

@@ -47,12 +47,24 @@ const { CORE, MEMOIZED, shallowEqual, useCallback, useLayoutEffect, useState } =
 
 export const version = "19.2.0"; // the one that it follows. the libraries look at it.
 
-// React makes the updates of all of these before the next event
+// React makes the updates of all of these before the next event, with their effects
+function update()
+{
+	Lilact.flushUpdates();
+	Lilact.runPassiveEffects();
+	Lilact.flushUpdates();
+}
+
 Lilact.addUrgentEvents([
 	"click", "dblclick", "auxclick", "contextmenu", "mousedown", "mouseup", "pointerdown", "pointerup", "pointercancel", "touchstart", "touchend",
 	"touchcancel", "keydown", "keypress", "keyup", "focusin", "focusout", "submit", "reset", "copy", "cut", "paste", "dragstart", "dragend", "drop",
 	"beforeinput", "compositionstart", "compositionend"
-], ()=>queueMicrotask(Lilact.flushUpdates));
+], ()=>queueMicrotask(update));
+
+Lilact.addUrgentEvents(["input", "change"], ()=>{
+	Lilact.flushUpdates(); // the fields can't wait
+	queueMicrotask(update);
+});
 
 
 // Elements

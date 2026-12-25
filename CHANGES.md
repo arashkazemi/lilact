@@ -1,5 +1,17 @@
 # Changes
 
+## 1.3.3
+
+- **The styles that are turned off and on again work in Firefox.** When a file with styles was removed from the imports and
+  added again in a hot reload, its styles were lost.
+- **The effects don't depend on the frames of the browser anymore.** `useEffect` runs soon even if the page is in the
+  background or the machine is slow, and always before the next render. Before this, an older effect could run after a newer
+  render, and undo what it had done. With `lilact/react`, the effects of a click or a key also run before the next one, as
+  in React.
+- **A component that sets its own state while it is rendering** is rendered again at once, as in React. What it returned first
+  was shown for a moment, and the components in it could lose their state. If it never ends, it throws an error.
+- `Lilact.VERSION` and the documentation get the version from `package.json` when they are built.
+
 ## 1.3.1
 
 - **An import of a name that the other file doesn't export throws an error**, on the line of the import. It was `undefined`

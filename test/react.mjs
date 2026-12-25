@@ -79,7 +79,8 @@ export async function compareWithReact(browser, only)
 
 	const compare = async (title, [first, second], names) => {
 		for (const name of names) {
-			const [react, lilact] = await Promise.all([run(first, name), run(second, name)]);
+			// one after another, as a page that isn't in front may get no frames
+			const react = await run(first, name), lilact = await run(second, name);
 			const lines = react.list.filter(x => x.startsWith("FAILED")).map(x => `React itself ${x}`);
 
 			for (const key of ["pages", "list", "errors"]) for (let i = 0; i < Math.max(react[key].length, lilact[key].length); i++) {
@@ -97,18 +98,27 @@ export async function compareWithReact(browser, only)
 	return results;
 }
 
-// Uses a component by the mouse and the keyboard, and keeps what can be seen after each step.
+// Uses a component by the mouse and the keyboard, and keeps what is in the page after each step.
 async function useKit(page, name)
 {
 	const pages = [], list = [];
+	const look = () => page.evaluate(() => [
+		document.body.textContent.replace(/\s+/g, " ").trim(),
+		...[...document.querySelectorAll("input, textarea")].map(x => x.value),
+		document.activeElement.tagName,
+		...[...document.querySelectorAll("[role]")].map(x => ["role", "aria-expanded", "aria-selected", "data-state"].map(a => x.getAttribute(a)).join()),
+	].join(" | "));
+
+	// waits until nothing is changed for a while, as some of them have animations, and the machine may be slow
 	const keep = async () => {
-		await page.waitForTimeout(500);
-		pages.push(await page.evaluate(() => [
-			document.body.innerText.replace(/\s+/g, " ").trim(),
-			...[...document.querySelectorAll("input, textarea")].map(x => x.value),
-			document.activeElement.tagName,
-			...[...document.querySelectorAll("[role]")].map(x => ["role", "aria-expanded", "aria-selected", "data-state"].map(a => x.getAttribute(a)).join()),
-		].join(" | ")));
+		let last = await look();
+		for (let same = 0, i = 0; same < 5 && i < 50; i++) {
+			await page.waitForTimeout(100);
+			const next = await look();
+			same = next === last ? same + 1 : 0;
+			last = next;
+		}
+		pages.push(last);
 	};
 
 	try {
