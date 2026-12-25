@@ -8,7 +8,7 @@ export {};
 
 // Elements and components
 
-export interface Element { entity: any; props: any }
+export interface Element { type: any; key: Key | null; props: any; entity: any }
 /** What can be drawn. The functions are called with the props of the component that they are in, like render props. */
 export type Node = Element | string | number | bigint | boolean | null | undefined | Iterable<Node> | ((...args: any[]) => Node);
 export type Key = string | number;
@@ -56,6 +56,8 @@ export function isValidElement(value: unknown): value is Element;
 export const isValidComponent: typeof isValidElement;
 
 export const Fragment: FC<{ children?: Node; key?: Key }>;
+export const Profiler: FC<{ id?: string; onRender?: Function; children?: Node }>;
+export const Activity: FC<{ mode?: "visible" | "hidden"; children?: Node }>;
 export const StrictMode: FC<{ children?: Node; key?: Key }>;
 export function createRef<T = any>(): RefObject<T | null>;
 export function createPortal(children: Node, container: globalThis.Element): Element;
@@ -115,6 +117,11 @@ export interface Context<T> { (props: { value: T; children?: Node }): Node; Prov
 export function createContext<T>(value: T): Context<T>;
 export function createContext<T>(): Context<T | undefined>;
 export function useContext<T>(context: Context<T>): T;
+export function useEffectEvent<T extends Function>(callback: T): T;
+export function useOptimistic<S, V = S | ((state: S) => S)>(state: S, update?: (state: S, value: V) => S): [S, (value: V) => void];
+export function useFormStatus(): { pending: boolean; data: FormData | null; method: string | null; action: Function | null };
+export function act<T>(callback: () => T | Promise<T>): Promise<T>;
+export function flushSync<T>(callback: () => T): T;
 export function use<T>(resource: PromiseLike<T> | Context<T>): T;
 export function useSyncExternalStore<T>(subscribe: (update: () => void) => () => void, getSnapshot: () => T, getServerSnapshot?: () => T): T;
 

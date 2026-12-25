@@ -1,5 +1,5 @@
-<!DOCTYPE html><html class="default" lang="en" data-base="./"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>Lilact - v1.3.3</title><link rel="icon" href="assets/favicon.png" type="image/png"/><meta name="description" content="Documentation for Lilact"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="assets/style.css"/><link rel="stylesheet" href="assets/highlight.css"/><link rel="stylesheet" href="assets/custom.css"/><script defer src="assets/main.js"></script><script async src="assets/icons.js" id="tsd-icons-script"></script><script async src="assets/search.js" id="tsd-search-script"></script><script async src="assets/navigation.js" id="tsd-nav-script"></script><script async src="assets/hierarchy.js" id="tsd-hierarchy-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
-<div class="tsd-toolbar-contents container"><a href="index.html" class="title">Lilact - v1.3.3</a>
+<!DOCTYPE html><html class="default" lang="en" data-base="./"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>Lilact - v1.4.0</title><link rel="icon" href="assets/favicon.png" type="image/png"/><meta name="description" content="Documentation for Lilact"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="assets/style.css"/><link rel="stylesheet" href="assets/highlight.css"/><link rel="stylesheet" href="assets/custom.css"/><script defer src="assets/main.js"></script><script async src="assets/icons.js" id="tsd-icons-script"></script><script async src="assets/search.js" id="tsd-search-script"></script><script async src="assets/navigation.js" id="tsd-nav-script"></script><script async src="assets/hierarchy.js" id="tsd-hierarchy-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
+<div class="tsd-toolbar-contents container"><a href="index.html" class="title">Lilact - v1.4.0</a>
 <div id="tsd-toolbar-links"></div><button id="tsd-search-trigger" class="tsd-widget" aria-label="Search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="assets/icons.svg#icon-search"></use></svg></button><dialog id="tsd-search" aria-label="Search"><input role="combobox" id="tsd-search-input" aria-controls="tsd-search-results" aria-autocomplete="list" aria-expanded="true" autocapitalize="off" autocomplete="off" placeholder="Search the docs" maxLength="100"/>
 <ul role="listbox" id="tsd-search-results"></ul>
 <div id="tsd-search-status" aria-live="polite" aria-atomic="true">
@@ -7,7 +7,7 @@
 <div class="container container-main">
 <div class="col-content">
 <div class="tsd-page-title">
-<h1>Lilact - v1.3.3</h1></div>
+<h1>Lilact - v1.4.0</h1></div>
 <div class="tsd-panel tsd-typography"><h3 id="a-little-reactjsx-runtime-implementation-for-the-browser" class="tsd-anchor-link">A Little React/JSX Runtime Implementation for the Browser<a href="#a-little-reactjsx-runtime-implementation-for-the-browser" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <hr>
 <p><a href="https://arashkazemi.github.io/lilact/">Docs on GitHub Pages</a>
@@ -28,7 +28,7 @@
 <a href="https://github.com/sponsors/arashkazemi">Sponsor me on GitHub</a></p>
 <hr>
 <h2 id="overview" class="tsd-anchor-link">Overview<a href="#overview" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p><code>Lilact</code> is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around <code>172kb</code> minified and around <code>61kb</code> gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The <a href="#without-the-transpiler">bundled projects</a> can leave out the last two, and use a version that is around <code>103kb</code> minified and <code>36kb</code> gzipped. It is tested and works on <strong>Chrome</strong>, <strong>Firefox</strong>, <strong>Edge</strong>, and <strong>Safari</strong>.</p>
+<p><code>Lilact</code> is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around <code>176kb</code> minified and around <code>63kb</code> gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The <a href="#without-the-transpiler">bundled projects</a> can leave out the last two, and use a version that is around <code>106kb</code> minified and <code>38kb</code> gzipped. It is tested and works on <strong>Chrome</strong>, <strong>Firefox</strong>, <strong>Edge</strong>, and <strong>Safari</strong>.</p>
 <p><code>Lilact</code> is very fast, uses minimal resources, and handles memory very efficiently.</p>
 <p>In a Node.js environment, <code>Lilact</code> can be incorporated and imported similarly to React, and it can also be used as a static library in other platforms.</p>
 <hr>
@@ -50,15 +50,15 @@
 <tbody>
 <tr>
 <td>Hooks</td>
-<td><code>useState</code>, <code>useReducer</code>, <code>useEffect</code>, <code>useLayoutEffect</code>, <code>useInsertionEffect</code>, <code>useRef</code>, <code>useImperativeHandle</code>, <code>useMemo</code>, <code>useCallback</code>, <code>useContext</code>, <code>useSyncExternalStore</code>, <code>useId</code>, <code>useTransition</code>, <code>useDeferredValue</code>, <code>useActionState</code>, <code>useDebugValue</code>, and <code>use</code></td>
+<td><code>useState</code>, <code>useReducer</code>, <code>useEffect</code>, <code>useLayoutEffect</code>, <code>useInsertionEffect</code>, <code>useRef</code>, <code>useImperativeHandle</code>, <code>useMemo</code>, <code>useCallback</code>, <code>useContext</code>, <code>useSyncExternalStore</code>, <code>useId</code>, <code>useTransition</code>, <code>useDeferredValue</code>, <code>useActionState</code>, <code>useFormStatus</code>, <code>useOptimistic</code>, <code>useEffectEvent</code>, <code>useDebugValue</code>, and <code>use</code></td>
 </tr>
 <tr>
 <td>Components</td>
-<td><code>Component</code>, <code>PureComponent</code>, <code>Fragment</code>, <code>Suspense</code>, <code>StrictMode</code></td>
+<td><code>Component</code>, <code>PureComponent</code>, <code>Fragment</code>, <code>Suspense</code>, <code>Activity</code>, <code>StrictMode</code>, <code>Profiler</code></td>
 </tr>
 <tr>
 <td>Functions</td>
-<td><code>createRoot</code>, <code>createElement</code>, <code>cloneElement</code>, <code>isValidElement</code>, <code>createContext</code>, <code>createRef</code>, <code>createPortal</code>, <code>forwardRef</code>, <code>memo</code>, <code>lazy</code>, <code>startTransition</code>, <code>Children</code></td>
+<td><code>createRoot</code>, <code>createElement</code>, <code>cloneElement</code>, <code>isValidElement</code>, <code>createContext</code>, <code>createRef</code>, <code>createPortal</code>, <code>forwardRef</code>, <code>memo</code>, <code>lazy</code>, <code>startTransition</code>, <code>flushSync</code>, <code>act</code>, <code>Children</code></td>
 </tr>
 </tbody>
 </table>
@@ -399,40 +399,37 @@ The scripts run in the strict mode, and only see <code>module</code> and the glo
 
 <hr>
 <h2 id="differences-from-react" class="tsd-anchor-link">Differences from React<a href="#differences-from-react" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p>The tests draw the same components with React 19 and with <code>Lilact</code>, and compare the pages and the order of the calls after every step. These are the differences that are known:</p>
-<p><strong>Rendering</strong></p>
-<ul>
-<li>The updates of an event are drawn together shortly after it, and the ones of <code>input</code> and <code>change</code> events at once. There is no concurrent rendering, and <code>startTransition</code> doesn't change the priority of the updates.</li>
-<li>When a component without an element of its own is updated, the ones that are beside it may be rendered too. Use <code>memo</code> if this is expensive.</li>
-<li><code>Suspense</code> removes its content while the fallback is shown, so the state of what was already there is lost. It also has <code>minDelay</code> and <code>minShowTime</code>, to prevent the flickers.</li>
-<li><code>StrictMode</code> only draws its children.</li>
-</ul>
+<p>The tests draw the same components with React 19 and with <code>Lilact</code>, and compare the pages and the order of the calls after every step. Some of them are made randomly. These are the differences that are known:</p>
 <p><strong>Elements and props</strong></p>
 <ul>
-<li><code>props.children</code> is always an array, even if there is one child, or a text, or a function. Use <code>Children</code>, or <code>children[0]</code> for a function.</li>
-<li><code>props.key</code> can be read, and the type of an element is in <code>element.entity</code>, not in <code>element.type</code>.</li>
-<li><code>Children</code> and <code>isValidElement</code> work as in React, but the numbers are given as strings, and what draws nothing is left out.</li>
-<li><code>memo</code> and <code>PureComponent</code> compare the members of the children too, as they are always in a new array.</li>
+<li><code>props.children</code> is always an array, even if there is one child, or a text, or a function. Use <code>Children</code>, or <code>children[0]</code> for a function. When a component is given a second child after a list, the items of the list keep their state, while React starts them over.</li>
+<li><code>props.key</code> can be read, and is also in <code>element.key</code>.</li>
+<li><code>Children</code> leaves out what draws nothing, and doesn't change the keys.</li>
 <li>A <code>ref</code> on a function component without <code>forwardRef</code> gets the component instance.</li>
 <li>A <code>ref</code> function isn't called with <code>null</code> when another function takes its place in the same element. If it returns a cleanup function, that is called.</li>
 </ul>
-<p><strong>Events and fields</strong></p>
+<p><strong>Rendering</strong></p>
 <ul>
-<li>Events propagate in the DOM tree, also from a portal. <code>onFocus</code> and <code>onBlur</code> don't propagate. Use <code>onFocusIn</code> and <code>onFocusOut</code> on the parents.</li>
+<li>The updates of an event are drawn together shortly after it, and the ones of <code>input</code> and <code>change</code> events at once. Use <code>flushSync</code> if you need them immediately. There is no concurrent rendering, and <code>startTransition</code> doesn't change the priority of the updates.</li>
+<li>When something in <code>Suspense</code> waits for the first time, what is beside it is already in the page, hidden, and its effects run. <code>Suspense</code> also has <code>minDelay</code> and <code>minShowTime</code>, to prevent the flickers.</li>
+<li>The effects of what is hidden by <code>Suspense</code> or <code>Activity</code> aren't stopped.</li>
+<li><code>StrictMode</code> and <code>Profiler</code> only draw their children.</li>
+</ul>
+<p><strong>Events and forms</strong></p>
+<ul>
+<li>Events propagate in the DOM tree, also from a portal.</li>
 <li>The function in the <code>action</code> of a form receives the submit event, not the <code>FormData</code>. The one that <code>useActionState</code> returns is only for the <code>action</code> of a form, and gives the <code>FormData</code> to your function.</li>
-<li>A field with a fixed <code>value</code> can still be edited by the user until it is rendered again.</li>
 </ul>
 <p><strong>Classes and hooks</strong></p>
 <ul>
 <li><code>componentDidUpdate</code>, <code>componentWillReceiveProps</code> and <code>componentWillUpdate</code> are also called for the first render.</li>
 <li>The dependencies of the hooks can also be an object.</li>
-<li>When a component is removed, the effects of its children are cleaned before its own.</li>
 </ul>
-<p><strong>Not available:</strong> <code>Activity</code>, <code>Profiler</code>, <code>useEffectEvent</code>, <code>useOptimistic</code>, <code>useFormStatus</code>, <code>flushSync</code>, <code>act</code>, and the rendering on the server.</p>
-<p>Most of these don't matter for your own components. The libraries that are made for React depend on some of them, so there is a separate entry for them:</p>
+<p><strong>Not available:</strong> concurrent rendering, and the rendering on the server.</p>
+<p>Most of these don't matter for your own components, but the libraries that are made for React depend on some of them. So there is a separate entry for them:</p>
 <hr>
 <h2 id="libraries-of-react" class="tsd-anchor-link">Libraries of React<a href="#libraries-of-react" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p><code>lilact/react</code> takes the place of <code>react</code> and <code>react-dom</code>, for the libraries that are made for React. It is only <code>5kb</code> gzipped, as it uses the same <code>Lilact</code> with the elements, <code>children</code>, keys, refs, classes and events of React. It also has the functions that are listed above as not available, except the rendering on the server.</p>
+<p><code>lilact/react</code> takes the place of <code>react</code> and <code>react-dom</code>, for the libraries that are made for React. It is only <code>5kb</code> gzipped, as it uses the same <code>Lilact</code> with the elements, <code>children</code>, keys, refs, classes, forms and events of React.</p>
 <p>With <code>lilact-bundler</code>, add <code>--react</code>:</p>
 <pre><code class="bash"><span class="hl-0">npm</span><span class="hl-1"> </span><span class="hl-2">i</span><span class="hl-1"> </span><span class="hl-2">@mui/material</span><span class="hl-1"> </span><span class="hl-2">@emotion/react</span><span class="hl-1"> </span><span class="hl-2">@emotion/styled</span><br/><span class="hl-0">npx</span><span class="hl-1"> </span><span class="hl-2">lilact-bundler</span><span class="hl-1"> </span><span class="hl-3">--react</span><span class="hl-1"> </span><span class="hl-3">--runtime</span><span class="hl-1"> </span><span class="hl-3">--minify</span><span class="hl-1"> </span><span class="hl-3">--entry</span><span class="hl-1"> </span><span class="hl-2">client/App.jsx</span><span class="hl-1"> </span><span class="hl-3">--name</span><span class="hl-1"> </span><span class="hl-2">bundle</span><span class="hl-1"> </span><span class="hl-3">--out</span><span class="hl-1"> </span><span class="hl-2">public/dist</span>
 </code><button type="button">Copy</button></pre>
@@ -458,8 +455,8 @@ The scripts run in the strict mode, and only see <code>module</code> and the glo
 <p>The known differences are:</p>
 <ul>
 <li>There is no concurrent rendering.</li>
-<li><code>Suspense</code> removes its content while the fallback is shown, and <code>Activity</code> while it is hidden, so their state is lost.</li>
-<li>The events of a portal reach the parents of its element in the page, not the parents of the component.</li>
+<li>The effects of what is hidden by <code>Suspense</code> or <code>Activity</code> aren't stopped, and run when something in it waits for the first time.</li>
+<li><code>onMouseEnter</code> and <code>onMouseLeave</code> follow the DOM tree, not the components, when there is a portal. The other events reach the parents of the component, as in React.</li>
 <li><code>hydrateRoot</code> draws the page again, instead of using what the server has made.</li>
 </ul>
 <hr>
@@ -487,7 +484,7 @@ The scripts run in the strict mode, and only see <code>module</code> and the glo
 </tr>
 <tr>
 <td><code>test/react-cases.jsx</code></td>
-<td>Components that should give the same result with React, in <code>Lilact</code> and in <code>lilact/react</code>.</td>
+<td>Components that should give the same result with React, in <code>Lilact</code> and in <code>lilact/react</code>. Some of them are random apps, that are changed in random ways.</td>
 </tr>
 <tr>
 <td><code>test/react-rules.jsx</code>, <code>test/react-libraries.jsx</code>, <code>test/react-kits.jsx</code></td>
@@ -571,7 +568,7 @@ The scripts run in the strict mode, and only see <code>module</code> and the glo
 <ul>
 <li><a href="#status"><span>Status</span></a></li></ul></div></details></div>
 <div class="site-menu">
-<nav class="tsd-navigation"><a href="modules.html">Lilact - v1.3.3</a>
+<nav class="tsd-navigation"><a href="modules.html">Lilact - v1.4.0</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">
 <li>Loading...</li></ul></nav></div></div></div><footer>
 <p class="tsd-generator">Generated using <a href="https://typedoc.org/" target="_blank">TypeDoc</a></p></footer>

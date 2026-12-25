@@ -30,6 +30,7 @@
 
 
 import { flushUpdates } from "./components.jsx";
+import { COMPONENT, CORE } from "./symbols.jsx";
 
 export class SyntheticEvent {
 	constructor(nativeEvent, currentTarget) {
@@ -96,10 +97,18 @@ const urgent_events = new Map;
 export function addUrgentEvents(types, update) {
 	for (const type of types) {
 		urgent_events.set(type, update);
-		window.addEventListener(type, () => update());
+		window.addEventListener(type, update);
 	}
 }
-addUrgentEvents(["input", "change"], flushUpdates);
+
+/** @ignore Makes the updates of a field that is changed by the user. If they don't accept the change, it is undone. */
+export function endChange(event) {
+	flushUpdates();
+
+	const field = event.composedPath()[0];
+	if (isChange(event.type, field)) field?.[COMPONENT]?.[CORE].restoreField();
+}
+addUrgentEvents(["input", "change"], endChange);
 
 export function wrapListener(fn, opts = {}) {
 	const { stopPropagationOnTrueReturn = false } = opts;
@@ -120,7 +129,7 @@ export function wrapListener(fn, opts = {}) {
 		}
 
 		// it doesn't reach the window
-		if (nativeEvent.cancelBubble) urgent_events.get(nativeEvent.type)?.();
+		if (nativeEvent.cancelBubble) urgent_events.get(nativeEvent.type)?.(nativeEvent);
 	};
 }
 
@@ -130,24 +139,21 @@ function isTypedField(element) {
 		(element?.tagName === "INPUT" && !["checkbox", "radio", "file"].includes(element.type));
 }
 
+// Both of the events are sent for every field.
+const isChange = (type, field) => (type === "input") === isTypedField(field);
+
 /**
- * Adds a listener for `onChange`. As in React, it is called on every change of a field while it is being typed in, and
- * not when it loses the focus. The other elements only have the `change` event of the browser.
+ * Makes the listener of `onChange`, for the `input` and `change` events. As in React, it is called on every change of a field
+ * while it is being typed in, and not when it loses the focus. The other elements only have the `change` event of the browser.
  * It also works for the elements that contain the fields.
  *
  * @ignore
  */
-export function addChangeListener(target, fn, options = {}) {
-	const listener = event => {
-		if ((event.nativeEvent.type === "input") !== isTypedField(event.target)) return;
-		event.type = "change";
-		return fn(event);
-	};
-
-	const detachers = ["input", "change"].map(type => addWrappedEventListener(target, type, listener, options));
-
-	return () => detachers.forEach(detach => detach());
-}
+export const changeListener = fn => event => {
+	if (!isChange(event.nativeEvent.type, event.target)) return;
+	event.type = "change";
+	return fn(event);
+};
 
 export function addWrappedEventListener(target, type, fn, options = {}) {
 	const handler = wrapListener(fn, options);

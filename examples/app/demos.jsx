@@ -34,6 +34,8 @@ export const groups = [
 				text: "The field is drawn first, and the long list follows it." },
 			{ name: "forwardref", title: "Refs and handles", uses: ["forwardRef", "useImperativeHandle", "useRef"],
 				text: "One component gives its element to its parent, and another one gives only what it wants to." },
+			{ name: "activity", title: "Activity", uses: ["Activity"],
+				text: "The tabs are hidden, not removed, so they keep what is in them." },
 			{ name: "external-store", title: "External store", uses: ["useSyncExternalStore"],
 				text: "Two components follow a plain object that is outside of them." },
 			{ name: "use", title: "Promises", uses: ["use", "Suspense", "ErrorBoundary"],

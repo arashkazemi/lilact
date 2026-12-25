@@ -1,7 +1,7 @@
 // Uses the API in TypeScript, to check types/lilact.d.ts by tsc: node test/types.mjs
 import Lilact, {
 	Component, PureComponent, StrictMode, ErrorBoundary, HashRouter, Link, NavLink, Provider, Route, Routes, Spinner, SplitPane, Suspense, Transition, checkTypes, createContext,
-	createRef, createRoot, use, useSyncExternalStore, forwardRef, lazy, memo, pauseUpdates, render, useActionState, useCallback, useContext, useEffect, useImperativeHandle, useLocalStorage,
+	Activity, Profiler, act, createRef, createRoot, flushSync, use, useEffectEvent, useFormStatus, useOptimistic, useSyncExternalStore, forwardRef, lazy, memo, pauseUpdates, render, useActionState, useCallback, useContext, useEffect, useImperativeHandle, useLocalStorage,
 	useMemo, useNavigate, useParams, useReducer, useRef, useSelector, useState, useTransition, type FC, type Node, type Ref,
 } from "lilact";
 import { createStore } from "redux";
@@ -118,3 +118,12 @@ useActionState((n: number) => n, "a");
 export const e7 = <Item name={1}/>;
 // @ts-expect-error
 export const e8: number = use(Theme);
+
+const Status = () => { const { pending, data } = useFormStatus(); return <button disabled={pending}>{String(data?.get("a"))}</button>; };
+const List = ({ items }: { items: string[] }) => {
+	const [shown, add] = useOptimistic(items, (all, item: string) => [...all, item]);
+	const log = useEffectEvent((text: string) => { flushSync(() => add(text)); });
+	return <Profiler id="list"><Activity mode="hidden"><Status/>{shown.join()}</Activity><button onClick={() => log("a")}/></Profiler>;
+};
+export const element = <List items={["a"]}/>;
+act(() => 5).then(x => x.toFixed());

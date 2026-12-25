@@ -39,11 +39,12 @@
 import * as Lilact from "lilact";
 
 export {
-	createRef, use, useCallback, useContext, useDeferredValue, useEffect, useId, useImperativeHandle, useInsertionEffect,
-	useLayoutEffect, useMemo, useReducer, useState, useSyncExternalStore, findDOMNode
+	Activity, Profiler, StrictMode, act, createRef, findDOMNode, flushSync, startTransition, use, useCallback, useContext, useDeferredValue, useEffect,
+	useEffectEvent, useFormStatus, useId, useImperativeHandle, useInsertionEffect, useLayoutEffect, useMemo, useOptimistic, useReducer,
+	useState, useSyncExternalStore, useTransition
 } from "lilact";
 
-const { CORE, MEMOIZED, shallowEqual, useCallback, useLayoutEffect, useState } = Lilact;
+const { COMPONENT, CORE, MEMOIZED, shallowEqual, useCallback, useLayoutEffect, useState, useTransition } = Lilact;
 
 export const version = "19.2.0"; // the one that it follows. the libraries look at it.
 
@@ -55,14 +56,15 @@ function update()
 	Lilact.flushUpdates();
 }
 
-Lilact.addUrgentEvents([
+const urgent_events = [
 	"click", "dblclick", "auxclick", "contextmenu", "mousedown", "mouseup", "pointerdown", "pointerup", "pointercancel", "touchstart", "touchend",
 	"touchcancel", "keydown", "keypress", "keyup", "focusin", "focusout", "submit", "reset", "copy", "cut", "paste", "dragstart", "dragend", "drop",
 	"beforeinput", "compositionstart", "compositionend"
-], ()=>queueMicrotask(update));
+];
+Lilact.addUrgentEvents(urgent_events, ()=>queueMicrotask(update));
 
-Lilact.addUrgentEvents(["input", "change"], ()=>{
-	Lilact.flushUpdates(); // the fields can't wait
+Lilact.addUrgentEvents(["input", "change"], event=>{
+	Lilact.endChange(event); // the fields can't wait
 	queueMicrotask(update);
 });
 
@@ -73,10 +75,7 @@ const [ELEMENT, PORTAL, FRAGMENT, FORWARD_REF, MEMO, LAZY, CONTEXT] =
 	["transitional.element", "portal", "fragment", "forward_ref", "memo", "lazy", "context"].map(x=>Symbol.for(`react.${x}`));
 
 export const Fragment = FRAGMENT;
-export const StrictMode = Lilact.StrictMode;
-export const Profiler = ({ children })=>children;
-export const Activity = ({ mode, children })=>mode==="hidden"? null : children; // its state isn't kept
-export const ViewTransition = Profiler;
+export const ViewTransition = Lilact.Profiler;
 
 export class Suspense extends Lilact.Suspense
 {
@@ -86,7 +85,7 @@ export class Suspense extends Lilact.Suspense
 function makeElement(type, key, props, $$typeof = ELEMENT)
 {
 	if(type===Lilact.Fragment) type = FRAGMENT;
-	const entity = type==="form" && typeof(props.action)==='function'? Form : type===FRAGMENT? Lilact.Fragment : typeof(type)==='object' && type?.Consumer? type.Provider : type;
+	const entity = type===FRAGMENT? Lilact.Fragment : typeof(type)==='object' && type?.Consumer? type.Provider : type;
 
 	return { $$typeof, type, key, props, entity, [CORE]: null };
 }
@@ -246,13 +245,6 @@ export const useRef = value=>Lilact.useRef(value);
 
 export const useDebugValue = ()=>{};
 
-export function useEffectEvent(callback)
-{
-	const latest = useRef(callback);
-	Lilact.useInsertionEffect(()=>{ latest.current = callback; });
-	return useCallback((...args)=>latest.current(...args), []);
-}
-
 export function useActionState(action, initial)
 {
 	const [state, setState] = useState(()=>initial);
@@ -273,71 +265,6 @@ export function useActionState(action, initial)
 	return [state, dispatch, is_pending];
 }
 
-// The transition whose function is running now, for useOptimistic. What is in it is called when the transition ends.
-let transition = null;
-
-function runTransition(callback)
-{
-	const [outer, own] = [transition, new Set];
-	let result;
-
-	transition = own;
-	try { result = callback(); }
-	finally { transition = outer; }
-
-	const end = ()=>{ for(const x of own) x(); };
-	if(Lilact.isThenable(result)) return result.then(value=>{ end(); return value; }, error=>{ end(); throw error; });
-
-	end();
-	return result;
-}
-
-export const startTransition = callback=>{ runTransition(callback); };
-
-export function useTransition()
-{
-	const [is_pending, start] = Lilact.useTransition();
-	return [is_pending, useCallback(callback=>{ start(()=>runTransition(callback)); }, [])];
-}
-
-export function useOptimistic(state, update = (state, value)=>typeof(value)==='function'? value(state) : value)
-{
-	const [values, setValues] = useState([]);
-
-	const add = useCallback(value=>{
-		const item = { value };
-		setValues(values=>[...values, item]);
-
-		const end = ()=>setValues(values=>values.filter(x=>x!==item));
-		if(transition) transition.add(end);
-		else end();
-	}, []);
-
-	return [values.reduce((state, { value })=>update(state, value), state), add];
-}
-
-const FormStatus = createContext({ pending: false, data: null, method: null, action: null });
-
-export const useFormStatus = ()=>Lilact.useContext(FormStatus);
-
-// What is drawn for a form whose action is a function.
-function Form({ action, ...props })
-{
-	const [pending, start] = useTransition();
-	const [data, setData] = useState(null);
-
-	const submit = data=>new Promise(resolve=>{
-		setData(data);
-		start(async ()=>{
-			try { await action(data); }
-			finally { resolve(); }
-		});
-	});
-	const value = pending? { pending, data, method: "post", action } : { pending, data: null, method: null, action: null };
-
-	return createElement(FormStatus.Provider, { value }, { ...createElement("form", props), props: { ...props, action: submit } });
-}
-
 export { useActionState as useFormState }; // its older name, in react-dom
 
 /** For what is made by the compiler of React, that imports it from react/compiler-runtime. */
@@ -351,19 +278,51 @@ export const cache = callback=>callback;
 export const cacheSignal = ()=>null;
 export const captureOwnerStack = ()=>null;
 
-export async function act(callback)
-{
-	const result = await callback();
-	Lilact.flushUpdates();
-	return result;
-}
-
 
 // react-dom
 
 export function createPortal(children, container, key)
 {
+	watchPortals();
 	return makeElement(Lilact.Portal, keyFrom(key), { children, view: container }, PORTAL);
+}
+
+let is_watching = false;
+
+// In React, the events of a portal also reach the parents of its component, wherever they are in the page.
+function watchPortals()
+{
+	if(is_watching) return;
+	is_watching = true;
+
+	for(const type of [
+		...urgent_events, "input", "change", "mousemove", "mouseover", "mouseout", "pointermove", "pointerover", "pointerout", "touchmove", "wheel",
+		"drag", "dragenter", "dragleave", "dragover", "animationstart", "animationiteration", "animationend", "transitionend", "compositionupdate"
+	]) {
+		window.addEventListener(type, event=>sendToParents(event, true), true);
+		window.addEventListener(type, event=>sendToParents(event, false));
+	}
+}
+
+function sendToParents(event, is_capture)
+{
+	const path = event.composedPath();
+	const parents = [];
+	let is_outside = false;
+
+	for(let core = path.find(x=>x[COMPONENT])?.[COMPONENT][CORE]; core; core = core.parent) {
+		if(core.portal) is_outside = true;
+		else if(is_outside && core.listeners && !path.includes(core.element)) parents.push(core);
+	}
+	if(is_capture) parents.reverse();
+
+	for(const { element, listeners } of parents) {
+		for(const x of Object.values(listeners)) {
+			if(x.is_capture===is_capture && x.types.includes(event.type)) Lilact.wrapListener(x.listener).call(element, event);
+		}
+		if(event.cancelBubble) break;
+	}
+	if(parents.length) queueMicrotask(update);
 }
 
 export const createRoot = container=>{
@@ -379,13 +338,6 @@ export function hydrateRoot(container, element)
 	return root;
 }
 
-export function flushSync(callback)
-{
-	const result = callback?.();
-	Lilact.flushUpdates();
-	return result;
-}
-
 export const unstable_batchedUpdates = (callback, ...args)=>callback(...args);
 
 export const requestFormReset = form=>{ form.reset(); };
@@ -395,16 +347,17 @@ const ignore = ()=>{};
 export { ignore as addTransitionType, ignore as preconnect, ignore as prefetchDNS, ignore as preinit, ignore as preinitModule, ignore as preload, ignore as preloadModule };
 
 const React = {
-	version, Activity, Children, Component, Fragment, Profiler, PureComponent, StrictMode, Suspense, ViewTransition, act, addTransitionType: ignore, cache, cacheSignal, captureOwnerStack,
-	cloneElement, createContext, createElement, createPortal, createRoot, flushSync, forwardRef, hydrateRoot, isValidElement, jsx, jsxs: jsx,
-	jsxDEV: jsx, lazy, memo, preconnect: ignore, prefetchDNS: ignore, preinit: ignore, preinitModule: ignore, preload: ignore,
-	preloadModule: ignore, requestFormReset, startTransition, unstable_batchedUpdates, useActionState, useDebugValue, useEffectEvent,
-	useFormState: useActionState, useFormStatus, useOptimistic, useRef, useTransition
+	version, Children, Component, Fragment, PureComponent, Suspense, ViewTransition, addTransitionType: ignore, cache, cacheSignal,
+	captureOwnerStack, cloneElement, createContext, createElement, createPortal, createRoot, forwardRef, hydrateRoot, isValidElement, jsx,
+	jsxs: jsx, jsxDEV: jsx, lazy, memo, preconnect: ignore, prefetchDNS: ignore, preinit: ignore, preinitModule: ignore, preload: ignore,
+	preloadModule: ignore, requestFormReset, unstable_batchedUpdates, useActionState, useDebugValue, useFormState: useActionState, useRef
 };
 
+// the ones that are the same in Lilact
 for(const name of [
-	"createRef", "use", "useCallback", "useContext", "useDeferredValue", "useEffect", "useId", "useImperativeHandle", "useInsertionEffect",
-	"useLayoutEffect", "useMemo", "useReducer", "useState", "useSyncExternalStore", "findDOMNode"
+	"Activity", "Profiler", "StrictMode", "act", "createRef", "findDOMNode", "flushSync", "startTransition", "use", "useCallback", "useContext",
+	"useDeferredValue", "useEffect", "useEffectEvent", "useFormStatus", "useId", "useImperativeHandle", "useInsertionEffect", "useLayoutEffect",
+	"useMemo", "useOptimistic", "useReducer", "useState", "useSyncExternalStore", "useTransition"
 ]) React[name] = Lilact[name];
 
 export default React;

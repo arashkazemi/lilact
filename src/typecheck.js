@@ -63,6 +63,10 @@ function useCallback<T>(f:T,d:any):T
 function useEffect(f:()=>any,d?:any):void
 function useLayoutEffect(f:()=>any,d?:any):void
 function useInsertionEffect(f:()=>any,d?:any):void
+function useEffectEvent<T>(f:T):T
+function useOptimistic<S>(x:S,f?:any):[S,(x:any)=>void]
+function useFormStatus():{pending:boolean,data:any,method:any,action:any}
+function flushSync<T>(f:()=>T):T
 function useReducer<S,A>(f:(s:S,a:A)=>S,x:S,g?:any):[S,(a:A)=>void]
 function useId(x?:string):string
 function useDeferredValue<T>(x:T):T

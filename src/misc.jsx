@@ -116,6 +116,36 @@ export function StrictMode({children})
 }
 
 /**
+ * Only draws its children. It exists for compatibility with React, and `onRender` isn't called, like in the production build
+ * of React.
+ *
+ * @param {Object} props
+ * @param {any} props.children - What is drawn.
+ */
+export function Profiler({children})
+{
+	return children;
+}
+
+/**
+ * Hides its children without removing them, so their states and what is typed in their fields are kept.
+ *
+ * Unlike React, their effects are not stopped while they are hidden.
+ *
+ * @param {Object} props
+ * @param {string} [props.mode="visible"] - `visible` or `hidden`.
+ * @param {any} props.children - What is shown or hidden.
+ *
+ * @example
+ * <Activity mode={tab === "form" ? "visible" : "hidden"}><Form/></Activity>
+ */
+export function Activity({children, mode})
+{
+	this[CORE].setHidden(mode==='hidden');
+	return children;
+}
+
+/**
  * Creates a ref object, that is usually kept in a class component. The function components should use
  * {@link hooks.useRef}, as this one makes a new object every time.
  *
@@ -153,7 +183,7 @@ Portal.displayName = "Portal";
  *
  * - They accept `props.children`, or anything that can be drawn.
  * - The nested arrays are flattened, and what draws nothing is left out: `null`, `undefined` and the booleans.
- * - The texts and the numbers are given as strings.
+ * - The texts and the numbers are given as they are.
  */
 export const Children = {
   /**
@@ -177,7 +207,7 @@ export const Children = {
       return;
     }
 
-    out.push(typeof input === "object" ? input[TEXT] ?? input : typeof input === "function" ? input : String(input));
+    out.push(input[TEXT] ?? input);
   },
 
   /**
@@ -405,7 +435,12 @@ export function isEmpty(value)  {
 
 /** @ignore Compares the props shallowly. The children are always in a new array, so their members are compared. */
 export const isSameProps = (props, next_props)=>
-	shallowEqual(props, next_props, "children") && shallowEqual(props?.children, next_props?.children);
+	shallowEqual(props, next_props, "children") && isSameChildren(props?.children, next_props?.children);
+
+const isSameChildren = (list, next_list)=>
+	Array.isArray(list) && Array.isArray(next_list)
+		? list.length===next_list.length && list.every((x, i)=>Object.is(x, next_list[i]) || x?.[TEXT]!==undefined && x[TEXT]===next_list[i]?.[TEXT])
+		: Object.is(list, next_list);
 
 /**
  * Determines whether two values are shallowly equal.

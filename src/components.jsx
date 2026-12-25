@@ -112,6 +112,44 @@ export function processEffects()
 	}
 }
 
+/**
+ * Calls a function, and draws the updates that it requests before returning. Use it when the changed page is needed
+ * immediately, like to scroll to a new element.
+ *
+ * @param {Function} callback - Sets the states.
+ * @returns {any} What the function returns.
+ *
+ * @example
+ * flushSync(() => setItems([...items, item]));
+ * list.current.lastChild.scrollIntoView();
+ */
+export function flushSync(callback)
+{
+	const result = callback?.();
+	flushUpdates();
+	return result;
+}
+
+/**
+ * Calls a function, and waits until its updates are drawn and their effects are run. It is for the tests.
+ *
+ * @param {Function} callback - It can be asynchronous.
+ * @returns {Promise} What the function returns.
+ *
+ * @example
+ * await act(() => button.click());
+ */
+export async function act(callback)
+{
+	const result = await callback();
+
+	flushUpdates();
+	runPassiveEffects();
+	flushUpdates();
+
+	return result;
+}
+
 const waiting_effects = [];
 
 /** @ignore Runs the passive effects that are waiting for the next frame. */
@@ -139,7 +177,7 @@ function prepareChildren(children)
 	children.forEach((ch, i)=>{
 		if(ch===undefined || ch===null || typeof(ch)==='boolean') return;
 		slots.push(i);
-		prepared.push(['string', 'number', 'bigint'].includes(typeof(ch))? { [TEXT]: String(ch) } : ch);
+		prepared.push(['string', 'number', 'bigint'].includes(typeof(ch))? { [TEXT]: ch } : ch);
 	});
 
 	if(prepared.length!==children.length) prepared[SLOTS] = slots;
@@ -472,6 +510,7 @@ export class RootComponent extends HTMLComponent
  */
 export function createComponent(entity, props, ...children)
 {
+	const type = entity;
 	if(typeof(entity)==='object' && entity?.Consumer) entity = entity.Provider; // a context
 	if (typeof(entity)!=='string' && typeof(entity)!=='function' )
 	{
@@ -481,10 +520,12 @@ export function createComponent(entity, props, ...children)
 	}
 
 	props = { ...props }; // the given object may be frozen, or shared by several elements
+	const key = props.key ?? null;
 	props.key ??= generateComponentKey(entity);
 	props.children = prepareChildren(children.length? children : props.children);
 
-	return { entity, props, [CORE]: null };
+	// type and key are for the code that is written for React
+	return { entity, type, key, props, [CORE]: null };
 }
 
 /**
@@ -615,7 +656,7 @@ export function cloneComponent(component, propsPatch, ...children)
 {
 	if(!component?.entity) throw new Error("Only an element can be cloned.");
 
-	const cc = { entity: component.entity, props: {...component.props, ...propsPatch }, [CORE]: null };
+	const cc = { ...component, props: {...component.props, ...propsPatch }, key: propsPatch?.key ?? component.key, [CORE]: null };
 
 	cc.props.children = prepareChildren(children.length? children : cc.props.children);
 

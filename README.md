@@ -25,7 +25,7 @@ If you find Lilact useful, please consider sponsoring. Your support funds ongoin
 
 ## Overview
 
-`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `172kb` minified and around `61kb` gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The [bundled projects](#without-the-transpiler) can leave out the last two, and use a version that is around `103kb` minified and `36kb` gzipped. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
+`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `176kb` minified and around `63kb` gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The [bundled projects](#without-the-transpiler) can leave out the last two, and use a version that is around `106kb` minified and `38kb` gzipped. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
 
 `Lilact` is very fast, uses minimal resources, and handles memory very efficiently.
 
@@ -51,9 +51,9 @@ There is a `transpile.js` helper in the `bin` directory to demonstrate how to us
 
 | | |
 | --- | --- |
-| Hooks | `useState`, `useReducer`, `useEffect`, `useLayoutEffect`, `useInsertionEffect`, `useRef`, `useImperativeHandle`, `useMemo`, `useCallback`, `useContext`, `useSyncExternalStore`, `useId`, `useTransition`, `useDeferredValue`, `useActionState`, `useDebugValue`, and `use` |
-| Components | `Component`, `PureComponent`, `Fragment`, `Suspense`, `StrictMode` |
-| Functions | `createRoot`, `createElement`, `cloneElement`, `isValidElement`, `createContext`, `createRef`, `createPortal`, `forwardRef`, `memo`, `lazy`, `startTransition`, `Children` |
+| Hooks | `useState`, `useReducer`, `useEffect`, `useLayoutEffect`, `useInsertionEffect`, `useRef`, `useImperativeHandle`, `useMemo`, `useCallback`, `useContext`, `useSyncExternalStore`, `useId`, `useTransition`, `useDeferredValue`, `useActionState`, `useFormStatus`, `useOptimistic`, `useEffectEvent`, `useDebugValue`, and `use` |
+| Components | `Component`, `PureComponent`, `Fragment`, `Suspense`, `Activity`, `StrictMode`, `Profiler` |
+| Functions | `createRoot`, `createElement`, `cloneElement`, `isValidElement`, `createContext`, `createRef`, `createPortal`, `forwardRef`, `memo`, `lazy`, `startTransition`, `flushSync`, `act`, `Children` |
 
 What is not available, and what works in another way, is listed in [Differences from React](#differences-from-react). There is also an entry for the [libraries of React](#libraries-of-react).
 
@@ -442,45 +442,42 @@ Lilact.resolver = path => files[path];
 
 ## Differences from React
 
-The tests draw the same components with React 19 and with `Lilact`, and compare the pages and the order of the calls after every step. These are the differences that are known:
-
-**Rendering**
-
-- The updates of an event are drawn together shortly after it, and the ones of `input` and `change` events at once. There is no concurrent rendering, and `startTransition` doesn't change the priority of the updates.
-- When a component without an element of its own is updated, the ones that are beside it may be rendered too. Use `memo` if this is expensive.
-- `Suspense` removes its content while the fallback is shown, so the state of what was already there is lost. It also has `minDelay` and `minShowTime`, to prevent the flickers.
-- `StrictMode` only draws its children.
+The tests draw the same components with React 19 and with `Lilact`, and compare the pages and the order of the calls after every step. Some of them are made randomly. These are the differences that are known:
 
 **Elements and props**
 
-- `props.children` is always an array, even if there is one child, or a text, or a function. Use `Children`, or `children[0]` for a function.
-- `props.key` can be read, and the type of an element is in `element.entity`, not in `element.type`.
-- `Children` and `isValidElement` work as in React, but the numbers are given as strings, and what draws nothing is left out.
-- `memo` and `PureComponent` compare the members of the children too, as they are always in a new array.
+- `props.children` is always an array, even if there is one child, or a text, or a function. Use `Children`, or `children[0]` for a function. When a component is given a second child after a list, the items of the list keep their state, while React starts them over.
+- `props.key` can be read, and is also in `element.key`.
+- `Children` leaves out what draws nothing, and doesn't change the keys.
 - A `ref` on a function component without `forwardRef` gets the component instance.
 - A `ref` function isn't called with `null` when another function takes its place in the same element. If it returns a cleanup function, that is called.
 
-**Events and fields**
+**Rendering**
 
-- Events propagate in the DOM tree, also from a portal. `onFocus` and `onBlur` don't propagate. Use `onFocusIn` and `onFocusOut` on the parents.
+- The updates of an event are drawn together shortly after it, and the ones of `input` and `change` events at once. Use `flushSync` if you need them immediately. There is no concurrent rendering, and `startTransition` doesn't change the priority of the updates.
+- When something in `Suspense` waits for the first time, what is beside it is already in the page, hidden, and its effects run. `Suspense` also has `minDelay` and `minShowTime`, to prevent the flickers.
+- The effects of what is hidden by `Suspense` or `Activity` aren't stopped.
+- `StrictMode` and `Profiler` only draw their children.
+
+**Events and forms**
+
+- Events propagate in the DOM tree, also from a portal.
 - The function in the `action` of a form receives the submit event, not the `FormData`. The one that `useActionState` returns is only for the `action` of a form, and gives the `FormData` to your function.
-- A field with a fixed `value` can still be edited by the user until it is rendered again.
 
 **Classes and hooks**
 
 - `componentDidUpdate`, `componentWillReceiveProps` and `componentWillUpdate` are also called for the first render.
 - The dependencies of the hooks can also be an object.
-- When a component is removed, the effects of its children are cleaned before its own.
 
-**Not available:** `Activity`, `Profiler`, `useEffectEvent`, `useOptimistic`, `useFormStatus`, `flushSync`, `act`, and the rendering on the server.
+**Not available:** concurrent rendering, and the rendering on the server.
 
-Most of these don't matter for your own components. The libraries that are made for React depend on some of them, so there is a separate entry for them:
+Most of these don't matter for your own components, but the libraries that are made for React depend on some of them. So there is a separate entry for them:
 
 ---
 
 ## Libraries of React
 
-`lilact/react` takes the place of `react` and `react-dom`, for the libraries that are made for React. It is only `5kb` gzipped, as it uses the same `Lilact` with the elements, `children`, keys, refs, classes and events of React. It also has the functions that are listed above as not available, except the rendering on the server.
+`lilact/react` takes the place of `react` and `react-dom`, for the libraries that are made for React. It is only `5kb` gzipped, as it uses the same `Lilact` with the elements, `children`, keys, refs, classes, forms and events of React.
 
 With `lilact-bundler`, add `--react`:
 
@@ -544,8 +541,8 @@ These are in the tests, and are compared with React 19 after every step:
 The known differences are:
 
 - There is no concurrent rendering.
-- `Suspense` removes its content while the fallback is shown, and `Activity` while it is hidden, so their state is lost.
-- The events of a portal reach the parents of its element in the page, not the parents of the component.
+- The effects of what is hidden by `Suspense` or `Activity` aren't stopped, and run when something in it waits for the first time.
+- `onMouseEnter` and `onMouseLeave` follow the DOM tree, not the components, when there is a portal. The other events reach the parents of the component, as in React.
 - `hydrateRoot` draws the page again, instead of using what the server has made.
 
 ---
@@ -574,7 +571,7 @@ The first run of the tests needs `npx playwright install chromium`. They have th
 | | |
 | --- | --- |
 | `test/cases.js` | `Lilact` itself, in the page. To check any other browser, serve the root of the repository, and open `test/` in it. |
-| `test/react-cases.jsx` | Components that should give the same result with React, in `Lilact` and in `lilact/react`. |
+| `test/react-cases.jsx` | Components that should give the same result with React, in `Lilact` and in `lilact/react`. Some of them are random apps, that are changed in random ways. |
 | `test/react-rules.jsx`, `test/react-libraries.jsx`, `test/react-kits.jsx` | The same for `lilact/react`: its own rules, the libraries, and the collections of components, that are used by the mouse and the keyboard. |
 | `test/runtime.js` | The version without the transpiler. Open `test/runtime.html` to run it. |
 | `test/bundler.mjs` | `lilact-bundler`, and the files of `dist`. |

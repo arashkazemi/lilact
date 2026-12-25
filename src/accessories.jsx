@@ -30,7 +30,7 @@
 
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useImperativeHandle, useCallback } from "./hooks.jsx";
-import { Children, forwardRef, isThenable } from "./misc.jsx";
+import { Activity, Children, forwardRef, isThenable } from "./misc.jsx";
 
 import {Component} from "./components.jsx";
 
@@ -272,10 +272,11 @@ export class Suspense extends Component
 
 /** @ignore */
 	render() {
-		if (this.state.showingFallback) {
-			return <>{this.props.fallback}</>;
-		}
-		return <>{this.props.children}</>;
+		const { showingFallback } = this.state;
+		return <>
+			<Activity mode={showingFallback ? "hidden" : "visible"}>{this.props.children}</Activity>
+			{showingFallback && <>{this.props.fallback}</>}
+		</>;
 	}
 }
 

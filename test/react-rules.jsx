@@ -130,6 +130,24 @@ export const rules = {
 		log(root.textContent, [...document.body.children].map(x => x.tagName + (x === root ? "" : x.textContent)).slice(-3).join());
 	},
 
+	async "portals: the events reach the parents of the component"({ draw, log, wait }) {
+		const target = document.createElement("section");
+		document.body.append(target);
+		const show = (name, stop) => e => { log(name, e.type, e.target.id, e.currentTarget.tagName); if (stop) e.stopPropagation(); };
+		const App = ({ stop }) => { const [n, setN] = useState(0); return <main onClick={show("main")} onClickCapture={show("main capture")} onFocus={show("main")} onChange={show("main")}>
+			<article onClick={() => setN(n + 1)}>{n}{createPortal(<div onClick={show("div", stop)} onClickCapture={show("div capture")}><button id="in" onClick={show("button")}/><input id="field" onChange={() => {}}/></div>, target)}</article><button id="out"/>
+		</main>; };
+		const send = async (id, event) => { document.getElementById(id).dispatchEvent(event); await wait(); };
+		await draw(<App/>);
+		await send("in", new MouseEvent("click", { bubbles: true }));
+		await send("out", new MouseEvent("click", { bubbles: true }));
+		document.getElementById("field").focus(); await wait();
+		await draw(<App stop/>);
+		await send("in", new MouseEvent("click", { bubbles: true }));
+		await draw(null);
+		target.remove();
+	},
+
 	async "the other hooks and components"({ draw, log }) {
 		const App = ({ a }) => {
 			const event = useEffectEvent(() => { log("event", a); });

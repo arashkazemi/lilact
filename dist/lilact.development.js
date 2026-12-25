@@ -1925,9 +1925,11 @@ var ComponentCache = class {
 // .tmp/src/misc.jsx
 var misc_exports = {};
 __export(misc_exports, {
+  Activity: () => Activity,
   Children: () => Children,
   Fragment: () => Fragment2,
   Portal: () => Portal,
+  Profiler: () => Profiler,
   StrictMode: () => StrictMode,
   createRef: () => createRef,
   deepEqual: () => deepEqual,
@@ -1972,6 +1974,13 @@ Fragment2.displayName = "Fragment";
 function StrictMode({ children }) {
   return children;
 }
+function Profiler({ children }) {
+  return children;
+}
+function Activity({ children, mode }) {
+  this[CORE].setHidden(mode === "hidden");
+  return children;
+}
 function createRef() {
   return { current: null };
 }
@@ -1999,7 +2008,7 @@ var Children = {
       for (const v of input) this._flattenInto(out, v);
       return;
     }
-    out.push(typeof input === "object" ? input[TEXT] ?? input : typeof input === "function" ? input : String(input));
+    out.push(input[TEXT] ?? input);
   },
   /**
    * Converts an iterable children collection into a flat array,
@@ -2157,7 +2166,8 @@ function isEmpty(value) {
   for (let i in value) return false;
   return true;
 }
-var isSameProps = (props, next_props) => shallowEqual(props, next_props, "children") && shallowEqual(props?.children, next_props?.children);
+var isSameProps = (props, next_props) => shallowEqual(props, next_props, "children") && isSameChildren(props?.children, next_props?.children);
+var isSameChildren = (list, next_list) => Array.isArray(list) && Array.isArray(next_list) ? list.length === next_list.length && list.every((x, i) => Object.is(x, next_list[i]) || x?.[TEXT] !== void 0 && x[TEXT] === next_list[i]?.[TEXT]) : Object.is(list, next_list);
 var shallowEqual = (source, target, ignore) => {
   if (Object.is(source, target)) {
     return true;
@@ -2250,6 +2260,7 @@ __export(hooks_exports, {
   createContext: () => createContext,
   findContext: () => findContext,
   readContext: () => readContext,
+  runTransition: () => runTransition,
   startTransition: () => startTransition,
   use: () => use,
   useActionState: () => useActionState,
@@ -2258,6 +2269,8 @@ __export(hooks_exports, {
   useDebugValue: () => useDebugValue,
   useDeferredValue: () => useDeferredValue,
   useEffect: () => useEffect,
+  useEffectEvent: () => useEffectEvent,
+  useFormStatus: () => useFormStatus,
   useHook: () => useHook,
   useId: () => useId,
   useImperativeHandle: () => useImperativeHandle,
@@ -2265,6 +2278,7 @@ __export(hooks_exports, {
   useLayoutEffect: () => useLayoutEffect,
   useLocalStorage: () => useLocalStorage,
   useMemo: () => useMemo,
+  useOptimistic: () => useOptimistic,
   useReducer: () => useReducer,
   useRef: () => useRef,
   useState: () => useState,
@@ -2422,7 +2436,7 @@ function useTransition() {
       }
       hk2.count++;
       try {
-        return await fn();
+        return await runTransition(fn);
       } finally {
         hk2.count--;
         if (hk2.count === 0) {
@@ -2542,13 +2556,12 @@ function useActionState(action, initialState) {
     hk.state = initialState;
     hk.form_action = (event) => {
       event.preventDefault();
-      tran_start_func(
+      return tran_start_func(
         async () => {
           const form_data = new FormData(event.target, event.submitter);
           hk.state = await hk.action(hk.state, form_data);
         }
       );
-      return false;
     };
   }
   hk.action = action;
@@ -2632,7 +2645,56 @@ function useDebugValue(val, formatter = (x) => x) {
   }
 }
 function startTransition(transition) {
-  transition();
+  runTransition(transition);
+}
+var transition_ends = null;
+function runTransition(callback) {
+  const outer = transition_ends;
+  const own = transition_ends = /* @__PURE__ */ new Set();
+  const end = () => {
+    for (const x of own) x();
+  };
+  let result;
+  try {
+    result = callback();
+  } finally {
+    transition_ends = outer;
+    if (!isThenable(result)) end();
+  }
+  return isThenable(result) ? result.then((value) => {
+    end();
+    return value;
+  }, (error2) => {
+    end();
+    throw error2;
+  }) : result;
+}
+function useOptimistic(state, update = (state2, value) => typeof value === "function" ? value(state2) : value) {
+  const [values, setValues] = useState([]);
+  const add = useCallback((value) => {
+    const item = { value };
+    setValues((values2) => [...values2, item]);
+    const end = () => setValues((values2) => values2.filter((x) => x !== item));
+    if (transition_ends) transition_ends.add(end);
+    else end();
+  }, []);
+  return [values.reduce((state2, { value }) => update(state2, value), state), add];
+}
+var NO_FORM_STATUS = { pending: false, data: null, method: null, action: null };
+function useFormStatus() {
+  const reader = lilact_default.current_component[0];
+  let form = reader.parent;
+  while (form && form.entity !== "form") form = form.parent;
+  if (!form) return NO_FORM_STATUS;
+  (form.status_readers ??= /* @__PURE__ */ new Set()).add(reader);
+  return form.form_status ?? NO_FORM_STATUS;
+}
+function useEffectEvent(callback) {
+  const latest = useRef(callback);
+  useInsertionEffect(() => {
+    latest.current = callback;
+  });
+  return useCallback((...args) => latest.current(...args), []);
 }
 
 // .tmp/src/errors.jsx
@@ -3913,6 +3975,10 @@ function useCallback<T>(f:T,d:any):T
 function useEffect(f:()=>any,d?:any):void
 function useLayoutEffect(f:()=>any,d?:any):void
 function useInsertionEffect(f:()=>any,d?:any):void
+function useEffectEvent<T>(f:T):T
+function useOptimistic<S>(x:S,f?:any):[S,(x:any)=>void]
+function useFormStatus():{pending:boolean,data:any,method:any,action:any}
+function flushSync<T>(f:()=>T):T
 function useReducer<S,A>(f:(s:S,a:A)=>S,x:S,g?:any):[S,(a:A)=>void]
 function useId(x?:string):string
 function useDeferredValue<T>(x:T):T
@@ -5679,10 +5745,11 @@ var error = null;
 var events_exports = {};
 __export(events_exports, {
   SyntheticEvent: () => SyntheticEvent,
-  addChangeListener: () => addChangeListener,
   addUrgentEvents: () => addUrgentEvents,
   addWrappedEventListener: () => addWrappedEventListener,
+  changeListener: () => changeListener,
   createSyntheticEvent: () => createSyntheticEvent,
+  endChange: () => endChange,
   releaseSyntheticEvent: () => releaseSyntheticEvent,
   wrapListener: () => wrapListener
 });
@@ -5694,6 +5761,7 @@ __export(components_exports, {
   HTMLComponent: () => HTMLComponent,
   PureComponent: () => PureComponent,
   RootComponent: () => RootComponent,
+  act: () => act,
   cloneComponent: () => cloneComponent,
   cloneElement: () => cloneElement,
   createComponent: () => createComponent2,
@@ -5703,6 +5771,7 @@ __export(components_exports, {
   createRoot: () => createRoot,
   current_component: () => current_component,
   effect_timeout: () => effect_timeout,
+  flushSync: () => flushSync,
   flushUpdates: () => flushUpdates,
   insertion_effects: () => insertion_effects,
   layout_effects: () => layout_effects,
@@ -5758,6 +5827,18 @@ function processEffects() {
     setTimeout(runPassiveEffects, 100);
   }
 }
+function flushSync(callback) {
+  const result = callback?.();
+  flushUpdates();
+  return result;
+}
+async function act(callback) {
+  const result = await callback();
+  flushUpdates();
+  runPassiveEffects();
+  flushUpdates();
+  return result;
+}
 var waiting_effects = [];
 function runPassiveEffects() {
   for (const effects of waiting_effects.splice(0)) runEffects(effects);
@@ -5774,7 +5855,7 @@ function prepareChildren(children) {
   children.forEach((ch, i) => {
     if (ch === void 0 || ch === null || typeof ch === "boolean") return;
     slots.push(i);
-    prepared.push(["string", "number", "bigint"].includes(typeof ch) ? { [TEXT]: String(ch) } : ch);
+    prepared.push(["string", "number", "bigint"].includes(typeof ch) ? { [TEXT]: ch } : ch);
   });
   if (prepared.length !== children.length) prepared[SLOTS] = slots;
   return prepared;
@@ -5962,6 +6043,7 @@ var RootComponent = class extends HTMLComponent {
   }
 };
 function createComponent2(entity, props, ...children) {
+  const type = entity;
   if (typeof entity === "object" && entity?.Consumer) entity = entity.Provider;
   if (typeof entity !== "string" && typeof entity !== "function") {
     if (!entity?.[MEMOIZED]) {
@@ -5969,9 +6051,10 @@ function createComponent2(entity, props, ...children) {
     }
   }
   props = { ...props };
+  const key = props.key ?? null;
   props.key ??= generateComponentKey(entity);
   props.children = prepareChildren(children.length ? children : props.children);
-  return { entity, props, [CORE]: null };
+  return { entity, type, key, props, [CORE]: null };
 }
 function createRoot(element2) {
   let root;
@@ -6005,7 +6088,7 @@ function createPortal(children, element2) {
 }
 function cloneComponent(component, propsPatch, ...children) {
   if (!component?.entity) throw new Error("Only an element can be cloned.");
-  const cc = { entity: component.entity, props: { ...component.props, ...propsPatch }, [CORE]: null };
+  const cc = { ...component, props: { ...component.props, ...propsPatch }, key: propsPatch?.key ?? component.key, [CORE]: null };
   cc.props.children = prepareChildren(children.length ? children : cc.props.children);
   return cc;
 }
@@ -6107,10 +6190,15 @@ var urgent_events = /* @__PURE__ */ new Map();
 function addUrgentEvents(types, update) {
   for (const type of types) {
     urgent_events.set(type, update);
-    window.addEventListener(type, () => update());
+    window.addEventListener(type, update);
   }
 }
-addUrgentEvents(["input", "change"], flushUpdates);
+function endChange(event) {
+  flushUpdates();
+  const field = event.composedPath()[0];
+  if (isChange(event.type, field)) field?.[COMPONENT]?.[CORE].restoreField();
+}
+addUrgentEvents(["input", "change"], endChange);
 function wrapListener(fn, opts = {}) {
   const { stopPropagationOnTrueReturn = false } = opts;
   return function handler(nativeEvent) {
@@ -6126,21 +6214,18 @@ function wrapListener(fn, opts = {}) {
     } finally {
       releaseSyntheticEvent(event);
     }
-    if (nativeEvent.cancelBubble) urgent_events.get(nativeEvent.type)?.();
+    if (nativeEvent.cancelBubble) urgent_events.get(nativeEvent.type)?.(nativeEvent);
   };
 }
 function isTypedField(element2) {
   return element2?.tagName === "TEXTAREA" || element2?.tagName === "INPUT" && !["checkbox", "radio", "file"].includes(element2.type);
 }
-function addChangeListener(target, fn, options = {}) {
-  const listener = (event) => {
-    if (event.nativeEvent.type === "input" !== isTypedField(event.target)) return;
-    event.type = "change";
-    return fn(event);
-  };
-  const detachers = ["input", "change"].map((type) => addWrappedEventListener(target, type, listener, options));
-  return () => detachers.forEach((detach) => detach());
-}
+var isChange = (type, field) => type === "input" === isTypedField(field);
+var changeListener = (fn) => (event) => {
+  if (!isChange(event.nativeEvent.type, event.target)) return;
+  event.type = "change";
+  return fn(event);
+};
 function addWrappedEventListener(target, type, fn, options = {}) {
   const handler = wrapListener(fn, options);
   target.addEventListener(type, handler, options);
@@ -6462,6 +6547,7 @@ var pass = null;
 var committing = null;
 var is_reloading = false;
 var is_removing = false;
+var is_hiding_used = false;
 var beginPass = () => ({
   undos: [],
   // functions that restore the cores
@@ -6509,13 +6595,17 @@ function depthOf(core) {
   return depth;
 }
 function markPath(core, end) {
-  for (; core && core !== end; core = core.parent) core[core.is_react ? "must_pass" : "must_render"] = true;
+  for (; core && core !== end; core = core.parent) core.must_pass = true;
 }
 var paused_count = 0;
+function holderOf(core) {
+  if (!paused_count) return;
+  while (core && !core.held_updates) core = core.parent;
+  return core;
+}
+var isHeld = (core) => Boolean(holderOf(core));
 function holdUpdate(core, is_reload) {
-  if (!paused_count) return false;
-  let holder = core;
-  while (holder && !holder.held_updates) holder = holder.parent;
+  const holder = holderOf(core);
   if (!holder) return false;
   holder.held_updates.set(core, is_reload || holder.held_updates.get(core));
   return true;
@@ -6606,6 +6696,17 @@ var ComponentCore = class {
   change(func) {
     (pass ?? committing).changes.push([this, func]);
   }
+  // Hides what is in it, or shows it again. See Activity.
+  setHidden(is_hidden) {
+    const { is_hidden_outlet } = this;
+    if (Boolean(is_hidden_outlet) === is_hidden) return;
+    onRollBack(() => {
+      this.is_hidden_outlet = is_hidden_outlet;
+    });
+    this.is_hidden_outlet = is_hidden;
+    is_hiding_used = true;
+    this.change(() => forElements(this.outlet, updateVisibility));
+  }
   // The same, but it is called after all of the elements are in the document.
   afterChanges(func) {
     this.change(() => this.change(func));
@@ -6624,7 +6725,7 @@ var ComponentCore = class {
     return [...held_updates];
   }
   // TODO: should componentDidUpdate be called after arranging/appending the outlet or before?
-  apply(next_props = this.next_props ?? this.props, is_same = false) {
+  apply(next_props = this.next_props ?? this.props, is_same = false, element_props = this.element_props) {
     if (!pass) {
       this.next_props = next_props;
       return throwAll(renderCores([this]));
@@ -6636,10 +6737,12 @@ var ComponentCore = class {
     }
     const start = savePoint();
     const { is_updated, must_render, must_pass, is_recovering, is_refreshing, rendered_entity, props, state, context, element: element2, outlet, rendered } = this;
+    const last_element_props = this.element_props;
     if (outlet) {
-      onRollBack(() => Object.assign(this, { is_updated, must_render, must_pass, is_refreshing, rendered_entity, props, state, context, element: element2, outlet, rendered }));
+      onRollBack(() => Object.assign(this, { is_updated, must_render, must_pass, is_refreshing, rendered_entity, props, state, context, element: element2, outlet, rendered, element_props: last_element_props }));
     }
     this.is_updated = this.must_render = this.must_pass = this.is_recovering = false;
+    this.element_props = element_props;
     const skip = () => {
       if (!must_pass) return;
       this.outlet = this.renderOutlet(rendered);
@@ -6834,16 +6937,13 @@ var ComponentCore = class {
       } else if (typeof item === "object" && item[Symbol.iterator]) {
         (Array.isArray(item) ? item : [...item]).forEach((x, i) => renderItem(x, `${slot}.${item[SLOTS]?.[i] ?? i}`));
       } else {
-        if (typeof item !== "object") item = { [TEXT]: String(item) };
+        if (typeof item !== "object") item = { [TEXT]: item };
         const core = prepareCore(this, item, slot);
         cores.push(core);
         if (item[TEXT] === void 0) {
           core.container = this.element ? this : this.container;
-          if (!item.$$typeof) core.apply(item.props);
-          else {
-            const is_same = isUnchanged(core, item);
-            if (!is_same || core.must_pass || core.is_updated || core.must_render) core.apply(propsOf(item, core), is_same);
-          }
+          const is_same = isUnchanged(core, item);
+          if (!is_same || core.must_pass || core.is_updated || core.must_render) core.apply(propsOf(item, core), is_same, item.props);
         } else if (!core.element) {
           core.element = document.createTextNode(item[TEXT]);
         } else if (core[TEXT] !== item[TEXT]) {
@@ -6903,7 +7003,12 @@ ${componentStackLog}` : error2.componentStack;
     root_cores.set(this.element, this);
     this.element.innerHTML = "";
   }
-  async cleanup() {
+  /*
+  		As in React, a component is cleaned before what is in it, and the passive effects after everything else.
+  
+  		is_inside: an element that contains it is going to be removed.
+  	*/
+  async cleanup(is_inside = false, passive_effects2) {
     if (this.is_unmounted) return;
     this.is_unmounted = true;
     this.resume();
@@ -6918,20 +7023,22 @@ ${componentStackLog}` : error2.componentStack;
         errors.push(e);
       }
     };
+    const is_first = !passive_effects2;
+    passive_effects2 ??= [];
     attempt(() => this.updateRef(null));
     attempt(() => this.component.componentWillUnmount?.());
-    if (!this.portal && this.entity !== ROOT_ENTITY && this.element) {
-      is_removing = true;
-      this.element.remove();
-      is_removing = false;
-    }
-    for (const core of this.outlet ?? []) attempt(() => removeCore(core));
+    this.hooks?.forEach((h, i) => {
+      if (typeof h.cleanup !== "function") return;
+      if (this.hook_kinds[i] === "Effect") passive_effects2.push(h);
+      else attempt(() => h.cleanup());
+    });
+    const is_removed = this.element && !this.portal && this.entity !== ROOT_ENTITY;
+    for (const core of this.outlet ?? []) attempt(() => removeCore(core, is_removed || is_inside && !this.portal, passive_effects2));
     for (const c of [this.props?.children].flat()) {
       if (c?.cleanup) attempt(() => c.cleanup());
     }
-    for (const h of this.hooks ?? []) {
-      if (typeof h.cleanup === "function") attempt(() => h.cleanup());
-    }
+    if (is_removed && !is_inside) removeElement(this.element);
+    if (is_first) for (const h of passive_effects2) attempt(() => h.cleanup?.());
     await Promise.all(promises);
     throwAll(errors);
   }
@@ -6976,21 +7083,66 @@ ${componentStackLog}` : error2.componentStack;
       if (special_attributes.has(al) || !force && lilact_default.defaultIsEqual(patch[a], previous[a])) continue;
       this.updateElementProp(a, al, patch[a], previous[a]);
     }
-    if ((this.entity === "input" || this.entity === "textarea") && patch.value !== void 0 && patch.value !== null) {
-      const value = String(patch.value).slice(0, patch.maxLength);
-      if (value !== element2.value) element2.value = value;
-    }
+    this.writeValue(patch);
     if (this.entity === "form") {
       const { action } = patch;
-      element2.onsubmit = typeof action !== "function" ? null : this.is_react ? (event) => submitForm(event, action) : action;
+      element2.onsubmit = typeof action === "function" ? (event) => {
+        this.submit(event, action);
+      } : null;
     }
     this.updateElementClass(patch);
     this.applied_props = patch;
   }
+  writeValue({ value, maxLength }) {
+    const { element: element2, entity } = this;
+    if (value === void 0 || value === null || entity !== "input" && entity !== "textarea") return;
+    const text = String(value).slice(0, maxLength);
+    if (element2.type === "number" && text !== "" && element2.value !== "" && Number(text) === Number(element2.value)) return;
+    if (text !== element2.value) element2.value = text;
+  }
+  // After the user changes a field, it shows what is given to it again. So it only changes if the component accepts it.
+  restoreField() {
+    const { element: element2, entity, applied_props = {} } = this;
+    const { value, checked } = applied_props;
+    if (isHeld(this)) return;
+    if (entity === "select" && value !== void 0 && value !== null) {
+      for (const x of element2.options) x.selected = Array.isArray(value) ? value.map(String).includes(x.value) : String(value) === x.value;
+    } else if (["checkbox", "radio"].includes(element2.type)) {
+      const fields = element2.type === "radio" && element2.name ? element2.getRootNode().querySelectorAll("input[type=radio]") : [element2];
+      for (const x of fields) {
+        const checked2 = x[COMPONENT]?.[CORE].applied_props?.checked;
+        if (checked2 !== void 0 && checked2 !== null && x.name === element2.name && x.form === element2.form) x.checked = toBool(checked2);
+      }
+    } else this.writeValue(applied_props);
+  }
+  // Calls the function that is given to the action of a form.
+  async submit(event, action) {
+    const { target, submitter } = event;
+    if (this.is_react) {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+    }
+    const data = new FormData(target, submitter);
+    const result = runTransition(() => action(this.is_react ? data : event));
+    if (isThenable(result)) {
+      this.setFormStatus({ pending: true, data, method: target.method, action });
+      try {
+        await result;
+      } finally {
+        this.setFormStatus(void 0);
+      }
+    }
+    if (this.is_react) target.reset();
+  }
+  // See useFormStatus.
+  setFormStatus(status) {
+    this.form_status = status;
+    for (const core of this.status_readers ?? []) if (!core.is_unmounted) core.component.forceUpdate();
+  }
   updateElementProp(a, al, value, previous) {
     const element2 = this.element;
     if (al === "ondoubleclick") al = "ondblclick";
-    const bubbling = this.is_react && typeof value === "function" && { onfocus: "onfocusin", onblur: "onfocusout" }[al.replace("capture", "")];
+    const bubbling = typeof value === "function" && al.startsWith("on") && { onfocus: "onfocusin", onblur: "onfocusout" }[al.replace("capture", "")];
     if (bubbling) {
       const [handler, type] = [value, al.slice(2).replace("capture", "")];
       value = (event2) => {
@@ -7007,7 +7159,14 @@ ${componentStackLog}` : error2.componentStack;
       delete this.event_detachers[al];
       if (typeof value === "function") {
         const options = event === al ? {} : { capture: true };
-        this.event_detachers[al] = event === "onchange" ? addChangeListener(element2, value, options) : lilact_default.addWrappedEventListener(element2, (bubbling || event).substring(2), value, options);
+        const [types, listener] = event === "onchange" ? [["input", "change"], changeListener(value)] : [[(bubbling || event).substring(2)], value];
+        const detachers = types.map((type) => lilact_default.addWrappedEventListener(element2, type, listener, options));
+        this.listeners ??= {};
+        this.listeners[al] = { types, listener, is_capture: Boolean(options.capture) };
+        this.event_detachers[al] = () => {
+          detachers.forEach((x) => x());
+          delete this.listeners[al];
+        };
       }
     } else if (a === "dangerouslySetInnerHTML") {
       if (value?.__html !== previous?.__html) element2.innerHTML = value?.__html ?? "";
@@ -7047,7 +7206,8 @@ ${componentStackLog}` : error2.componentStack;
     }
   }
   updateElementClass(patch = this.props) {
-    const text = `${patch?.className ?? patch?.class ?? ""} ${this.parent?.[CHILD_CLASS_ADDENDUM] ?? ""}`.trim();
+    const given = patch?.className ?? patch?.class;
+    const text = `${typeof given === "boolean" ? "" : given ?? ""} ${this.parent?.[CHILD_CLASS_ADDENDUM] ?? ""}`.trim();
     if (text === (this.applied_class ?? "")) return;
     this.applied_class = text;
     const names = new Set(text.split(/\s+/g).filter(Boolean));
@@ -7068,6 +7228,7 @@ ${componentStackLog}` : error2.componentStack;
       this.element.insertBefore(core.element, this.next_node);
     }
     this.placed?.add(core.element);
+    if (is_hiding_used) updateVisibility(core);
     if (is_new) this.callDidMount(core);
   }
   // it is called after all the changes are made.
@@ -7134,18 +7295,31 @@ function propsOf(element2, core) {
   core.given_ref = ref;
   return props;
 }
-async function submitForm(event, action) {
-  if (event.defaultPrevented) return;
-  event.preventDefault();
-  const { target, submitter } = event;
-  await action(new FormData(target, submitter));
-  target.reset();
-}
 function isUnchanged(core, element2) {
-  const { props } = element2;
-  const is_same = core.element_props === props && core.outlet && typeof core.entity === "function" && !is_reloading && !core.parent[CHILD_CLASS_ADDENDUM];
-  if (!is_same) core.element_props = props;
-  return is_same;
+  if (core.element_props !== element2.props || !core.outlet || typeof core.entity !== "function" || is_reloading) return false;
+  const { parent } = core;
+  return !parent[CHILD_CLASS_ADDENDUM] && !parent.component?.context && !parent.component?.getChildContext;
+}
+function forElements(cores, func) {
+  for (const core of cores ?? []) {
+    if (core.element && !core.portal) func(core);
+    else forElements(core.outlet, func);
+  }
+}
+function updateVisibility(core) {
+  const { element: element2, props, was_hidden } = core;
+  let parent = core.parent;
+  while (parent && !parent.is_hidden_outlet && (!parent.element || parent.portal)) parent = parent.parent;
+  const is_hidden = Boolean(parent?.is_hidden_outlet);
+  if (!is_hidden && !was_hidden) return;
+  core.was_hidden = is_hidden;
+  if (core[TEXT] !== void 0) element2.textContent = is_hidden ? "" : core[TEXT];
+  else if (is_hidden) element2.style.setProperty("display", "none", "important");
+  else if (typeof props.style === "string") element2.style = props.style;
+  else {
+    element2.style.removeProperty("display");
+    if (props.style?.display) element2.style.display = props.style.display;
+  }
 }
 function withDefaults(props, defaults) {
   if (!defaults) return props;
@@ -7153,9 +7327,14 @@ function withDefaults(props, defaults) {
   for (const x in defaults) if (props[x] === void 0) props[x] = defaults[x];
   return props;
 }
-function removeCore(core) {
-  if (core.cleanup) return core.cleanup();
-  core.element?.remove();
+function removeCore(core, is_inside, passive_effects2) {
+  if (core.cleanup) return core.cleanup(is_inside, passive_effects2);
+  if (!is_inside && core.element) removeElement(core.element);
+}
+function removeElement(element2) {
+  is_removing = true;
+  element2.remove();
+  is_removing = false;
 }
 function checkInnerHTML({ dangerouslySetInnerHTML: value, children }) {
   if (value === void 0 || value === null) return;
@@ -7179,6 +7358,8 @@ function prepareCore(parent, core, slot) {
       key = "::text";
     } else if (given_key !== void 0 && given_key !== null) {
       key = given_key;
+      const list = slot.slice(0, slot.lastIndexOf("."));
+      if (list && isKeyed(core) && typeof key !== "object") key = `${list}/${String(key)}`;
     } else if (typeof entity === "function") {
       key = getHotEntityCacheToken(entity);
     } else {
@@ -8546,10 +8727,8 @@ var Suspense = class extends Component {
   }
   /** @ignore */
   render() {
-    if (this.state.showingFallback) {
-      return createComponent(Fragment, {}, this.props.fallback);
-    }
-    return createComponent(Fragment, {}, this.props.children);
+    const { showingFallback } = this.state;
+    return createComponent(Fragment, {}, createComponent(Activity, { "mode": showingFallback ? "hidden" : "visible" }, this.props.children), showingFallback && createComponent(Fragment, {}, this.props.fallback));
   }
 };
 function DragHandle({
@@ -9967,7 +10146,7 @@ function hasCode(piece) {
 
 // .tmp/src/lilact.jsx
 var Lilact2 = {
-  VERSION: "1.3.3",
+  VERSION: "1.4.0",
   // it is replaced by the one of package.json, see build.mjs,
   // Configuration
   // Shows the errors that are not caught in a dialog, and checks the PropTypes and the types of TypeScript. It can be changed at any time. It is on
@@ -10030,6 +10209,7 @@ for (const type of ["error", "unhandledrejection"]) {
 }
 export {
   ARGS,
+  Activity,
   CALLBACK,
   CHILD_CLASS_ADDENDUM,
   CLEARED,
@@ -10056,6 +10236,7 @@ export {
   MEMOIZED,
   NavLink,
   Portal,
+  Profiler,
   PropTypes,
   Provider,
   PureComponent,
@@ -10073,12 +10254,13 @@ export {
   TEXT,
   Transition,
   TransitionGroup,
-  addChangeListener,
+  act,
   addUrgentEvents,
   addWrappedEventListener,
   animationFramePromise,
   asError,
   blocksInfo,
+  changeListener,
   checkTypes2 as checkTypes,
   clearInterval,
   clearTimeout2 as clearTimeout,
@@ -10099,11 +10281,13 @@ export {
   lilact_default as default,
   effect_timeout,
   emotion,
+  endChange,
   error,
   escapeHtml,
   eval_num,
   findContext,
   findDOMNode,
+  flushSync,
   flushUpdates,
   forgetScript,
   forwardRef,
@@ -10147,6 +10331,7 @@ export {
   run,
   runPassiveEffects,
   runScripts,
+  runTransition,
   scanBlockLabels,
   setInterval,
   setTimeout2 as setTimeout,
@@ -10173,6 +10358,8 @@ export {
   useDeferredValue,
   useDispatch,
   useEffect,
+  useEffectEvent,
+  useFormStatus,
   useHook,
   useId,
   useImperativeHandle,
@@ -10182,6 +10369,7 @@ export {
   useLocation,
   useMemo,
   useNavigate,
+  useOptimistic,
   useParams,
   useReducer,
   useRef,

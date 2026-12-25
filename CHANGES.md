@@ -1,5 +1,33 @@
 # Changes
 
+## 1.4.0
+
+- **Lists that are beside each other can have the same keys.** Before this, when an item was removed from one of them, the
+  other one could get its state, or what was typed in it. As in React, a key belongs to its own list, so an item that is moved
+  to another list starts over.
+- **Only the components that are changed are rendered.** The ones beside them and above them were rendered too, and also what
+  was given to a component as its children.
+- **`Suspense` keeps the state of its content** while the fallback is shown.
+- **New:** `Activity`, `useOptimistic`, `useFormStatus`, `useEffectEvent`, `flushSync`, `act` and `Profiler`. They were only in
+  `lilact/react`. `Activity` also keeps the state of what it hides now, and has an example.
+- `element.type` and `element.key` can be used, like in the code that is written for React.
+- In `lilact/react`, the events of a portal reach the parents of its component.
+- `memo` compares the texts in a component, so it isn't rendered again for the same text.
+- `className={false}`, like in `className={isOn && "on"}`, doesn't give the class `false` anymore.
+- The npm package has a bit more than half of its earlier size, as the documentation, the examples and the tests are left out.
+- The tests compare random apps with React.
+
+### Check these when you upgrade
+
+- **A field with a `value` only changes if your code accepts the change.** If `value` was used only as the first value of a field,
+  use `defaultValue`. The same is true for `checked` and `defaultChecked`.
+- **`onFocus` and `onBlur` are also called for the fields that are inside an element**, not only for the element itself. `onFocusIn`
+  and `onFocusOut` still work.
+- If a component reads something that isn't a state, a prop or a context, like a global variable, it isn't rendered again only
+  because something beside it is changed.
+- `Children` gives the numbers as numbers, not as strings.
+- When a component is removed, its own effects are cleaned before the ones of its children, and `useEffect` after all of the others.
+
 ## 1.3.3
 
 - **The styles that are turned off and on again work in Firefox.** When a file with styles was removed from the imports and

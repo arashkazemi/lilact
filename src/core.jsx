@@ -33,9 +33,9 @@ import { resolveHotEntity, getHotEntityCacheToken, ComponentCache, registerCompo
 
 import { CORE, COMPONENT, TEXT, CHILD_CLASS_ADDENDUM, MEMOIZED, CLONED_STYLE, SLOTS, FORWARDED } from "./symbols.jsx"
 import { isSameProps, toBool, isClass, isThenable, isKeyed, keyOf } from "./misc.jsx";
-import { findContext, readContext, HOOKS_CHANGED } from "./hooks.jsx";
+import { findContext, readContext, runTransition, HOOKS_CHANGED } from "./hooks.jsx";
 import { traceError } from "./errors.jsx";
-import { addChangeListener } from "./events.jsx";
+import { changeListener } from "./events.jsx";
 
 import { Component, HTMLComponent, RootComponent } from './components.jsx';
 import { PropTypes } from './proptypes.jsx';
@@ -62,6 +62,7 @@ let pass = null;       // the one that is being rendered
 let committing = null; // the one whose changes are being made
 let is_reloading = false;
 let is_removing = false;
+let is_hiding_used = false; // the pages that don't hide anything don't look for it
 
 const beginPass = ()=> ({ 
 	undos: [],          // functions that restore the cores
@@ -124,23 +125,28 @@ function depthOf(core)
 }
 
 /**
- * Something in these components is changed, so they can't refuse to render. The ones of lilact/react only pass it on, without
- * being rendered again.
+ * Something in these components is changed. They pass it on without being rendered again.
  */
 export function markPath(core, end)
 {
-	for(; core && core!==end; core = core.parent) core[core.is_react? 'must_pass' : 'must_render'] = true;
+	for(; core && core!==end; core = core.parent) core.must_pass = true;
 }
 
 let paused_count = 0;
 
 // Keeps an update of a component that is paused, or is in a paused one, for when it is resumed.
+function holderOf(core)
+{
+	if(!paused_count) return;
+	while(core && !core.held_updates) core = core.parent;
+	return core;
+}
+
+const isHeld = core=>Boolean(holderOf(core));
+
 function holdUpdate(core, is_reload)
 {
-	if(!paused_count) return false;
-
-	let holder = core;
-	while(holder && !holder.held_updates) holder = holder.parent;
+	const holder = holderOf(core);
 	if(!holder) return false;
 
 	holder.held_updates.set(core, is_reload || holder.held_updates.get(core));
@@ -288,6 +294,18 @@ export class ComponentCore
 		(pass ?? committing).changes.push([this, func]);
 	}
 
+	// Hides what is in it, or shows it again. See Activity.
+	setHidden(is_hidden)
+	{
+		const { is_hidden_outlet } = this;
+		if(Boolean(is_hidden_outlet)===is_hidden) return;
+
+		onRollBack(()=>{ this.is_hidden_outlet = is_hidden_outlet; });
+		this.is_hidden_outlet = is_hidden;
+		is_hiding_used = true;
+		this.change(()=>forElements(this.outlet, updateVisibility));
+	}
+
 	// The same, but it is called after all of the elements are in the document.
 	afterChanges(func)
 	{
@@ -312,7 +330,7 @@ export class ComponentCore
 	}
 
 	// TODO: should componentDidUpdate be called after arranging/appending the outlet or before?
-	apply(next_props = this.next_props ?? this.props, is_same = false)
+	apply(next_props = this.next_props ?? this.props, is_same = false, element_props = this.element_props)
 	{
 		if(!pass) {
 			this.next_props = next_props;
@@ -333,12 +351,14 @@ export class ComponentCore
 		// is_recovering: it is rendering what replaces its crashed children.
 		// must_pass: the same, but only what is in it should be rendered. See markPath.
 		const { is_updated, must_render, must_pass, is_recovering, is_refreshing, rendered_entity, props, state, context, element, outlet, rendered } = this;
+		const last_element_props = this.element_props;
 
 		if(outlet) { // otherwise it is a new one, and it is dropped
-			onRollBack(()=>Object.assign(this, { is_updated, must_render, must_pass, is_refreshing, rendered_entity, props, state, context, element, outlet, rendered }));
+			onRollBack(()=>Object.assign(this, { is_updated, must_render, must_pass, is_refreshing, rendered_entity, props, state, context, element, outlet, rendered, element_props: last_element_props }));
 		}
 
 		this.is_updated = this.must_render = this.must_pass = this.is_recovering = false;
+		this.element_props = element_props;
 
 		// It isn't rendered, but what is in it may be.
 		const skip = ()=>{
@@ -613,18 +633,15 @@ export class ComponentCore
 				(Array.isArray(item)? item : [...item]).forEach((x, i)=>renderItem(x, `${slot}.${item[SLOTS]?.[i] ?? i}`));
 			}
 			else {
-				if(typeof(item)!=='object') item = { [TEXT]: String(item) };
+				if(typeof(item)!=='object') item = { [TEXT]: item };
 
 				const core = prepareCore(this, item, slot);
 				cores.push(core);
 
 				if(item[TEXT]===undefined) {
 					core.container = this.element? this : this.container;
-					if(!item.$$typeof) core.apply(item.props);
-					else {
-						const is_same = isUnchanged(core, item);
-						if(!is_same || core.must_pass || core.is_updated || core.must_render) core.apply(propsOf(item, core), is_same);
-					}
+					const is_same = isUnchanged(core, item);
+					if(!is_same || core.must_pass || core.is_updated || core.must_render) core.apply(propsOf(item, core), is_same, item.props);
 				}
 				else if(!core.element) {
 					core.element = document.createTextNode(item[TEXT]);
@@ -699,7 +716,12 @@ export class ComponentCore
 		this.element.innerHTML = '';
 	}
 
-	async cleanup()
+	/*
+		As in React, a component is cleaned before what is in it, and the passive effects after everything else.
+
+		is_inside: an element that contains it is going to be removed.
+	*/
+	async cleanup(is_inside = false, passive_effects)
 	{
 		if(this.is_unmounted) return;
 
@@ -722,25 +744,28 @@ export class ComponentCore
 			}
 		};
 
-		attempt(()=>this.updateRef(null));
+		const is_first = !passive_effects;
+		passive_effects ??= [];
 
+		attempt(()=>this.updateRef(null));
 		attempt(()=>this.component.componentWillUnmount?.());
 
-		if(!this.portal && this.entity!==ROOT_ENTITY && this.element) {
-			is_removing = true;
-			this.element.remove();
-			is_removing = false;
-		}
+		this.hooks?.forEach((h, i)=>{
+			if(typeof(h.cleanup)!=='function') return;
+			if(this.hook_kinds[i]==='Effect') passive_effects.push(h);
+			else attempt(()=>h.cleanup());
+		});
 
-		for(const core of this.outlet ?? []) attempt(()=>removeCore(core));
+		const is_removed = this.element && !this.portal && this.entity!==ROOT_ENTITY;
+
+		for(const core of this.outlet ?? []) attempt(()=>removeCore(core, is_removed || is_inside && !this.portal, passive_effects));
 
 		for(const c of [this.props?.children].flat()) {
 			if(c?.cleanup) attempt(()=>c.cleanup());
 		}
 
-		for(const h of this.hooks ?? []) {
-			if(typeof(h.cleanup)==='function') attempt(()=>h.cleanup());
-		}
+		if(is_removed && !is_inside) removeElement(this.element);
+		if(is_first) for(const h of passive_effects) attempt(()=>h.cleanup?.());
 
 		await Promise.all(promises);
 		throwAll(errors);
@@ -808,19 +833,77 @@ export class ComponentCore
 		}
 
 		// it is written only if it is different, as writing moves the caret to the end.
-		if( (this.entity==="input" || this.entity==="textarea") && patch.value!==undefined && patch.value!==null ) {
-			const value = String(patch.value).slice(0, patch.maxLength);
-			if(value!==element.value) element.value = value;
-		}
+		this.writeValue(patch);
 
 		if(this.entity==='form') {
 			const { action } = patch;
-			element.onsubmit = typeof(action)!=='function'? null : this.is_react? event=>submitForm(event, action) : action;
+			element.onsubmit = typeof(action)==='function'? event=>{ this.submit(event, action); } : null;
 		}
 
 		this.updateElementClass(patch);
 
 		this.applied_props = patch;
+	}
+
+	writeValue({ value, maxLength })
+	{
+		const { element, entity } = this;
+		if(value===undefined || value===null || entity!=="input" && entity!=="textarea") return;
+
+		// a number can be written in several ways, like 1 and 1.0
+		const text = String(value).slice(0, maxLength);
+		if(element.type==='number' && text!=='' && element.value!=='' && Number(text)===Number(element.value)) return;
+		if(text!==element.value) element.value = text;
+	}
+
+	// After the user changes a field, it shows what is given to it again. So it only changes if the component accepts it.
+	restoreField()
+	{
+		const { element, entity, applied_props = {} } = this;
+		const { value, checked } = applied_props;
+
+		if(isHeld(this)) return;
+
+		if(entity==="select" && value!==undefined && value!==null) {
+			for(const x of element.options) x.selected = Array.isArray(value)? value.map(String).includes(x.value) : String(value)===x.value;
+		}
+		else if(["checkbox", "radio"].includes(element.type)) {
+			const fields = element.type==="radio" && element.name? element.getRootNode().querySelectorAll("input[type=radio]") : [element];
+
+			for(const x of fields) {
+				const checked = x[COMPONENT]?.[CORE].applied_props?.checked;
+				if(checked!==undefined && checked!==null && x.name===element.name && x.form===element.form) x.checked = toBool(checked);
+			}
+		}
+		else this.writeValue(applied_props);
+	}
+
+	// Calls the function that is given to the action of a form.
+	async submit(event, action)
+	{
+		const { target, submitter } = event;
+
+		if(this.is_react) {
+			if(event.defaultPrevented) return;
+			event.preventDefault();
+		}
+
+		const data = new FormData(target, submitter);
+		const result = runTransition(()=>action(this.is_react? data : event));
+
+		if(isThenable(result)) {
+			this.setFormStatus({ pending: true, data, method: target.method, action });
+			try { await result; }
+			finally { this.setFormStatus(undefined); }
+		}
+		if(this.is_react) target.reset();
+	}
+
+	// See useFormStatus.
+	setFormStatus(status)
+	{
+		this.form_status = status;
+		for(const core of this.status_readers ?? []) if(!core.is_unmounted) core.component.forceUpdate();
 	}
 
 	updateElementProp(a, al, value, previous)
@@ -829,7 +912,7 @@ export class ComponentCore
 		if(al==='ondoubleclick') al = 'ondblclick';
 
 		// in React, these also reach the parents
-		const bubbling = this.is_react && typeof(value)==='function' && { onfocus: 'onfocusin', onblur: 'onfocusout' }[al.replace('capture', '')];
+		const bubbling = typeof(value)==='function' && al.startsWith('on') && { onfocus: 'onfocusin', onblur: 'onfocusout' }[al.replace('capture', '')];
 		if(bubbling) {
 			const [handler, type] = [value, al.slice(2).replace('capture', '')];
 			value = event=>{
@@ -849,9 +932,16 @@ export class ComponentCore
 			if(typeof(value)==='function') {
 				const options = event===al? {} : {capture: true};
 
-				this.event_detachers[al] = event==='onchange'?
-					addChangeListener(element, value, options) :
-					Lilact.addWrappedEventListener(element, (bubbling || event).substring(2), value, options);
+				const [types, listener] = event==='onchange'? [["input", "change"], changeListener(value)] : [[(bubbling || event).substring(2)], value];
+				const detachers = types.map(type=>Lilact.addWrappedEventListener(element, type, listener, options));
+
+				this.listeners ??= {}; // see watchPortals in react.js
+				this.listeners[al] = { types, listener, is_capture: Boolean(options.capture) };
+
+				this.event_detachers[al] = ()=>{
+					detachers.forEach(x=>x());
+					delete this.listeners[al];
+				};
 			}
 		}
 		else if(a==='dangerouslySetInnerHTML') {
@@ -908,7 +998,8 @@ export class ComponentCore
 
 	updateElementClass(patch=this.props) 
 	{
-		const text = `${patch?.className ?? patch?.class ?? ''} ${this.parent?.[CHILD_CLASS_ADDENDUM] ?? ''}`.trim();
+		const given = patch?.className ?? patch?.class;
+		const text = `${typeof given==='boolean' ? '' : given ?? ''} ${this.parent?.[CHILD_CLASS_ADDENDUM] ?? ''}`.trim();
 		if(text===(this.applied_class ?? '')) return;
 		this.applied_class = text;
 
@@ -938,6 +1029,7 @@ export class ComponentCore
 		}
 
 		this.placed?.add(core.element);
+		if(is_hiding_used) updateVisibility(core);
 		if(is_new) this.callDidMount(core);
 	}
 
@@ -1037,26 +1129,43 @@ function propsOf(element, core)
 	return props;
 }
 
-// In React, the action of a form receives its data, and the form is cleared after it.
-async function submitForm(event, action)
-{
-	if(event.defaultPrevented) return;
-	event.preventDefault();
-
-	const { target, submitter } = event;
-	await action(new FormData(target, submitter));
-	target.reset();
-}
-
-// In React, a component isn't rendered if it is given the same element again.
+// As in React, a component isn't rendered if it is given the same element again.
 function isUnchanged(core, element)
 {
-	const { props } = element;
-	const is_same = core.element_props===props && core.outlet && typeof(core.entity)==='function' &&
-		!is_reloading && !core.parent[CHILD_CLASS_ADDENDUM];
+	if(core.element_props!==element.props || !core.outlet || typeof(core.entity)!=='function' || is_reloading) return false;
 
-	if(!is_same) core.element_props = props;
-	return is_same;
+	// what these give to it isn't in the element
+	const { parent } = core;
+	return !parent[CHILD_CLASS_ADDENDUM] && !parent.component?.context && !parent.component?.getChildContext;
+}
+
+// Calls the function for the outermost elements of the cores.
+function forElements(cores, func)
+{
+	for(const core of cores ?? []) {
+		if(core.element && !core.portal) func(core);
+		else forElements(core.outlet, func);
+	}
+}
+
+function updateVisibility(core)
+{
+	const { element, props, was_hidden } = core;
+
+	let parent = core.parent;
+	while(parent && !parent.is_hidden_outlet && (!parent.element || parent.portal)) parent = parent.parent;
+
+	const is_hidden = Boolean(parent?.is_hidden_outlet);
+	if(!is_hidden && !was_hidden) return;
+	core.was_hidden = is_hidden;
+
+	if(core[TEXT]!==undefined) element.textContent = is_hidden? "" : core[TEXT];
+	else if(is_hidden) element.style.setProperty("display", "none", "important");
+	else if(typeof(props.style)==="string") element.style = props.style;
+	else {
+		element.style.removeProperty("display");
+		if(props.style?.display) element.style.display = props.style.display;
+	}
 }
 
 function withDefaults(props, defaults)
@@ -1067,10 +1176,17 @@ function withDefaults(props, defaults)
 	return props;
 }
 
-function removeCore(core)
+function removeCore(core, is_inside, passive_effects)
 {
-	if(core.cleanup) return core.cleanup();
-	core.element?.remove();
+	if(core.cleanup) return core.cleanup(is_inside, passive_effects);
+	if(!is_inside && core.element) removeElement(core.element);
+}
+
+function removeElement(element)
+{
+	is_removing = true;
+	element.remove();
+	is_removing = false;
 }
 
 function checkInnerHTML({ dangerouslySetInnerHTML: value, children })
@@ -1109,6 +1225,10 @@ function prepareCore(parent, core, slot)
 		}
 		else if (given_key !== undefined && given_key !== null) {
 			key = given_key;
+
+			// the lists that are beside each other can have the same keys
+			const list = slot.slice(0, slot.lastIndexOf('.'));
+			if(list && isKeyed(core) && typeof(key)!=='object') key = `${list}/${String(key)}`;
 		}
 		else if (typeof entity === "function") {
 			key = getHotEntityCacheToken(entity);

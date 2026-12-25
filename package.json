@@ -1,6 +1,6 @@
 {
   "name": "lilact",
-  "version": "1.3.3",
+  "version": "1.4.0",
   "description": "A Little React/JSX Runtime Implementation for Browser",
   "repository": "github:arashkazemi/lilact",
   "homepage": "https://lilact.dev",
@@ -17,7 +17,15 @@
     "runtime",
     "hot reload"
   ],
-  "main": "src/lilact.jsx",
+  "main": "dist/lilact.min.js",
+  "files": [
+    "dist",
+    "src",
+    "types",
+    "bin",
+    "scripts",
+    "CHANGES.md"
+  ],
   "types": "types/lilact.d.ts",
   "type": "module",
   "scripts": {

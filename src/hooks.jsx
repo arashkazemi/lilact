@@ -356,7 +356,7 @@ export function useTransition()
 			hk.count++;
 
 			try {
-				return await fn();
+				return await runTransition(fn);
 			} finally {
 				hk.count--;
 
@@ -627,14 +627,12 @@ export function useActionState(action, initialState)
 		hk.form_action = (event)=>{
 			event.preventDefault();
 
-			tran_start_func(
+			return tran_start_func(
 					async ()=> {
 						const form_data = new FormData(event.target, event.submitter);
 						hk.state = await hk.action(hk.state, form_data);
 					}
 				);
-
-			return false;
 		}
 	}
 
@@ -813,6 +811,99 @@ export function useDebugValue(val, formatter=(x)=>x)
  */
 export function startTransition(transition)
 {
-	transition();
+	runTransition(transition);
+}
+
+// What should be called when the transition that is running now ends. See useOptimistic.
+let transition_ends = null;
+
+/** @ignore Calls the function of a transition, or of a form. */
+export function runTransition(callback)
+{
+	const outer = transition_ends;
+	const own = transition_ends = new Set;
+	const end = ()=>{ for(const x of own) x(); };
+	let result;
+
+	try {
+		result = callback();
+	}
+	finally {
+		transition_ends = outer;
+		if(!isThenable(result)) end();
+	}
+	return isThenable(result)? result.then(value=>{ end(); return value; }, error=>{ end(); throw error; }) : result;
+}
+
+/**
+ * Shows a value before it is certain, like while it is being saved. It should be set in a transition, or in the `action` of a
+ * form. When that ends, the given state is shown again.
+ *
+ * @param {any} state - What is shown when nothing is waiting.
+ * @param {Function} [update] - Receives the current state and the value that is set, and returns what is shown. By default
+ * it is the value itself, or what it returns if it is a function.
+ * @returns {Array} `[state, setOptimistic]`
+ *
+ * @example
+ * const [shown, add] = useOptimistic(messages, (list, text) => [...list, text]);
+ *
+ * <form action={async event => { event.preventDefault(); add("Hi!"); await send("Hi!"); }}>
+ */
+export function useOptimistic(state, update = (state, value)=>typeof(value)==='function'? value(state) : value)
+{
+	const [values, setValues] = useState([]);
+
+	const add = useCallback(value=>{
+		const item = { value };
+		setValues(values=>[...values, item]);
+
+		const end = ()=>setValues(values=>values.filter(x=>x!==item));
+		if(transition_ends) transition_ends.add(end);
+		else end();
+	}, []);
+
+	return [values.reduce((state, { value })=>update(state, value), state), add];
+}
+
+const NO_FORM_STATUS = { pending: false, data: null, method: null, action: null };
+
+/**
+ * Tells whether the form that contains the component is being submitted. The `action` of the form should be an async function,
+ * or the one that `useActionState` gives.
+ *
+ * @returns {Object} `{ pending, data, method, action }`. `data` is the `FormData` while it is pending, and `null` otherwise.
+ *
+ * @example
+ * const Send = () => <button disabled={useFormStatus().pending}>Send</button>;
+ *
+ * <form action={save}><input name="text"/><Send/></form>
+ */
+export function useFormStatus()
+{
+	const reader = Lilact.current_component[0];
+	let form = reader.parent;
+	while(form && form.entity!=='form') form = form.parent;
+
+	if(!form) return NO_FORM_STATUS;
+
+	(form.status_readers ??= new Set).add(reader);
+	return form.form_status ?? NO_FORM_STATUS;
+}
+
+/**
+ * Makes a function for the effects, that always sees the latest props and states, but isn't one of their dependencies.
+ *
+ * @param {Function} callback - It is called with what is given to the returned function.
+ * @returns {Function} It is always the same function. Only call it in the effects.
+ *
+ * @example
+ * const onMessage = useEffectEvent(text => show(text, theme));
+ * useEffect(() => connect(room, onMessage), [room]); // it doesn't connect again when the theme changes
+ */
+export function useEffectEvent(callback)
+{
+	const latest = useRef(callback);
+	useInsertionEffect(()=>{ latest.current = callback; });
+	return useCallback((...args)=>latest.current(...args), []);
 }
 

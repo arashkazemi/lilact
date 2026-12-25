@@ -32,6 +32,66 @@ const short = { minDelay: 0, minShowTime: 0 };
 
 const later = (value, ms = 150) => new Promise(resolve => setTimeout(resolve, ms, value));
 
+// The same numbers are given for the same seed, so both of the libraries draw the same things.
+function makeRandom(seed)
+{
+	const random = n => {
+		seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+		return (seed >>> 8) % n;
+	};
+
+	const shuffle = list => {
+		for (let i = list.length - 1; i > 0; i--) {
+			const j = random(i + 1);
+			[list[i], list[j]] = [list[j], list[i]];
+		}
+		return list;
+	};
+	return { random, shuffle };
+}
+
+// Makes an app of random components, that are changed in random ways: by drawing other ones, or by setting their states.
+function makeRandomApp(seed, log)
+{
+	const { random, shuffle } = makeRandom(seed);
+	const [A, B] = [createContext("a"), createContext(0)];
+	const setters = new Map;
+	let count = 0;
+
+	const useSetter = set => useEffect(() => {
+		const name = `${log.length}${++count}`.padStart(9, "0"); // in the order that they are mounted
+		setters.set(name, set); log("+");
+		return () => { setters.delete(name); log("-"); };
+	}, []);
+	const Count = ({ children }) => { const [n, setN] = useState(0); useSetter(() => setN(x => x + 1)); return <span>{n}{useContext(A)}{children}</span>; };
+	const Half = ({ children }) => { const [on, turn] = useReducer(x => !x, true); useSetter(turn); return on ? <><i>on</i>{children}</> : children; };
+	const Kept = memo(({ value, children }) => <em>{value}{useContext(B)}{children}</em>);
+	class Old extends Component { componentDidMount() { log("mount"); } componentWillUnmount() { log("unmount"); } render() { return <u>{this.props.children}</u>; } }
+
+	const make = depth => {
+		const kind = random(depth > 4 ? 4 : 15);
+		const some = () => Array.from({ length: random(4) }, () => make(depth + 1));
+		if (kind < 2) return kind ? false : null;
+		if (kind < 4) return `t${random(5)}`;
+		if (kind < 6) return createElement(["p", "b", "div"][random(3)], { className: random(2) ? `c${random(3)}` : undefined }, ...some());
+		if (kind < 8) return createElement(Count, null, ...some());
+		if (kind < 9) return createElement(Kept, { value: random(3) }, ...some());
+		if (kind < 10) return createElement(Half, null, ...some());
+		if (kind < 11) return createElement(Old, null, ...some());
+		if (kind < 12) return createElement(A.Provider, { value: `v${random(3)}` }, ...some());
+		if (kind < 13) return createElement(B.Provider, { value: random(3) }, ...some());
+		const keys = shuffle([..."abcdefgh"].filter(() => random(3)));
+		return keys.map(key => createElement([Count, "li", Old, Fragment][random(4)], { key }, key, random(3) ? make(depth + 1) : null));
+	};
+
+	const step = i => {
+		if (!i || !random(3)) return createElement("main", null, make(0), make(0), make(0));
+		const names = [...setters.keys()];
+		for (let j = 0; j <= random(3); j++) setters.get(names[random(names.length || 1)])?.();
+	};
+	return { step, setters };
+}
+
 export const cases = {
 
 	async "values that draw nothing, numbers and text"({ draw }) {
@@ -145,8 +205,8 @@ export const cases = {
 		await draw(<App value={2} both={false}/>);
 		const removed = log.take();
 		await draw(null);
-		// Lilact cleans the children first when all of them are removed, and runs the insertion effects after all of their cleanups
-		for (const [step, list] of Object.entries({ mounted, updated, removed, unmounted: log.take().sort() })) {
+		// Lilact runs the insertion effects after all of their cleanups
+		for (const [step, list] of Object.entries({ mounted, updated, removed, unmounted: log.take() })) {
 			for (const kind of ["insertion", "layout", "passive"]) {
 				const found = list.filter(x => x.includes(kind));
 				log(step, (kind === "insertion" ? found.sort() : found).join());
@@ -190,6 +250,17 @@ export const cases = {
 			log([...root.querySelectorAll("li")].map(x => before.get(x.textContent) === x ? "kept" : "new").join());
 			log.push(log.take().sort().join());
 		}
+	},
+
+	async "keys: lists that are beside each other"({ draw, root }) {
+		const Field = ({ name }) => { const [first] = useState(name); return <i>{first}<input/></i>; };
+		const list = (names, keyOf = (x, i) => i) => names.map((x, i) => <Field key={keyOf(x, i)} name={x}/>);
+		await draw(<div>{list(["a1", "a2"])}{list(["b1", "b2"])}</div>);
+		await draw(<div>{list(["a1"])}{list(["b1", "b2"])}</div>);
+		await draw(<div>{list([])}{list(["b1", "b2", "b3"])}<Field key="1" name="alone"/></div>);
+		await draw(<div>{list(["c", "d"], x => x)}{list(["d", "c"], x => x)}</div>);
+		await draw(<div>{list(["d", "c"], x => x)}{list(["c"], x => x)}</div>);
+		await draw(<div>{[list(["d", "c"], x => x), <p key="p"/>, list(["c"], x => x)]}</div>);
 	},
 
 	async "places: the type and the place decide what is kept"({ draw, click }) {
@@ -338,7 +409,7 @@ export const cases = {
 		await draw(<Suspense fallback="wait" {...short}><Middle from={a}/><Reader from={b} name="y"/></Suspense>);
 		await wait(700);
 		await draw(<Suspense fallback="wait" {...short}><Middle from={b}/></Suspense>);
-		pages.keep(0, 1, 3, 4); // React keeps the older content, but hides it
+		pages.keep(0, 1, 3, 4); // the content is replaced while it waits. React still keeps the older one, but hides it
 	},
 
 	async "use: contexts in conditions, and rejected promises"({ draw, wait }) {
@@ -450,9 +521,39 @@ export const cases = {
 		pages.keep(0, 2);
 	},
 
+	async "removal: the order in classes and effects"({ draw, log, root }) {
+		class Old extends Component { componentWillUnmount() { log(`old ${this.props.name}`, Boolean(root.querySelector("s"))); } render() { return <p ref={x => { if (!x) log(`ref ${this.props.name}`); }}>{this.props.children}</p>; } }
+		const Item = ({ name, children }) => { useEffect(() => () => log(`passive ${name}`), []); useLayoutEffect(() => () => log(`layout ${name}`, Boolean(root.querySelector("s"))), []); return children ?? null; };
+		await draw(<section><Item name="a"><Old name="b"><Item name="c"><s/></Item></Old><Item name="d"/></Item></section>);
+		await draw(<section/>);
+	},
+
+	async "events: the focus, and fields that don't change"({ draw, type, click, root, log }) {
+		const show = name => e => log(name, e.type, e.target.id, e.currentTarget.tagName);
+		await draw(<div onFocus={show("parent")} onBlur={show("parent")} onFocusCapture={show("capture")}><input id="a" value="fixed" onChange={show("change")} onFocus={show("own")}/><input id="b" type="checkbox" checked={false} onChange={() => {}}/><button id="c"/></div>);
+		root.querySelector("#a").focus(); root.querySelector("#c").focus();
+		await type("#a", "other"); await click("#b");
+		log(root.querySelector("#a").value, root.querySelector("#b").checked);
+	},
+
+	...Object.fromEntries([1, 2, 3, 4].map(part => [`random apps ${part}`, async ({ draw, log, wait }) => {
+		for (let seed = part * 10; seed < part * 10 + 7; seed++) {
+			const { step, setters } = makeRandomApp(seed, log);
+			for (let i = 0; i < 12; i++) { const element = step(i); if (element) await draw(element); else await wait(); log.push(log.take().sort().join()); }
+			await draw(null); log.take(); setters.clear();
+		}
+	}])),
+
+	async "classes: a condition that is false"({ draw, wait }) {
+		const App = ({ on }) => <p className={on && "on"}><b className={!on && "off"}>a</b></p>;
+		for (const on of [false, true, false]) {
+			draw(<App on={on} />);
+			await wait(50);
+		}
+	},
+
 	async "random trees"({ draw, log }) {
-		let seed = 7;
-		const random = n => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+		const { random, shuffle } = makeRandom(7);
 		const Box = ({ children, name }) => { const [first] = useState(name); return <span title={first}>{children}</span>; };
 		const make = depth => {
 			const kind = random(depth > 3 ? 3 : 9);
@@ -462,7 +563,7 @@ export const cases = {
 			if (kind < 5) return createElement(["p", "b", "div"][random(3)], { className: random(2) ? `c${random(3)}` : undefined }, ...list());
 			if (kind < 7) return createElement(Box, { name: `n${random(99)}` }, ...list());
 			if (kind < 8) return createElement(Fragment, null, ...list());
-			const keys = [..."abcdef"].filter(() => random(2)).sort(() => random(3) - 1);
+			const keys = shuffle([..."abcdef"].filter(() => random(2)));
 			return keys.map(key => createElement(random(2) ? Box : "i", { key, name: undefined, title: key }, make(depth + 1)));
 		};
 		for (let i = 0; i < 150; i++) await draw(createElement("main", null, make(0), make(0)));

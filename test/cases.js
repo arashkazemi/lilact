@@ -1450,7 +1450,7 @@ export const cases = {
 		const props = Object.fromEntries(names.flatMap(x => [x, `${x}Capture`]).map(x => [x, () => calls.push(x)]));
 		app.render(Lilact.createElement("div", { ...props, somethingElse: () => {}, onUnknown: () => {} })); await settle();
 		equal(root.innerHTML, "<div></div>", "attributes");
-		for (const name of names) root.firstChild.dispatchEvent(new Event(name === "onDoubleClick" ? "dblclick" : name.slice(2).toLowerCase()));
+		for (const name of names) root.firstChild.dispatchEvent(new Event({ onDoubleClick: "dblclick", onFocus: "focusin", onBlur: "focusout" }[name] ?? name.slice(2).toLowerCase()));
 		equal(names.flatMap(x => [x, `${x}Capture`]).filter(x => calls.filter(y => y === x).length !== 1), [], "missing");
 		app.render(Lilact.createElement("div", {})); await settle();
 		calls.length = 0;
@@ -1619,8 +1619,8 @@ export const cases = {
 	"helpers: Children, shallowEqual and deepEqual"({ Lilact, equal }) {
 		const { Children, createElement: h, shallowEqual, deepEqual } = Lilact;
 		const props = h("p", {}, "a", 1, null, true, [h("b", {}), ["c"]], false).props;
-		equal([Children.toArray(props.children).map(x => x.entity ?? x), Children.count(props.children)], [["a", "1", "b", "c"], 4]);
-		equal([Children.toArray("text"), Children.toArray(undefined), Children.toArray(h("i", {})).length, Children.map(5, x => x + "!")], [["text"], [], 1, ["5!"]]);
+		equal([Children.toArray(props.children).map(x => x.entity ?? x), Children.count(props.children)], [["a", 1, "b", "c"], 4]);
+		equal([Children.toArray("text"), Children.toArray(undefined), Children.toArray(h("i", {})).length, Children.map(5, x => x + 1)], [["text"], [], 1, [6]]);
 		equal(Children.map(props.children, x => Lilact.isValidElement(x)), [false, false, true, false]);
 		equal([shallowEqual({ a: 1 }, { a: 1 }), shallowEqual({ a: 1 }, { a: 1, b: undefined }), shallowEqual([1, NaN], [1, NaN]), shallowEqual({ a: {} }, { a: {} }), shallowEqual(null, {})], [true, false, true, false, false]);
 		equal([deepEqual({ a: [1, { b: 2 }] }, { a: [1, { b: 2 }] }), deepEqual({ a: [1] }, { a: [2] })], [true, false]);
@@ -1640,24 +1640,17 @@ export const cases = {
 		} finally { Object.assign(console, { error, warn }); }
 	},
 
-	async "the differences from React that are in the README"({ Lilact, mount, root, settle, equal }) {
+	async "the differences from React that are in the README"({ Lilact, mount, root, equal }) {
 		globalThis.log = [];
-		await mount(`import { useState, useEffect, Component, createContext } from "lilact";
+		await mount(`import { Component } from "lilact";
 			const Box = ({ children }) => { log.push([Array.isArray(children), children.length]); return typeof children[0] === "function" ? children[0]() : children; };
-			const Theme = createContext(1);
-			class Old extends Component { static contextType = Theme; componentDidUpdate() { log.push("updated"); } render() { return String(this.context); } }
-			const Same = () => { const [n, setN] = useState(0); globalThis.setN = setN; log.push("render"); return n; };
-			export default () => <div onFocusIn={e => log.push(e.type)} onFocus={() => log.push("focus")}>
-				<Box>text</Box><Box>{() => "called"}</Box><form action={e => { e.preventDefault(); log.push(e.type); }}><input value="a"/></form><Old/><Same/></div>;`);
-		equal(log, [[true, 1], [true, 1], "render", "updated"], "children and classes");
-		equal(root.textContent, "textcalled10", "texts");
-		log.length = 0;
-		root.querySelector("input").dispatchEvent(new FocusEvent("focus"));
-		root.querySelector("input").dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+			class Old extends Component { componentDidUpdate() { log.push("updated"); } render() { return "old"; } }
+			export default () => <div><Box>text</Box><Box>{() => "called"}</Box><form action={e => { e.preventDefault(); log.push(e.type); }}/><Old/></div>;`);
+		equal(log.splice(0), [[true, 1], [true, 1], "updated"], "children and classes");
+		equal(root.textContent, "textcalledold");
 		root.querySelector("form").requestSubmit();
-		equal(log, ["focusin", "submit"], "events");
-		const element = Lilact.createElement("p", { key: "k" });
-		equal([element.entity, "type" in element, element.props.key], ["p", false, "k"], "elements");
+		equal(log, ["submit"], "forms");
+		equal(Lilact.createElement("p", { key: "k" }).props.key, "k", "the key in the props");
 	},
 
 	async "imports: a name that isn't exported"({ mount, run, files, equal, errors }) {
@@ -1798,5 +1791,132 @@ export const cases = {
 			equal(log.at(-1), "effect 2");
 		}
 		finally { window.requestAnimationFrame = requestAnimationFrame; }
+	},
+
+	async "updates: only the changed component is rendered"({ mount, root, settle, equal }) {
+		globalThis.log = [];
+		await mount(`import { useState, Component, createContext, useContext } from "lilact";
+			const Theme = createContext("a");
+			const Part = ({ name, children }) => { const [n, setN] = useState(0); log.push(name); globalThis["set" + name] = setN; return <>{n}{children}</>; };
+			const Themed = () => { log.push("Themed" + useContext(Theme)); return null; };
+			class Old extends Component { static childContextTypes = {}; state = { n: 0 }; getChildContext() { return { n: this.state.n }; } render() { globalThis.old = this; return this.props.children; } }
+			class Reader extends Component { static contextTypes = {}; render() { return "old" + this.context?.n; } }
+			const Provider = ({ children }) => { const [theme, setTheme] = useState("a"); globalThis.setTheme = setTheme; return <Theme.Provider value={theme}>{children}</Theme.Provider>; };
+			export default () => <div><Part name="A"/><Part name="B"><Part name="C"/></Part><Provider><Part name="D"/><Themed/></Provider><Old><Reader/></Old></div>;`);
+		const step = async f => { log.length = 0; f(); await settle(); return [log.join(), root.textContent]; };
+		equal(await step(() => {}), ["", "0000old0"]);
+		equal(await step(() => setA(1)), ["A", "1000old0"], "a component");
+		equal(await step(() => setC(1)), ["C", "1010old0"], "in another one");
+		equal(await step(() => setB(1)), ["B", "1110old0"], "around another one");
+		equal(await step(() => setTheme("b")), ["Themedb", "1110old0"], "a context");
+		equal(await step(() => old.setState({ n: 1 })), ["", "1110old1"], "the older context");
+	},
+
+	async "updates: the same element is rendered again after a crash"({ mount, root, settle, equal, errors }) {
+		globalThis.fail = false;
+		await mount(`import { useState } from "lilact"; const Part = () => { if (fail) throw new Error("no"); return "part" + fail; };
+			const Box = ({ children }) => { const [n, setN] = useState(0); globalThis.setN = setN; return <p>{n}{children}</p>; };
+			const App = () => { const [n, setN] = useState(0); globalThis.setApp = setN; return <Box><Part n={n}/></Box>; }; export default App;`);
+		fail = true;
+		equal((await errors(() => setApp(1))).length, 1);
+		fail = 0;
+		setN(5); await settle();
+		equal(root.textContent, "5part0");
+	},
+
+	async "Activity: hidden elements, texts, styles and portals"({ mount, root, settle, equal }) {
+		const target = document.createElement("section");
+		document.body.append(target);
+		globalThis.target = target;
+		await mount(`import { Activity, useState, createPortal, Fragment } from "lilact";
+			const Inner = () => { const [n, setN] = useState(0); globalThis.setInner = setN; return n > 1 ? <u>new</u> : <i>{n}</i>; };
+			export default () => { const [mode, setMode] = useState("visible"); globalThis.setMode = setMode;
+				return <><Activity mode={mode}><p style={{ display: "flex", color: "red" }}><input/></p>text<Inner/><Activity mode="hidden"><s>never</s></Activity>{createPortal(<b>portal</b>, target)}</Activity><q>beside</q></>; };`);
+		const shown = () => [...root.childNodes].map(x => x.nodeType === 3 ? x.data : getComputedStyle(x).display === "none" ? "-" : x.tagName).join() + " " + getComputedStyle(target.firstChild).display;
+		equal(shown(), "P,text,I,-,Q inline");
+		root.querySelector("input").value = "typed";
+		setMode("hidden"); await settle();
+		equal(shown(), "-,,-,-,Q none", "hidden");
+		setInner(1); await settle();
+		equal(shown(), "-,,-,-,Q none", "updated while it is hidden");
+		setInner(2); await settle();
+		equal(shown(), "-,,-,-,Q none", "a new element while it is hidden");
+		setMode("visible"); await settle();
+		equal([shown(), root.firstChild.style.display, root.querySelector("input").value], ["P,text,U,-,Q inline", "flex", "typed"], "shown again");
+		target.remove();
+	},
+
+	async "Suspense: the state of its content is kept"({ mount, root, settle, equal }) {
+		await mount(`import { Suspense, use, useState } from "lilact";
+			const Part = () => { const [request, load] = useState(null); globalThis.load = load; return <b>{request ? use(request) : "none"}</b>; };
+			const Count = () => { const [n, setN] = useState(0); return <button onClick={() => setN(n + 1)}>{n}</button>; };
+			export default () => <Suspense fallback={<i>wait</i>} minDelay={0} minShowTime={0}><Count/><input/><Part/></Suspense>;`);
+		root.querySelector("button").click(); root.querySelector("input").value = "typed"; await settle();
+		load(new Promise(resolve => setTimeout(resolve, 250, "loaded"))); await settle(); await settle();
+		equal([root.innerText.trim(), root.querySelectorAll("i").length], ["wait", 1], "waiting");
+		await new Promise(resolve => setTimeout(resolve, 300)); await settle();
+		equal([root.textContent, root.querySelector("input").value], ["1loaded", "typed"], "ready");
+	},
+
+	async "fields: they only show what they are given"({ Lilact, mount, root, settle, equal, type }) {
+		await mount(`import { useState } from "lilact"; export default () => { const [n, setN] = useState("a"); const [last, setLast] = useState(1);
+			return <form><input id="fixed" value="fixed"/><input id="short" value={n} onChange={e => setN(e.target.value.slice(0, 3))}/><input id="free" defaultValue="x"/><input id="null" value={null}/>
+				<input id="number" type="number" value={last} onChange={e => setLast(Number(e.target.value))}/>
+				<input id="box" type="checkbox" checked/><input type="radio" name="r" id="r1" checked={true}/><input type="radio" name="r" id="r2" checked={false}/>
+				<select id="one" value="2"><option>1</option><option>2</option></select><select id="many" multiple value={["1"]}><option>1</option><option>2</option></select><textarea id="area" value="area" onInput={e => e.stopPropagation()}/></form>; };`);
+		const get = id => root.querySelector("#" + id);
+		type(get("fixed"), "fixed!"); type(get("free"), "xy"); type(get("null"), "z"); type(get("area"), "area!");
+		equal(["fixed", "free", "null", "area"].map(x => get(x).value), ["fixed", "xy", "z", "area"]);
+		type(get("short"), "abc"); type(get("short"), "abcd"); equal(get("short").value, "abc");
+		type(get("number"), "1.0"); equal(get("number").value, "1.0", "another way of writing it");
+		type(get("number"), "25"); equal(get("number").value, "25");
+		get("box").click(); get("r2").click(); await settle();
+		equal([get("box").checked, get("r1").checked, get("r2").checked], [true, true, false]);
+		const pick = (id, i) => { get(id).options[i].selected = true; for (const x of ["input", "change"]) get(id).dispatchEvent(new Event(x, { bubbles: true })); };
+		pick("one", 0); pick("many", 1);
+		equal([get("one").value, [...get("many").selectedOptions].map(x => x.value)], ["2", ["1"]]);
+		const resume = Lilact.pauseUpdates(root.firstChild);
+		type(get("short"), "xyz"); equal(get("short").value, "xyz", "a paused component keeps what is typed");
+		resume(); await settle();
+		equal(get("short").value, "xyz");
+	},
+
+	async "forms: the status, and the optimistic state"({ mount, root, settle, equal }) {
+		await mount(`import { useFormStatus, useOptimistic, useState, useActionState, memo } from "lilact";
+			const later = ms => new Promise(resolve => setTimeout(resolve, ms));
+			const Status = memo(() => { const { pending, data } = useFormStatus(); return <i>{pending ? "sending " + data.get("name") : "ready"}</i>; });
+			const Second = () => { const [n, submit] = useActionState(async (n, data) => { await later(200); return n + data.get("name"); }, ""); return <form action={submit}><input name="name" defaultValue="z"/><Status/>{n}</form>; };
+			export default () => { const [list, setList] = useState(["a"]); const [shown, add] = useOptimistic(list, (all, x) => [...all, x + "?"]);
+				return <><form action={async e => { e.preventDefault(); add("b"); await later(200); setList([...list, "b"]); }}><input name="name" defaultValue="y"/><Status/>{shown.join()}</form><Second/><Status/></>; };`);
+		equal(root.textContent, "readyareadyready");
+		for (const form of root.querySelectorAll("form")) form.requestSubmit();
+		await settle();
+		equal(root.textContent, "sending ya,b?sending zready");
+		await new Promise(resolve => setTimeout(resolve, 300)); await settle();
+		equal(root.textContent, "readya,breadyzready");
+	},
+
+	async "flushSync, act, useEffectEvent, Profiler, and the type of an element"({ Lilact, mount, root, equal }) {
+		globalThis.log = [];
+		await mount(`import { useState, useEffect, useEffectEvent, Profiler } from "lilact";
+			export default () => { const [n, setN] = useState(0); globalThis.setN = setN; const show = useEffectEvent(x => { log.push(x + n); });
+				useEffect(() => { show("mount"); globalThis.show = show; }, []); useEffect(() => { log.push("effect" + n); }, [n]); return <Profiler id="a">{n}</Profiler>; };`);
+		equal([Lilact.flushSync(() => { setN(1); return "result"; }), root.textContent], ["result", "1"]);
+		await new Promise(resolve => setTimeout(resolve, 150)); log.length = 0;
+		const result = Lilact.act(async () => { setN(2); return 5; });
+		equal([await result, root.textContent, log], [5, "2", ["effect2"]]);
+		show("latest");
+		equal(log.at(-1), "latest2");
+		const App = () => null, Theme = Lilact.createContext(1), Kept = Lilact.memo(App);
+		const h = Lilact.createElement;
+		equal([h(App, {}).type === App, h(Theme, { value: 1 }).type === Theme, h(Kept, {}).type === Kept, h("p", { key: 5 }).key, h("p", {}).key, Lilact.cloneElement(h("p", { key: "a" }), { key: "b" }).key], [true, true, true, 5, null, "b"]);
+	},
+
+	async "memo: the texts in it"({ mount, root, settle, equal }) {
+		globalThis.count = 0;
+		await mount(`import { memo, useState } from "lilact"; const Label = memo(({ children }) => { count++; return <b>{children}</b>; });
+			export default () => { const [n, setN] = useState(0); return <p onClick={() => setN(n + 1)}><Label>text {5}</Label></p>; };`);
+		root.firstChild.click(); await settle();
+		equal([count, root.textContent], [1, "text 5"]);
 	},
 };
