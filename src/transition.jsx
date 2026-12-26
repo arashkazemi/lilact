@@ -34,6 +34,7 @@ import { Children, isKeyed, keyOf } from "./misc.jsx"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "./hooks.jsx"
 
 import { CORE, COMPONENT, CHILD_CLASS_ADDENDUM } from "./symbols.jsx"
+import { forElements } from "./core.jsx"
 
 /* States */
 const UNMOUNTED = "unmounted";
@@ -51,9 +52,9 @@ const EXITING =   "exiting";
  * @param [props.timeout=defaultTransitionTimeout] - Duration in milliseconds, or `{ enter, exit, appear }`. If `appear` isn't
  * given, it is the same as `enter`.
  * @param [props.mountOnEnter=false] - If true, mount the child only when entering.
- * @param [props.unmountOnExit=false] - If true, unmount the child after exiting.
+ * @param [props.unmountOnExit=false] - If true, unmount the child after exiting. It isn't mounted before it enters either.
  * @param [props.appear=false] - If true, run the enter transition on initial mount.
- * @param props.onEnter - Called when entering begins.
+ * @param props.onEnter - Called when entering begins. The callbacks of entering receive `true` if it is the first appearance.
  * @param props.onEntering - Called while the component is entering.
  * @param props.onEntered - Called when entering completes.
  * @param props.onExit - Called when exiting begins.
@@ -80,105 +81,87 @@ export function Transition({
 	// but the user should use CSSTransition itself.
 	_classNames: classNames
 }) {
-	this[CORE].is_mounted ??= !mountOnEnter || inProp || appear;
-	this[CORE].is_appeared ??= inProp;
-	this[CORE].timer ??= null;
-
+	const core = this[CORE];
 	const { enter = 0, exit = 0, appear: first = enter } = typeof(timeout)==='object'? timeout ?? {} : { enter: timeout, exit: timeout };
 
-	this[CORE].childFunctionHandler = (func)=>{
-		return func(this[CORE].mount_state); 
+	core.childFunctionHandler = func=>func(core.mount_state);
+	core.events = { onEnter, onEntering, onEntered, onExit, onExiting, onExited }; // the last ones are called
+
+	if(!core.mount_state) {
+		core.is_appearing = Boolean(inProp && appear);
+		if(inProp) core.mount_state = appear? EXITED : ENTERED;
+		else core.mount_state = mountOnEnter || unmountOnExit? UNMOUNTED : EXITED;
 	}
+	// what enters is drawn first as it was before that
+	if(inProp && core.mount_state===UNMOUNTED) core.mount_state = EXITED;
 
-	if(!this[CORE].mount_state) {
-		if (!this[CORE].is_mounted) this[CORE].mount_state = UNMOUNTED;
-		if (inProp) {
-			this[CORE].mount_state = appear && !this[CORE].is_appeared ? ENTERING : ENTERED;
-		}
-		else this[CORE].mount_state = EXITED;
-	}
+	if(classNames) core[CHILD_CLASS_ADDENDUM] = classesOf(core, classNames);
 
-	useEffect(() => {
-		return () => clearTimeout(this[CORE].timer);
-	}, []);
+	useEffect(()=>()=>clearTimeout(core.timer), []);
 
-	useEffect(() => {
-		if (!this[CORE].is_appeared && appear && this[CORE].mount_state === ENTERING && inProp) {
-			onEnter?.();
-			requestAnimationFrame(() => {
-				onEntering?.(!this[CORE].is_appeared);
-				clearTimeout(this[CORE].timer);
-				this[CORE].timer = setTimeout(() => {
-					this[CORE].mount_state = ENTERED;
-					this.forceUpdate();
-					this[CORE].is_appeared = true;
-					onEntered?.(!this[CORE].is_appeared);
-				}, first);
+	useEffect(()=>{
+		const { mount_state: state } = core;
+
+		const set = (state, callback)=>{
+			core.mount_state = state;
+			if(classNames && state!==UNMOUNTED) setClasses(core, classesOf(core, classNames));
+			this.forceUpdate(callback);
+		};
+
+		const start = (state, last_state, name, first_class, duration, finish)=>{
+			const { is_appearing } = core;
+			const call = suffix=>core.events[name+suffix]?.(is_appearing);
+
+			clearTimeout(core.timer);
+			call("");
+
+			// the browser should see where it begins from, otherwise it isn't animated
+			if(classNames) setClasses(core, `${core[CHILD_CLASS_ADDENDUM] ?? ''} ${first_class ?? ''}`);
+			forElements(core.outlet, x=>x.element.scrollTop);
+
+			set(state, ()=>{
+				call("ing");
+				clearTimeout(core.timer);
+				core.timer = setTimeout(()=>set(last_state, ()=>{
+					call("ed");
+					finish?.();
+				}), duration);
 			});
+		};
+
+		if(inProp) {
+			if(state===ENTERING || state===ENTERED) return;
+
+			const { is_appearing } = core;
+			start(ENTERING, ENTERED, "onEnter", is_appearing && classNames?.appear || classNames?.enter, is_appearing? first : enter);
 		}
-	}, []);
-
-	useEffect(() => {
-		if (inProp) {
-			this[CORE].is_mounted = true;
-			// If we are already entering/entered, no-op
-			if (this[CORE].mount_state === ENTERING || this[CORE].mount_state === ENTERED) return;
-
-			onEnter?.(!this[CORE].is_appeared);
-			this[CORE].mount_state = ENTERING;
-			this.forceUpdate(() => {
-				onEntering?.(!this[CORE].is_appeared);
-				clearTimeout(this[CORE].timer);
-
-				this[CORE].timer = setTimeout(() => {
-					this[CORE].mount_state = ENTERED;
-					this.forceUpdate();
-					this[CORE].is_appeared = true;
-					onEntered?.();
-				}, enter);
-			});
-		} 
 		else {
-			if (this[CORE].mount_state === UNMOUNTED || this[CORE].mount_state === EXITING || this[CORE].mount_state === EXITED) return;
+			if(state===UNMOUNTED || state===EXITING || state===EXITED) return;
 
-			onExit?.();
-			this[CORE].mount_state = EXITING;
-			this.forceUpdate( () => {
-				onExiting?.();
-				clearTimeout(this[CORE].timer);
-				this[CORE].timer = setTimeout(() => {
-					this[CORE].mount_state = EXITED;
-					this.forceUpdate();
-					onExited?.();
-					if (unmountOnExit) {
-						this[CORE].is_mounted = false;
-						this[CORE].mount_state = UNMOUNTED;
-						this.forceUpdate();
-					}
-				}, exit);
+			core.is_appearing = false;
+			start(EXITING, EXITED, "onExit", classNames?.exit, exit, ()=>{
+				if(unmountOnExit && core.mount_state===EXITED) set(UNMOUNTED);
 			});
 		}
 	}, [inProp, enter, exit]);
 
-	if (!this[CORE].is_mounted) return null;
+	return core.mount_state===UNMOUNTED? null : children;
+}
 
-	if(classNames) {
-		if (this[CORE].mount_state === ENTERING) {
-			if(this[CORE].is_appeared)
-				this[CORE][CHILD_CLASS_ADDENDUM] = classNames.appearActive;
-			else
-				this[CORE][CHILD_CLASS_ADDENDUM] = classNames.enterActive;
-		}
-		else if (this[CORE].mount_state === ENTERED) {
-			if(this[CORE].is_appeared)
-				this[CORE][CHILD_CLASS_ADDENDUM] = classNames.appearDone;
-			else
-				this[CORE][CHILD_CLASS_ADDENDUM] = classNames.enterDone;
-		}
-		else if (this[CORE].mount_state === EXITING) this[CORE][CHILD_CLASS_ADDENDUM] = classNames.exitActive;
-		else if (this[CORE].mount_state === EXITED) this[CORE][CHILD_CLASS_ADDENDUM] = classNames.exitDone;
-	}
-	return children;
+// The classes of the current state. If the ones of the first appearance aren't given, it is like the other times.
+function classesOf({ mount_state: state, is_appearing }, names)
+{
+	const type = state===ENTERING || state===ENTERED? "enter" : "exit";
+	const parts = state===ENTERING || state===EXITING? ["", "Active"] : ["Done"];
+
+	return parts.map(part=>type==="enter" && is_appearing && names[`appear${part}`] || names[type+part]).filter(Boolean).join(" ");
+}
+
+// They are added to the classes of the outermost elements. The components that are in between don't need to be rendered.
+function setClasses(core, classes)
+{
+	core[CHILD_CLASS_ADDENDUM] = classes;
+	forElements(core.outlet, x=>x.updateElementClass?.(x.applied_props));
 }
 
 
@@ -192,12 +175,16 @@ export function Transition({
  * @param props.in - Boolean/flag indicating whether the component should be entered/shown.
  * @param [props.timeout=defaultTransitionTimeout] - Duration in milliseconds, or `{ enter, exit, appear }`. If `appear` isn't
  * given, it is the same as `enter`.
- * @param [props.classNames="fade"] - Base CSS class name(s) used for the transition states.
+ * @param [props.classNames="fade"] - What the classes begin with. For `fade`, the elements have `fade-enter fade-enter-active` while they
+ * enter, and `fade-enter-done` after that. In the same way, they have `fade-exit fade-exit-active` and then `fade-exit-done`. In the
+ * first appearance, they also have `fade-appear fade-appear-active`, and `fade-appear-done`. The animation begins from the styles of
+ * `fade-enter` and goes to the ones of `fade-enter-active`, that should have the `transition` too. It can also be an object with
+ * `enter`, `enterActive`, `enterDone`, `exit`, `exitActive`, `exitDone`, `appear`, `appearActive` and `appearDone`.
  * @param [props.mountOnEnter=false] - If true, mount the child only when entering.
- * @param [props.unmountOnExit=false] - If true, unmount the child after exiting.
+ * @param [props.unmountOnExit=false] - If true, unmount the child after exiting. It isn't mounted before it enters either.
  * @param [props.appear=false] - If true, run the enter transition on initial mount.
  * @param props.children - Render prop receiving transition state/props.
- * @param props.onEnter - Called when entering begins.
+ * @param props.onEnter - Called when entering begins. The callbacks of entering receive `true` if it is the first appearance.
  * @param props.onEntering - Called while the component is entering.
  * @param props.onEntered - Called when entering completes.
  * @param props.onExit - Called when exiting begins.
@@ -217,18 +204,17 @@ export function CSSTransition({
 }) {
 
 	if(typeof(classNames)==='string') {
-		classNames = {
-			appear: `${classNames}-enter ${classNames}-appear`,
-			appearActive: `${classNames}-enter-active ${classNames}-appear-active`,
-			appearDone: `${classNames}-enter-done ${classNames}-appear-done`,
-			enter: `${classNames}-enter`,
-			enterActive: `${classNames}-enter-active`,
-			enterDone: `${classNames}-enter-done`,
-			exit: `${classNames}-exit`,
-			exitActive: `${classNames}-exit-active`,
-			exitDone: `${classNames}-exit-done`,
-		};
-	}		
+		const prefix = classNames;
+		classNames = {};
+
+		for(const part of ["", "Active", "Done"]) {
+			const nameOf = type=>`${prefix}-${type}${part && "-"}${part.toLowerCase()}`;
+			classNames[`enter${part}`] = nameOf("enter");
+			classNames[`exit${part}`] = nameOf("exit");
+			classNames[`appear${part}`] = `${nameOf("enter")} ${nameOf("appear")}`;
+		}
+	}
+
 	return (
 		<Transition
 			in={inProp}

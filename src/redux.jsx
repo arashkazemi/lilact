@@ -28,8 +28,8 @@
 
 */
 
-import { createContext, useCallback, useContext, useRef, useSyncExternalStore } from './hooks.jsx'
-import { shallowEqual } from './misc.jsx'
+import { createContext, useCallback, useContext, useMemo, useRef, useSyncExternalStore } from './hooks.jsx'
+import { isSameProps, shallowEqual } from './misc.jsx'
 
 import { CORE } from "./symbols.jsx"
 
@@ -112,42 +112,33 @@ export function useSelector(selector, equalityFn = (a, b) => a === b)
  */
 export function connect(mapStateToProps, mapDispatchToProps) 
 {
-	const shouldSubscribe = Boolean(mapStateToProps);
-
 	return function wrapWithConnect(WrappedComponent) {
 
 		function ConnectedComponent(props) {
 			const store = useStore();
 
-			let dispatchProps = { dispatch: store.dispatch };
+			const { dispatch } = store;
 
-			if (typeof mapDispatchToProps === "function") {
-				dispatchProps = mapDispatchToProps(store.dispatch, props);
-			} 
-			else if (typeof mapDispatchToProps === "object" && mapDispatchToProps !== null) {
-				dispatchProps = {};
-				const dispatch = store.dispatch;
-				for (const key in mapDispatchToProps) {
-					const actionCreator = mapDispatchToProps[key];
-					dispatchProps[key] = (...args) => dispatch(actionCreator(...args));
-				}
-			}
+			// they stay the same, unless they are made from the props
+			const needs_props = typeof mapDispatchToProps === "function" && mapDispatchToProps.length !== 1;
+			const dispatchProps = useMemo(() => {
+				if (typeof mapDispatchToProps === "function") return mapDispatchToProps(dispatch, props);
+				if (!mapDispatchToProps) return { dispatch };
 
-			let stateProps = {};
-			if (mapStateToProps) {
-				const selector = (state) => mapStateToProps(state, props);
+				return Object.fromEntries(Object.entries(mapDispatchToProps).map(([key, action]) => [key, (...args) => dispatch(action(...args))]));
+			}, [dispatch, needs_props ? props : null]);
 
-				// todo: is shallowEqual enough?
-				stateProps = useSelector(selector, shallowEqual) || {};
-			}
+			const stateProps = mapStateToProps ? useSelector(state => mapStateToProps(state, props), shallowEqual) : undefined;
 
+			// it is rendered only if it is given something else, as in react-redux
+			const drawn = useRef();
 			const mergedProps = { ...props, ...stateProps, ...dispatchProps };
 
-			return <WrappedComponent {...mergedProps} />;
+			if (!drawn.current || !isSameProps(drawn.current.props, mergedProps)) {
+				drawn.current = { props: mergedProps, element: <WrappedComponent {...mergedProps} /> };
+			}
+			return drawn.current.element;
 		}
-
-		// todo: memoize to avoid unnecessary re-renders if parent props are same?
-		//return memo(ConnectedComponent);
 
 		return ConnectedComponent;
 	};

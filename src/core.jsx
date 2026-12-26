@@ -32,10 +32,10 @@ import Lilact, { LOCATION } from './lilact.jsx';
 import { resolveHotEntity, getHotEntityCacheToken, ComponentCache, registerComponentCore, unregisterComponentCore } from './cache.jsx';
 
 import { CORE, COMPONENT, TEXT, CHILD_CLASS_ADDENDUM, MEMOIZED, CLONED_STYLE, SLOTS, FORWARDED } from "./symbols.jsx"
-import { isSameProps, toBool, isClass, isThenable, isKeyed, keyOf } from "./misc.jsx";
+import { isSameProps, toBool, isClass, isThenable, keyOf } from "./misc.jsx";
 import { findContext, readContext, runTransition, HOOKS_CHANGED } from "./hooks.jsx";
 import { traceError } from "./errors.jsx";
-import { changeListener } from "./events.jsx";
+import { changeListener, wrapListener } from "./events.jsx";
 
 import { Component, HTMLComponent, RootComponent } from './components.jsx';
 import { PropTypes } from './proptypes.jsx';
@@ -64,12 +64,16 @@ let is_reloading = false;
 let is_removing = false;
 let is_hiding_used = false; // the pages that don't hide anything don't look for it
 
+let pass_num = 0;
+
 const beginPass = ()=> ({ 
+	id: ++pass_num,
 	undos: [],          // functions that restore the cores
+
+	// In each of these, every three items are a core, a function, and what is given to it after the core
 	snapshots: [],      // the calls that should be made before the changes
 	removals: [],       // changes of the document that should be made before the others
-	changes: [],        // the other ones, and the calls that should be made after them
-	rendered: new Set   // the cores that are rendered
+	changes: []         // the other ones, and the calls that should be made after them
 });
 
 const savePoint = ()=> [pass.undos.length, pass.removals.length, pass.changes.length, pass.snapshots.length];
@@ -102,12 +106,12 @@ function commitPass(current)
 	committing = current;
 
 	for(const list of [current.snapshots, current.removals, current.changes]) {
-		for(const [core, change] of list) { // the changes may add new ones to the list
+		for(let i=0; i<list.length; i+=3) { // the changes may add new ones to the list
 			try {
-				change();
+				list[i+1](list[i], list[i+2]);
 			}
 			catch(e) {
-				if(!catchLateError(core, e)) errors.push(e);
+				if(!catchLateError(list[i], e)) errors.push(e);
 			}
 		}
 	}
@@ -165,11 +169,11 @@ export function renderCores(cores, is_reload = false)
 {
 	const errors = [];
 	const was_reloading = is_reloading;
-	const rendered = new Set;
+	const done = new Set; // the passes that are finished here
 	const outer_pass = pass;
 
 	for(const core of [...cores].sort((a,b)=>depthOf(a)-depthOf(b))) {
-		if(core.is_unmounted || rendered.has(core) || holdUpdate(core, is_reload)) continue;
+		if(core.is_unmounted || done.has(core.pass_id) || holdUpdate(core, is_reload)) continue;
 
 		const current = pass = beginPass();
 		is_reloading = is_reload;
@@ -178,7 +182,7 @@ export function renderCores(cores, is_reload = false)
 			core.apply();
 			pass = null;
 			errors.push(...commitPass(current));
-			for(const x of current.rendered) rendered.add(x);
+			done.add(current.id);
 		}
 		catch(e) {
 			errors.push(e);
@@ -253,34 +257,41 @@ function catchError(core, error, e)
 
 export class ComponentCore
 { 
-	/* 
-
-	// these are commented so they are not allocated by default. i just wanted to keep a list.
-
-	entity = undefined
-
-	ref = undefined;
-
-	context = undefined;
-	state = undefined;
-
-	container = null;
-	outlet = null;
-
-	depo = new ComponentCache;
-
-	element = undefined;
-	mount_state
-
-	next_node
-	loader_args
-
-	is_svg
-
-	*/
+	// These are used by all of the components. They are declared, as adding them one by one to thousands of cores is slow.
 
 	component;
 	props;
+	entity;
+	state;
+	element;
+	parent;
+	container;       // the one whose element contains it
+	cache;
+	outlet;          // the cores of what is in it
+	rendered;        // what they are made from
+	rendered_entity;
+	element_props;   // what is given to it in its last element, without the defaults
+	applied_props;   // what is written in its element
+
+	// See ComponentCache.pick
+	item_key;
+	item_list;
+	item_index;
+	is_keyed;
+	round;
+
+	// See apply
+	pass_id;
+	is_react;
+	is_updated;
+	must_render;
+	must_pass;
+	is_recovering;
+	is_refreshing;
+	is_crashed;
+	is_unmounted;
+
+	// The others are only added when they are needed, like hooks, context, portal, listeners and is_svg.
 
 	constructor(comp, props)
 	{
@@ -288,10 +299,10 @@ export class ComponentCore
 		this.props = props || {};
 	}
 
-	// Adds a function that is called when the changes are made to the document.
-	change(func)
+	// Adds a function that is called when the changes are made to the document. It receives the core and the value.
+	change(func, value)
 	{
-		(pass ?? committing).changes.push([this, func]);
+		(pass ?? committing).changes.push(this, func, value);
 	}
 
 	// Hides what is in it, or shows it again. See Activity.
@@ -344,39 +355,35 @@ export class ComponentCore
 			return;
 		}
 
+		// most of the items of a list are the same
+		if(this.outlet && !this.is_updated && !this.must_render && !this.must_pass && !this.next_state && (is_same || this.isMemoized(next_props))) {
+			this.element_props = element_props;
+			return;
+		}
+
 		const start = savePoint();
 
 		// is_updated: its own state is changed.
 		// must_render: its code or the state of a component in it is changed, so it can't refuse to render.
 		// is_recovering: it is rendering what replaces its crashed children.
 		// must_pass: the same, but only what is in it should be rendered. See markPath.
-		const { is_updated, must_render, must_pass, is_recovering, is_refreshing, rendered_entity, props, state, context, element, outlet, rendered } = this;
-		const last_element_props = this.element_props;
+		const { is_updated, must_render, must_pass, is_recovering, props, state, outlet } = this;
 
-		if(outlet) { // otherwise it is a new one, and it is dropped
-			onRollBack(()=>Object.assign(this, { is_updated, must_render, must_pass, is_refreshing, rendered_entity, props, state, context, element, outlet, rendered, element_props: last_element_props }));
-		}
+		if(outlet) this.saveForRollBack(); // otherwise it is a new one, and it is dropped
 
 		this.is_updated = this.must_render = this.must_pass = this.is_recovering = false;
 		this.element_props = element_props;
 
-		// It isn't rendered, but what is in it may be.
-		const skip = ()=>{
-			if(!must_pass) return;
-			this.outlet = this.renderOutlet(rendered);
-			if(this.element) this.change(()=>this.arrangeOutlet());
-		};
-
 		const { next_state: state_patch } = this;
-		delete this.next_props;
-		delete this.next_state;
+		if(this.next_props) this.next_props = undefined;
+		if(state_patch) this.next_state = undefined;
 
 		let next_state = state_patch? { ...this.state, ...state_patch } : this.state;
 
 		try {
 
 			if(this.outlet && !is_updated && !must_render) {
-				if(is_same || this[MEMOIZED] && (this[MEMOIZED].isEqual ?? isSameProps)(this.props, next_props)) return skip();
+				if(is_same || this.isMemoized(next_props)) return must_pass && this.passOn();
 			}
 
 			if(Lilact.debug) {
@@ -400,7 +407,7 @@ export class ComponentCore
 
 				if(this.next_state) { // it is a part of this render
 					next_state = { ...next_state, ...this.next_state };
-					delete this.next_state;
+					this.next_state = undefined;
 					this.is_updated = false;
 				}
 			}
@@ -429,10 +436,10 @@ export class ComponentCore
 				!this.component.shouldComponentUpdate(next_props, next_state, this.context) ) {
 				this.props = next_props;
 				this.state = next_state;
-				return skip();
+				return must_pass && this.passOn();
 			}
 
-			pass.rendered.add(this);
+			this.pass_id = pass.id;
 
 			if(this.entity===ROOT_ENTITY) {
 				if(root_cores.get(this.element)!==this) this.change(()=>this.takeElement());
@@ -454,14 +461,14 @@ export class ComponentCore
 					this.element[COMPONENT] = this.component;
 				}
 
-				this.change(()=>this.updateElementProps(next_props));
+				this.change(updateProps, next_props);
 			}
 
 			// React doesn't call these for the first render
 			const has_updates = Boolean(outlet) || !this.is_react;
 
 			if(is_class && has_updates && has_snapshot) {
-				pass.snapshots.push([this, ()=>{ this.last_snapshot = this.component.getSnapshotBeforeUpdate(props, state); }]);
+				pass.snapshots.push(this, ()=>{ this.last_snapshot = this.component.getSnapshotBeforeUpdate(props, state); }, undefined);
 			}
 			else if(!has_older) {}
 			else if(has_updates) {
@@ -477,15 +484,17 @@ export class ComponentCore
 			this.is_crashed = this.is_refreshing = false;
 			this.rendered_entity = this.entity;
 
-			this.scheduled_effects?.forEach(x=>x.add());
-			this.scheduled_effects = undefined;
+			if(this.scheduled_effects) {
+				this.scheduled_effects.forEach(x=>x.add());
+				this.scheduled_effects = undefined;
+			}
 
-			if(this.element) this.change(()=>this.arrangeOutlet());
+			if(this.element && (this.outlet.length || this.portal)) this.change(arrange);
 
 			// what the component gives to its parent by useImperativeHandle
 			if(this.handles) {
 				for(const handle of this.handles) this.afterChanges(handle);
-				delete this.handles;
+				this.handles = undefined;
 			}
 
 			const ref = this.is_react? this.given_ref : next_props.ref;
@@ -494,7 +503,7 @@ export class ComponentCore
 			if(this.component.componentDidUpdate && has_updates) {
 				this.afterChanges(()=>{
 					const { last_snapshot } = this;
-					delete this.last_snapshot;
+					this.last_snapshot = undefined;
 					this.component.componentDidUpdate(props, state, last_snapshot);
 				});
 			}
@@ -525,6 +534,26 @@ export class ComponentCore
 		}
 	}
 
+	saveForRollBack()
+	{
+		const { is_updated, must_render, must_pass, is_refreshing, rendered_entity, props, state, context, element, outlet, rendered, element_props } = this;
+
+		onRollBack(()=>Object.assign(this, { is_updated, must_render, must_pass, is_refreshing, rendered_entity, props, state, context, element, outlet, rendered, element_props }));
+	}
+
+	isMemoized(next_props)
+	{
+		const memoized = this[MEMOIZED];
+		return memoized && (memoized.isEqual ?? isSameProps)(this.props, next_props);
+	}
+
+	// It isn't rendered, but something in it is.
+	passOn()
+	{
+		this.outlet = this.renderOutlet(this.rendered);
+		if(this.element) this.change(arrange);
+	}
+
 	// Calls one of the older methods of the class components.
 	call(name, ...args)
 	{
@@ -535,7 +564,7 @@ export class ComponentCore
 	renderChildren(props)
 	{
 		// a component that doesn't use forwardRef gets a reference to itself
-		if(!this.entity[FORWARDED] && !this.is_react) this.own_ref = {current: this.element || this.component};
+		if(typeof(this.entity)==='function' && !this.entity[FORWARDED] && !this.is_react) this.own_ref = {current: this.element || this.component};
 		const ref = this.entity[FORWARDED]? props.ref ?? null : this.own_ref;
 		let outlet;
 
@@ -621,55 +650,56 @@ export class ComponentCore
 
 		this.cache?.begin();
 
-		const cores = [];
-
-		// The slot is the place of the item in the tree. As in react, the empty ones have a place too.
-		const renderItem = (item, slot)=> {
-			if(item===undefined || item===null || typeof(item)==='boolean') return;
-
-			if(typeof(item)==='function') {
-				renderItem(this.childFunctionHandler(item), slot);
-			}
-			else if(typeof(item)==='object' && item[Symbol.iterator]) {
-				(Array.isArray(item)? item : [...item]).forEach((x, i)=>renderItem(x, `${slot}.${item[SLOTS]?.[i] ?? i}`));
-			}
-			else {
-				if(typeof(item)!=='object') item = { [TEXT]: item };
-
-				const core = prepareCore(this, item, slot);
-				cores.push(core);
-
-				if(item[TEXT]===undefined) {
-					core.container = this.element? this : this.container;
-					const is_same = isUnchanged(core, item);
-					if(!is_same || core.must_pass || core.is_updated || core.must_render) core.apply(propsOf(item, core), is_same, item.props);
-				}
-				else if(!core.element) {
-					core.element = document.createTextNode(item[TEXT]);
-				}
-				else if(core[TEXT]!==item[TEXT]) {
-					const text = core[TEXT];
-					onRollBack(()=>{ core[TEXT] = text; });
-					core[TEXT] = item[TEXT];
-					this.change(()=>{ core.element.textContent = item[TEXT]; });
-				}
-			}
-		};
-
-		renderItem(outlet, this.is_react && !Array.isArray(outlet)? '.0' : ''); // in React, a single child is the same as the first one
+		// in React, a single child is the same as the first one
+		this.renderItem(outlet, '', this.is_react && !Array.isArray(outlet)? 0 : -1);
 
 		const { cache } = this;
+		if(!cache) return [];
 
-		if(cache) {
-			const { current_map } = cache;
-			if(current_map.size) onRollBack(()=>{ cache.current_map = current_map; });
+		const { cores } = cache;
+		if(cores.length) onRollBack(()=>{ cache.cores = cores; });
 
-			for(const core of cache.commit()) {
-				pass.removals.push([this, ()=>removeCore(core)]);
+		for(const core of cache.commit()) pass.removals.push(this, dropCore, core);
+
+		return cache.cores;
+	}
+
+	// Renders what is in the component. The place of an item is its index in a list, and the place of that list. As in react, 
+	// the empty ones have a place too. The index is -1 for what is returned by the component itself.
+	renderItem(item, list, index)
+	{
+		if(item===undefined || item===null || typeof(item)==='boolean') return;
+
+		if(typeof(item)==='function') {
+			this.renderItem(this.childFunctionHandler(item), list, index);
+		}
+		else if(typeof(item)==='object' && item[Symbol.iterator]) {
+			const items = Array.isArray(item)? item : [...item];
+			const slots = item[SLOTS];
+			const place = index===-1? '' : `${list}.${index}`;
+
+			for(let i=0; i<items.length; i++) this.renderItem(items[i], place, slots? slots[i] : i);
+		}
+		else {
+			if(typeof(item)!=='object') item = { [TEXT]: item };
+
+			const core = prepareCore(this, item, list, index);
+
+			if(item[TEXT]===undefined) {
+				core.container = this.element? this : this.container;
+				const is_same = isUnchanged(core, item);
+				if(!is_same || core.must_pass || core.is_updated || core.must_render) core.apply(propsOf(item, core), is_same, item.props);
+			}
+			else if(!core.element) {
+				core.element = document.createTextNode(item[TEXT]);
+			}
+			else if(core[TEXT]!==item[TEXT]) {
+				const text = core[TEXT];
+				onRollBack(()=>{ core[TEXT] = text; });
+				core[TEXT] = item[TEXT];
+				this.change(()=>{ core.element.textContent = item[TEXT]; });
 			}
 		}
-
-		return cores;
 	}
 
 	// Returns true if the component catches the error of its children.
@@ -717,59 +747,61 @@ export class ComponentCore
 		this.element.innerHTML = '';
 	}
 
+	// Removes the component and everything in it. If something in it returns a promise, it waits for that too.
+	cleanup()
+	{
+		if(this.is_unmounted) return;
+
+		const work = { promises: [], errors: [], passive_effects: [] };
+
+		this.unmount(false, work);
+		for(const h of work.passive_effects) attempt(work, ()=>h.cleanup?.());
+
+		if(work.promises.length || work.errors.length) return finishCleanup(work);
+	}
+
 	/*
 		As in React, a component is cleaned before what is in it, and the passive effects after everything else.
 
 		is_inside: an element that contains it is going to be removed.
 	*/
-	async cleanup(is_inside = false, passive_effects)
+	unmount(is_inside, work)
 	{
 		if(this.is_unmounted) return;
 
 		this.is_unmounted = true;
-		this.resume();
-  		unregisterComponentCore(this);
+		if(this.held_updates) this.resume();
+		unregisterComponentCore(this);
 
 		this.providers?.forEach(x=>x.consumers.delete(this));
 
-		const promises = [];
-		const errors = [];
-
-		// a crash should not leave the rest of the component in the page
-		const attempt = (func)=> {
-			try { 
-				promises.push(func());
-			}
-			catch(e) { 
-				errors.push(e);
-			}
-		};
-
-		const is_first = !passive_effects;
-		passive_effects ??= [];
-
-		attempt(()=>this.updateRef(null));
-		attempt(()=>this.component.componentWillUnmount?.());
+		if(this.applied_ref) attempt(work, ()=>this.updateRef(null));
+		if(this.component.componentWillUnmount) attempt(work, ()=>this.component.componentWillUnmount());
 
 		this.hooks?.forEach((h, i)=>{
 			if(typeof(h.cleanup)!=='function') return;
-			if(this.hook_kinds[i]==='Effect') passive_effects.push(h);
-			else attempt(()=>h.cleanup());
+			if(this.hook_kinds[i]==='Effect') work.passive_effects.push(h);
+			else attempt(work, ()=>h.cleanup());
 		});
 
 		const is_removed = this.element && !this.portal && this.entity!==ROOT_ENTITY;
 
-		for(const core of this.outlet ?? []) attempt(()=>removeCore(core, is_removed || is_inside && !this.portal, passive_effects));
+		if(this.outlet) {
+			const is_child_inside = is_removed || is_inside && !this.portal;
 
-		for(const c of [this.props?.children].flat()) {
-			if(c?.cleanup) attempt(()=>c.cleanup());
+			for(const core of this.outlet) {
+				if(core instanceof ComponentCore) core.unmount(is_child_inside, work);
+				else if(!is_child_inside && core.element) removeElement(core.element);
+			}
 		}
 
-		if(is_removed && !is_inside) removeElement(this.element);
-		if(is_first) for(const h of passive_effects) attempt(()=>h.cleanup?.());
+		const children = this.props?.children;
+		if(Array.isArray(children)) {
+			for(const c of children) if(c?.cleanup) attempt(work, ()=>c.cleanup());
+		}
+		else if(children?.cleanup) attempt(work, ()=>children.cleanup());
 
-		await Promise.all(promises);
-		throwAll(errors);
+		if(is_removed && !is_inside) removeElement(this.element);
 	}
 
 	updateRef(ref)
@@ -803,7 +835,7 @@ export class ComponentCore
 		// the slices are correct even if maxLength is not set.
 
 		const element = this.element;
-		const previous = this.applied_props ?? {};
+		const previous = this.applied_props;
 
 		if(this.entity==="input") {
 			if(!patch?.type) patch.type = 'text';
@@ -825,13 +857,16 @@ export class ComponentCore
 			}
 		}
 
-		for(const a in {...previous, ...patch}) {
-			const al = a.toLowerCase();
+		const update = (a)=>{
+			const al = lowerCase(a);
 
-			if( special_attributes.has(al) || !force && Lilact.defaultIsEqual(patch[a], previous[a]) ) continue;
+			if( special_attributes.has(al) || !force && Lilact.defaultIsEqual(patch[a], previous?.[a]) ) return;
 
-			this.updateElementProp(a, al, patch[a], previous[a]);
-		}
+			this.updateElementProp(a, al, patch[a], previous?.[a]);
+		};
+
+		for(const a in previous) if(!(a in patch)) update(a);
+		for(const a in patch) update(a);
 
 		// it is written only if it is different, as writing moves the caret to the end.
 		this.writeValue(patch);
@@ -913,7 +948,7 @@ export class ComponentCore
 		if(al==='ondoubleclick') al = 'ondblclick';
 
 		// in React, these also reach the parents
-		const bubbling = typeof(value)==='function' && al.startsWith('on') && { onfocus: 'onfocusin', onblur: 'onfocusout' }[al.replace('capture', '')];
+		const bubbling = typeof(value)==='function' && bubbling_events[al];
 		if(bubbling) {
 			const [handler, type] = [value, al.slice(2).replace('capture', '')];
 			value = event=>{
@@ -926,23 +961,21 @@ export class ComponentCore
 		const is_empty = value===undefined || value===null || typeof(value)==='function'; // a function is not an attribute
 
 		if(event) {
-			this.event_detachers ??= {};
-			this.event_detachers[al]?.();
-			delete this.event_detachers[al];
+			this.listeners ??= {}; // also see watchPortals in react.js
+			const current = this.listeners[al];
 
 			if(typeof(value)==='function') {
-				const options = event===al? {} : {capture: true};
+				const listener = event==='onchange'? changeListener(value) : value;
 
-				const [types, listener] = event==='onchange'? [["input", "change"], changeListener(value)] : [[(bubbling || event).substring(2)], value];
-				const detachers = types.map(type=>Lilact.addWrappedEventListener(element, type, listener, options));
-
-				this.listeners ??= {}; // see watchPortals in react.js
-				this.listeners[al] = { types, listener, is_capture: Boolean(options.capture) };
-
-				this.event_detachers[al] = ()=>{
-					detachers.forEach(x=>x());
-					delete this.listeners[al];
-				};
+				if(current) current.listener = listener;
+				else {
+					const types = event==='onchange'? ["input", "change"] : [(bubbling || event).substring(2)];
+					this.listeners[al] = new ElementListener(element, types, event!==al, listener);
+				}
+			}
+			else if(current) {
+				current.removeFrom(element);
+				delete this.listeners[al];
 			}
 		}
 		else if(a==='dangerouslySetInnerHTML') {
@@ -987,33 +1020,27 @@ export class ComponentCore
 	{
 		const { style } = this.element;
 
-		for(const x in {...previous, ...patch}) {
+		const update = (x)=>{
 			let value = patch[x] ?? '';
 
 			if(value!=='' && length_css_attributes_set.has(x) && isFinite(value)) value += 'px';
 
 			if(x.startsWith('--')) style.setProperty(x, value);
 			else style[x] = value;
-		}
+		};
+
+		for(const x in previous) if(!(x in patch)) update(x);
+		for(const x in patch) if(!(x in previous) || !Object.is(patch[x], previous[x])) update(x);
 	}
 
 	updateElementClass(patch=this.props) 
 	{
 		const given = patch?.className ?? patch?.class;
-		const text = `${typeof given==='boolean' ? '' : given ?? ''} ${this.parent?.[CHILD_CLASS_ADDENDUM] ?? ''}`.trim();
+		const text = `${typeof given==='boolean' ? '' : given ?? ''} ${addedClasses(this.parent)}`.trim();
 		if(text===(this.applied_class ?? '')) return;
 		this.applied_class = text;
 
-		const names = new Set(text.split(/\s+/g).filter(Boolean));
-		const { classList } = this.element;
-
-		for(const n of Array.from(classList)) {
-			if(!names.has(n)) classList.remove(n);
-		}
-
-		for(const n of names) {
-			if(!classList.contains(n)) classList.add(n);
-		}
+		this.element.setAttribute('class', /\s/.test(text)? [...new Set(text.split(/\s+/))].join(' ') : text);
 	}
 
 	appendElement(core)
@@ -1137,11 +1164,51 @@ function isUnchanged(core, element)
 
 	// what these give to it isn't in the element
 	const { parent } = core;
-	return !parent[CHILD_CLASS_ADDENDUM] && !parent.component?.context && !parent.component?.getChildContext;
+	return !parent.component?.context && !parent.component?.getChildContext;
 }
 
-// Calls the function for the outermost elements of the cores.
-function forElements(cores, func)
+// A listener of an element. Its function is usually a new one in every render, so it is replaced without touching the document.
+class ElementListener
+{
+	constructor(element, types, is_capture, listener)
+	{
+		this.types = types;
+		this.is_capture = is_capture;
+		this.listener = listener;
+		for(const type of types) element.addEventListener(type, this, is_capture);
+	}
+
+	handleEvent(event)
+	{
+		wrapListener(this.listener).call(event.currentTarget, event);
+	}
+
+	removeFrom(element)
+	{
+		for(const type of this.types) element.removeEventListener(type, this, this.is_capture);
+	}
+}
+
+const bubbling_events = { onfocus: 'onfocusin', onfocuscapture: 'onfocusin', onblur: 'onfocusout', onblurcapture: 'onfocusout' };
+
+const lower_cases = new Map; // the names of the attributes are only a few
+
+function lowerCase(name)
+{
+	let result = lower_cases.get(name);
+	if(result===undefined) lower_cases.set(name, result = name.toLowerCase());
+	return result;
+}
+
+// What CSSTransition adds to the outermost elements in it. There may be other components in between.
+function addedClasses(core)
+{
+	while(core && !core.element && core[CHILD_CLASS_ADDENDUM]===undefined) core = core.parent;
+	return core?.[CHILD_CLASS_ADDENDUM] ?? '';
+}
+
+/** Calls the function for the outermost elements of the cores. */
+export function forElements(cores, func)
 {
 	for(const core of cores ?? []) {
 		if(core.element && !core.portal) func(core);
@@ -1177,10 +1244,33 @@ function withDefaults(props, defaults)
 	return props;
 }
 
-function removeCore(core, is_inside, passive_effects)
+// What is done to the document after a render. See ComponentCore.change.
+
+const updateProps = (core, props)=>core.updateElementProps(props);
+
+const arrange = core=>core.arrangeOutlet();
+
+const dropCore = (parent, core)=>{
+	if(core instanceof ComponentCore) core.cleanup();
+	else if(core.element) removeElement(core.element);
+};
+
+// A crash should not leave the rest of a component in the page
+function attempt({ promises, errors }, func)
 {
-	if(core.cleanup) return core.cleanup(is_inside, passive_effects);
-	if(!is_inside && core.element) removeElement(core.element);
+	try { 
+		const result = func();
+		if(isThenable(result)) promises.push(result);
+	}
+	catch(e) { 
+		errors.push(e);
+	}
+}
+
+async function finishCleanup({ promises, errors })
+{
+	for(const { status, reason } of await Promise.allSettled(promises)) if(status==='rejected') errors.push(reason);
+	throwAll(errors);
 }
 
 function removeElement(element)
@@ -1202,162 +1292,106 @@ function checkInnerHTML({ dangerouslySetInnerHTML: value, children })
 	}
 }
 
-function prepareCore(parent, core, slot) 
+// The texts have only what the cache and the document need
+class TextCore
 {
-	try {
-		parent.cache ??= new ComponentCache(parent);
+	element;
+	parent;
+	item_key;
+	item_list;
+	item_index;
+	is_keyed;
+	round;
 
-		const isText = core[TEXT] !== undefined;
-		const isExistingCore = core instanceof ComponentCore;
-
-		const entity = isText
-		? undefined
-		: resolveHotEntity(core.entity);
-
-		// the element may have moved to another line after a reload
-		const loc = core.props?.[LOCATION];
-
-		const given_key = isText ? undefined : keyOf(core);
-
-		let key;
-
-		if (isText) {
-			key = '::text';
-		}
-		else if (given_key !== undefined && given_key !== null) {
-			key = given_key;
-
-			// the lists that are beside each other can have the same keys
-			const list = slot.slice(0, slot.lastIndexOf('.'));
-			if(list && isKeyed(core) && typeof(key)!=='object') key = `${list}/${String(key)}`;
-		}
-		else if (typeof entity === "function") {
-			key = getHotEntityCacheToken(entity);
-		}
-		else {
-			key = entity;
-		}
-
-		const isMatchedByOrder = is_reloading || isKeyed(core);
-
-		const picked = parent.cache.pick(
-			key,
-			isMatchedByOrder ? undefined : slot,
-			() => (
-				isText
-				? { [TEXT]: core[TEXT] } // an element can be used in several places
-				: isExistingCore
-				? core
-				: constructFunc(core, parent)[CORE]
-			),
-			entity,
-			is_reloading
-		);
-
-		picked.slot = slot;
-
-		if (loc) picked.location = loc;
-		if (!isText) picked.is_react = Boolean(core.$$typeof);
-		if (!isText && core.entity?.[MEMOIZED]) picked[MEMOIZED] = core.entity;
-
-		return picked;
-	}
-	catch (e) {
-		if (core?.component?.componentDidCatch) {
-			core.component.componentDidCatch(e);
-		}
-		else {
-			throw e;
-		}
+	constructor(text)
+	{
+		this[TEXT] = text;
 	}
 }
 
+const makeText = element=>new TextCore(element[TEXT]);
 
+const makeCore = (element, parent)=>element instanceof ComponentCore? element : constructFunc(element, parent);
 
-function constructFunc(core, parent) {
-	let comp = core;
-
-	if (core[TEXT] === undefined) {
-		let entity = core.entity;
-		let memoized = false;
-
-		if (typeof entity === "object") {
-			if (entity[MEMOIZED]) {
-				memoized = entity;
-				entity = entity.component;
-			} else {
-				throw new Error("Invalid component.");
-			}
-		}
-
-		entity = resolveHotEntity(entity);
-
-		if (typeof entity === "string") {
-			comp = new HTMLComponent(entity, core.props);
-		} 
-		else if (isClass(entity)) {
-			const props = withDefaults(propsOf(core, { entity }), entity.defaultProps);
-
-			comp = new entity(props, entity.contextType && findContext(entity.contextType, parent));
-
-			const desc = Object.getOwnPropertyDescriptor(comp, "state");
-
-			if (desc) {
-				if (
-					typeof desc.get !== "function" &&
-					typeof desc.set !== "function"
-				) {
-					comp[CORE].state = comp.state;
-
-					Object.defineProperty(comp, "state", {
-						get() {
-							return this[CORE].state;
-						},
-						set(value) {
-							if (this[CORE].state === undefined || this[CORE].is_react) {
-								this[CORE].state = value;
-							} else {
-								throw new Error(
-									"Assigning component state this way is not allowed."
-								);
-							}
-						},
-					});
-				}
-			}
-		} 
-		else if (typeof entity === "function") {
-			comp = new Component(withDefaults(core.props, entity.defaultProps));
-			comp.render = entity.bind(comp);
-			comp[CORE].hooks = [];
-			comp[CORE].hook_kinds = [];
-			comp[CORE].hook_index = 0;
-		}
-		else {
-			throw new Error(`Error in constructing component (${String(core.entity)}).`);
-		}
-
-		comp[CORE].entity = entity;
-		registerComponentCore(comp[CORE]);
-		if (typeof entity === "function") onRollBack(()=>unregisterComponentCore(comp[CORE]));
-
-		if (core.container) {
-			comp[CORE].container = core.container;
-		}
-
-		if (memoized) {
-			comp[CORE][MEMOIZED] = memoized;
-		}
+function prepareCore(parent, element, list, index)
+{
+	if(!parent.cache) {
+		parent.cache = new ComponentCache(parent);
+		parent.cache.begin();
 	}
 
-	if (parent instanceof ComponentCore) {
-		comp[CORE].parent = parent;
-	}
+	// an element can be used in several places
+	if(element[TEXT]!==undefined) return parent.cache.pick('::text', false, list, index, undefined, is_reloading, makeText, element);
 
-	return comp;
+	const { entity } = element;
+	const given_key = keyOf(element);
+	const has_key = given_key!==undefined && given_key!==null;
+
+	const core = parent.cache.pick(
+		has_key? given_key : typeof(entity)==='string'? entity : getHotEntityCacheToken(entity),
+		has_key && !(typeof(given_key)==='string' && given_key.startsWith('::')),
+		list, index, entity, is_reloading, makeCore, element
+	);
+
+	const location = element.props?.[LOCATION];
+	if(location) core.location = location; // the element may have moved to another line after a reload
+
+	core.is_react = Boolean(element.$$typeof);
+	if(entity?.[MEMOIZED]) core[MEMOIZED] = entity;
+
+	return core;
 }
 
+// Makes the component of an element, and returns its core.
+function constructFunc(element, parent) {
+	const { props } = element;
+	const memoized = element.entity?.[MEMOIZED] ? element.entity : undefined;
+	const entity = resolveHotEntity(element.entity);
+	let comp;
 
+	if (typeof entity === "string") {
+		comp = new HTMLComponent(entity, props);
+	} 
+	else if (isClass(entity)) {
+		comp = new entity(withDefaults(propsOf(element, { entity }), entity.defaultProps), entity.contextType && findContext(entity.contextType, parent));
+
+		const own = Object.getOwnPropertyDescriptor(comp, "state");
+
+		if (own && !own.get && !own.set) {
+			comp[CORE].state = comp.state;
+
+			Object.defineProperty(comp, "state", {
+				get() {
+					return this[CORE].state;
+				},
+				set(value) {
+					if (this[CORE].state !== undefined && !this[CORE].is_react) {
+						throw new Error("Assigning component state this way is not allowed.");
+					}
+					this[CORE].state = value;
+				},
+			});
+		}
+	} 
+	else if (typeof entity === "function") {
+		comp = new Component(withDefaults(props, entity.defaultProps));
+		comp.render = entity.bind(comp);
+		Object.assign(comp[CORE], { hooks: [], hook_kinds: [], hook_index: 0 });
+	}
+	else {
+		throw new Error(`Error in constructing component (${String(entity)}).`);
+	}
+
+	const core = comp[CORE];
+	core.entity = entity;
+	core.parent = parent;
+	if (memoized) core[MEMOIZED] = memoized;
+
+	registerComponentCore(core);
+	if (typeof entity === "function") onRollBack(()=>unregisterComponentCore(core));
+
+	return core;
+}
 /** @ignore */
 export const special_attributes = new Set([
 		"classname", "ref", "lilact_jsx_loc", "children", "key",

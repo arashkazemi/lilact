@@ -148,8 +148,9 @@ interface TransitionEvents {
 }
 interface TransitionOptions extends TransitionEvents { timeout?: TransitionTimeout; mountOnEnter?: boolean; unmountOnExit?: boolean; appear?: boolean }
 export const Transition: FC<TransitionOptions & { in?: boolean; children?: Node }>;
-export const CSSTransition: FC<TransitionOptions & { in?: boolean; classNames?: string; children?: Node }>;
-export const SwitchTransition: FC<TransitionOptions & { activeKey?: any; mode?: "out-in" | "in-out"; classNames?: string; children?: Node; csstProps?: any }>;
+export type TransitionClasses = string | Partial<Record<`${"enter" | "exit" | "appear"}${"" | "Active" | "Done"}`, string>>;
+export const CSSTransition: FC<TransitionOptions & { in?: boolean; classNames?: TransitionClasses; children?: Node }>;
+export const SwitchTransition: FC<TransitionOptions & { activeKey?: any; mode?: "out-in" | "in-out"; classNames?: TransitionClasses; children?: Node; csstProps?: any }>;
 export const TransitionGroup: FC<{ children?: Node }>;
 
 

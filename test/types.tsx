@@ -1,6 +1,6 @@
 // Uses the API in TypeScript, to check types/lilact.d.ts by tsc: node test/types.mjs
 import Lilact, {
-	Component, PureComponent, StrictMode, ErrorBoundary, HashRouter, Link, NavLink, Provider, Route, Routes, Spinner, SplitPane, Suspense, Transition, checkTypes, createContext,
+	Component, CSSTransition, PureComponent, StrictMode, ErrorBoundary, HashRouter, Link, NavLink, Provider, Route, Routes, Spinner, SplitPane, Suspense, Transition, checkTypes, createContext,
 	Activity, Profiler, act, createRef, createRoot, flushSync, use, useEffectEvent, useFormStatus, useOptimistic, useSyncExternalStore, forwardRef, lazy, memo, pauseUpdates, render, useActionState, useCallback, useContext, useEffect, useImperativeHandle, useLocalStorage,
 	useMemo, useNavigate, useParams, useReducer, useRef, useSelector, useState, useTransition, type FC, type Node, type Ref,
 } from "lilact";
@@ -60,6 +60,7 @@ const Panel: FC<{ title: string; children?: Node }> = ({ title, children }) => {
 			<button onClick={event => { event.preventDefault(); dispatch({ type: "remove", id: Number(id) }); startSaving(async () => { await 1; }); }}>{theme.toUpperCase()}</button>
 			<ul>{users.map(user => <Row key={user.id} user={user} onPick={pick}/>)}</ul>
 			<Field label="a" ref={field}/><Dice handle={dice}/>
+			<CSSTransition in timeout={{ enter: 1, exit: 2 }} classNames={{ enter: "a", enterActive: "b", exitDone: "c" }}><p/></CSSTransition>
 			<SplitPane mode="vertical" position={size} onSizeChange={setSize}><p/><p/></SplitPane>
 			<svg viewBox="0 0 1 1"><circle r={count + total} strokeWidth={2}/></svg>
 			{picked && picked.name}{children}

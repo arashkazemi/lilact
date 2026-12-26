@@ -60,8 +60,6 @@ function doUpdates()
 	*/
 
 
-	NATIVE_TIMERS.clearTimeout(Lilact.effect_timeout);
-
 	runPassiveEffects(); // the ones of the previous render should not see what is changed by this one
 
 	const _update_set = Lilact.update_set;
@@ -74,6 +72,8 @@ function doUpdates()
 	for(const cb of _update_cbs) {
 		try { cb(); } catch(e) { errors.push(e); }
 	}
+	_update_set.clear();
+	_update_cbs.clear();
 
 	processEffects();
 
@@ -94,6 +94,9 @@ export function flushUpdates()
 /** @ignore */
 export function processEffects()
 {
+	if(Lilact.effect_timeout!==undefined) NATIVE_TIMERS.clearTimeout(Lilact.effect_timeout);
+	Lilact.effect_timeout = undefined;
+
 	const _insertion_effects = Lilact.insertion_effects;
 	const _layout_effects = Lilact.layout_effects;
 	const _passive_effects = Lilact.passive_effects;
@@ -162,6 +165,7 @@ function runEffects(effects)
 {
 	for(const effect of effects) effect.cleanup();
 	for(const effect of effects) effect.run();
+	effects.clear(); // the first ones are also exported, and would keep the first page in the memory
 }
 
 
@@ -171,16 +175,26 @@ function prepareChildren(children)
 	if(children?.[SLOTS]) return children; // it is already prepared, and is passed on
 	if(!Array.isArray(children)) children = children===undefined? [] : [children];
 
-	const prepared = [];
-	const slots = []; // the original places. they are needed to match the elements that have no key.
+	const prepared = new Array(children.length);
+	let count = 0;
+	let slots; // the original places. they are needed to match the elements that have no key.
 
-	children.forEach((ch, i)=>{
-		if(ch===undefined || ch===null || typeof(ch)==='boolean') return;
-		slots.push(i);
-		prepared.push(['string', 'number', 'bigint'].includes(typeof(ch))? { [TEXT]: ch } : ch);
-	});
+	for(let i=0; i<children.length; i++) {
+		const ch = children[i];
+		const type = typeof(ch);
 
-	if(prepared.length!==children.length) prepared[SLOTS] = slots;
+		if(ch===undefined || ch===null || type==='boolean') {
+			slots ??= Array.from({ length: count }, (_, i)=>i);
+			continue;
+		}
+		slots?.push(i);
+		prepared[count++] = type==='string' || type==='number' || type==='bigint'? { [TEXT]: ch } : ch;
+	}
+
+	if(slots) {
+		prepared.length = count;
+		prepared[SLOTS] = slots;
+	}
 
 	return prepared;
 }

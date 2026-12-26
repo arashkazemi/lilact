@@ -1659,6 +1659,166 @@ export const cases = {
 		}
 	},
 
+	async "lists: only the new and the changed items are drawn, and the elements are moved"({ mount, root, settle, equal }) {
+		globalThis.log = [];
+		await mount(`import { memo, useEffect, useState } from "lilact";
+			const Item = memo(({ id }) => { log.push(id); useEffect(() => () => log.push("-" + id), []); return <li>{id}</li>; });
+			export default () => { const [ids, set] = useState([1, 2, 3, 4, 5, 6]); globalThis.set = set; return <ul>{ids.map(id => <Item key={id} id={id}/>)}{ids.map(id => <b key={id}>{id}</b>)}</ul>; };`);
+		log.length = 0;
+		const before = new Map([...root.querySelectorAll("li, b")].map(x => [x.tagName + x.textContent, x]));
+
+		for(const [ids, calls] of [[[6, 5, 4, 3, 2, 1], []], [[1, 9, 4, 5, 6], [9, "-3", "-2"]], [[4, 1, 6, 5], ["-9"]], [[], ["-4", "-1", "-6", "-5"]]]) {
+			set(ids); await settle();
+			equal([root.textContent, log.splice(0)], [ids.join("") + ids.join(""), calls]);
+			for(const x of root.querySelectorAll("li, b")) if(x.textContent!=="9") equal(before.get(x.tagName + x.textContent)===x, true, `${x.outerHTML} is the same element`);
+		}
+	},
+
+	async "lists: ones with the same key, and hot reload without keys"({ mount, run, root, settle, equal }) {
+		await mount(`import { useState } from "lilact"; let count = 0; const Item = () => useState(() => ++count)[0];
+			export default () => { const [keys, set] = useState(["a", "a", "b", "a"]); globalThis.set = set; return keys.map(key => <Item key={key}/>); };`);
+		equal(root.textContent, "1234");
+		set(["b", "a", "a", "a"]); await settle(); equal(root.textContent, "3124", "they are matched by their order");
+		set(["a", "c"]); await settle(); equal(root.textContent, "15");
+
+		const code = items => `import { useState } from "lilact"; const Item = ({ x }) => useState(x)[0]; export default () => <p>${items}</p>;`;
+		await mount(code('<Item x="a"/><Item x="b"/>'), "page.jsx");
+		run(code('<b/><Item x="new"/><i/><Item x="new"/>'), "page.jsx"); await settle();
+		equal(root.textContent, "ab", "the state is kept");
+		run(code('<i/><Item x="new"/><b/><Item x="new"/><Item x="c"/>'), "page.jsx"); await settle();
+		equal(root.textContent, "abc", "also when the others are moved");
+	},
+
+	async "events: a new function in every render, and its removal"({ mount, root, settle, equal }) {
+		globalThis.log = [];
+		await mount(`import { useState } from "lilact";
+			export default () => { const [n, setN] = useState(0); globalThis.setN = setN;
+				return <div onClick={n < 3 ? e => { log.push(["parent", n, e.type, e.currentTarget.tagName]); } : undefined} onClickCapture={() => log.push(["capture", n])}>
+					<button onClick={e => { log.push([n, e.target.id, e.nativeEvent.target === e.target]); if (n === 1) e.stopPropagation(); }} id="b"/></div>; };`);
+		const added = [];
+		const { addEventListener } = Element.prototype;
+		Element.prototype.addEventListener = function(...args) { added.push(args[0]); return addEventListener.apply(this, args); };
+		try {
+			const click = async () => { log.length = 0; root.querySelector("button").click(); await settle(); return log; };
+			equal(await click(), [["capture", 0], [0, "b", true], ["parent", 0, "click", "DIV"]]);
+			setN(1); await settle(); equal(await click(), [["capture", 1], [1, "b", true]]);
+			setN(3); await settle(); equal(await click(), [["capture", 3], [3, "b", true]]);
+			equal(added, [], "the document isn't touched");
+			setN(2); await settle(); equal((await click()).at(-1), ["parent", 2, "click", "DIV"]);
+		}
+		finally { Element.prototype.addEventListener = addEventListener; }
+	},
+
+	async "styles: what isn't changed isn't written again"({ mount, root, settle, equal }) {
+		await mount(`import { useState } from "lilact"; export default () => { const [n, setN] = useState(0); globalThis.setN = setN;
+			return <p style={n < 2 ? { color: "red", width: n, "--a": n } : { width: "2em" }}>{n}</p>; };`);
+		const { style } = root.firstChild;
+		style.color = "blue";
+		setN(1); await settle(); equal([style.color, style.width, style.getPropertyValue("--a")], ["blue", "1px", "1"]);
+		setN(2); await settle(); equal(style.cssText, "width: 2em;");
+	},
+
+	async "memory: nothing is kept from a page that is removed"({ mount, settle, equal }) {
+		if(!window.WeakRef) return;
+		const app = await mount(`import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "lilact";
+			const Theme = createContext(); globalThis.seen = [];
+			const Leaf = ({ i }) => { const ref = useRef(null); useContext(Theme); useState(0); useEffect(() => { seen.push(1); return () => {}; }, []); useLayoutEffect(() => {}, []); return <b ref={ref} onClick={() => i}>{i}</b>; };
+			export default () => <Theme.Provider value="a">{[1, 2, 3].map(i => <Leaf key={i} i={i}/>)}</Theme.Provider>;`);
+		app.unmount(); await settle();
+		equal([Lilact.passive_effects, Lilact.layout_effects, Lilact.update_set, Lilact.update_cbs].map(x => x.size), [0, 0, 0, 0]);
+		const exported = await import(new URL(new URLSearchParams(location.search).get("lib") || "../dist/lilact.js", location.href));
+		equal([exported.passive_effects, exported.layout_effects, exported.update_set].map(x => x.size), [0, 0, 0], "the first ones");
+	},
+
+	async "transitions: appear, unmountOnExit and the classes"({ mount, root, settle, equal }) {
+		globalThis.log = [];
+		const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+		const style = document.createElement("style");
+		style.textContent = ".f-enter { opacity: 0 } .f-enter-active { opacity: 1; transition: opacity 400ms linear } .f-exit { opacity: 1 } .f-exit-active { opacity: 0; transition: opacity 400ms linear }";
+		document.head.append(style);
+		await mount(`import { Transition, CSSTransition, useState } from "lilact";
+			const Card = ({ id }) => <b id={id} className="own"/>;
+			const names = { enter: "a", enterActive: "b", enterDone: "c", exit: "d", exitActive: "e", exitDone: "f" };
+			export default () => { const [on, setOn] = useState(true); globalThis.setOn = setOn;
+				const events = Object.fromEntries(["onEnter", "onEntering", "onEntered", "onExit"].map(x => [x, y => log.push([x, y])]));
+				return <><Transition in={on} timeout={400} appear {...events}>{state => { log.push(state); return null; }}</Transition>
+					<CSSTransition in={on} timeout={400} appear classNames="f"><Card id="appears"/></CSSTransition>
+					<CSSTransition in={!on} timeout={400} classNames="f" unmountOnExit><b id="enters"/></CSSTransition>
+					<CSSTransition in={!on} timeout={100} classNames={names}><b id="named"/></CSSTransition></>; };`);
+		const at = id => document.getElementById(id);
+		const isAnimated = id => { const { opacity } = getComputedStyle(at(id)); return opacity > 0 && opacity < 1; };
+
+		await wait(150);
+		equal([at("appears").className, isAnimated("appears"), at("enters"), at("named").className], ["own f-enter f-appear f-enter-active f-appear-active", true, null, "f"]);
+		await wait(450);
+		equal([at("appears").className, log], ["own f-enter-done f-appear-done", ["exited", ["onEnter", true], "entering", ["onEntering", true], "entered", ["onEntered", true]]]);
+
+		log.length = 0; setOn(false); await settle(); await wait(100);
+		equal([at("appears").className, isAnimated("appears"), at("enters").className, isAnimated("enters")], ["own f-exit f-exit-active", true, "f-enter f-enter-active", true]);
+		await wait(450);
+		equal([at("appears").className, at("enters").className, at("named").className, log.filter(Array.isArray)], ["own f-exit-done", "f-enter-done", "c", [["onExit", false]]]);
+
+		setOn(true); await settle(); await wait(500); equal(at("enters"), null);
+		log.length = 0; setOn(false); await settle(); await wait(250); equal(at("named").className, "c", "also the second time");
+		setOn(true); await settle(); equal(log.filter(Array.isArray)[1], ["onEnter", false]);
+		style.remove();
+	},
+
+	"PropTypes: the messages, and what is accepted"({ Lilact, equal }) {
+		const { PropTypes: T, createElement: h, memo } = Lilact;
+		const check = (type, x) => type({ x }, "x", "Box")?.message.replace(" supplied to `Box`", "") ?? "";
+		equal([check(T.number, "1"), check(T.bool, []), check(T.string.isRequired), check(T.any.isRequired, null), check(T.instanceOf(Date), {})], [
+			"Invalid prop `x` of type `string`, expected `number`.", "Invalid prop `x` of type `array`, expected `boolean`.",
+			"The prop `x` is marked as required in `Box`, but its value is `undefined`.", "The prop `x` is marked as required in `Box`, but its value is `null`.",
+			"Invalid prop `x` of type `Object`, expected instance of `Date`."
+		]);
+		const user = T.shape({ name: T.string.isRequired, tags: T.arrayOf(T.oneOf(["a", NaN])) });
+		equal([check(user, { name: "n", tags: ["a", NaN] }), check(user, { tags: [] }), check(user, { name: "n", tags: ["a", "b"] }), check(T.objectOf(user), { me: {} })], ["",
+			"The prop `x.name` is marked as required in `Box`, but its value is `undefined`.", "Invalid prop `x.tags[1]` of value `b`, expected one of [a, NaN].",
+			"The prop `x.me.name` is marked as required in `Box`, but its value is `undefined`."]);
+		equal([check(T.exact({ a: T.any }), { a: 1 }), check(T.exact({ a: T.any }), { a: 1, b: 2 })], ["", 'Invalid prop `x` key `b`. Valid keys: ["a"]']);
+		equal([check(T.oneOfType([T.number, T.string]), "a"), check(T.oneOfType([T.number, T.string]), {})], ["", "Invalid prop `x`, none of the allowed types matched."]);
+		const nodes = [null, 1, "a", 2n, true, h("b", {}), [h("b", {}), ["c"]], new Set(["d"])];
+		equal([nodes.map(x => check(T.node, x)).join(""), check(T.node, {}) !== "", check(T.element, h("b", {})), check(T.element, memo(() => null)) !== ""], ["", true, "", true]);
+		equal([check(T.elementType, memo(() => null)), check(T.elementType, "b"), check(T.elementType, 1) !== "", check(T.number, NaN)], ["", "", true, ""]);
+
+		const { error } = console, logs = [];
+		const { debug } = Lilact;
+		console.error = x => logs.push(x);
+		Lilact.debug = true;
+		try {
+			const own = (props, name) => { if(props[name] > 5) throw new Error("too large"); };
+			for(let i = 0; i < 2; i++) T.checkPropTypes({ size: own, list: T.arrayOf(own), name: T.string }, { size: 6, list: [1, 7], name: 1 }, "prop", "Table");
+		}
+		finally { console.error = error; Lilact.debug = debug; }
+		equal(logs, ["Warning: Failed prop type: too large", "Warning: Failed prop type: Invalid prop `name` of type `number` supplied to `Table`, expected `string`."], "once, and a checker can throw");
+	},
+
+	async "redux: connect renders only for what is changed"({ mount, root, settle, equal }) {
+		globalThis.log = [];
+		await mount(`import { createStore } from "redux"; import { Provider, connect, useState } from "lilact";
+			const store = globalThis.store = createStore((s = { a: 1, b: 1 }, { type, ...x }) => ({ ...s, ...x }));
+			const Value = name => connect(s => ({ value: s[name] }), { set: value => ({ type: "set", [name]: value }) })(({ value, set, label }) => { log.push(name + value); return <button onClick={() => set(value + 1)}>{label}{value}</button>; });
+			const A = Value("a"), B = Value("b"), Plain = connect()(({ dispatch }) => { log.push("plain"); return <i onClick={() => dispatch({ type: "set", b: 9 })}/>; });
+			export default () => { const [n, setN] = useState(0); globalThis.setN = setN; return <Provider store={store}><A label={n}/><B label="b"/><Plain/></Provider>; };`);
+		equal(log.splice(0), ["a1", "b1", "plain"]);
+		root.querySelector("button").click(); await settle(); equal([root.textContent, log.splice(0)], ["02b1", ["a2"]]);
+		setN(1); await settle(); equal([root.textContent, log.splice(0)], ["12b1", ["a2"]]);
+		root.querySelector("i").click(); await settle(); equal([root.textContent, log.splice(0)], ["12b9", ["b9"]]);
+	},
+
+	"typescript: nested type arguments and inferred types with a limit"({ Lilact, run, equal }) {
+		const { value } = run(`type A = ReturnType<<T>() => T>; type B<T> = T extends infer S extends string ? S : never; type C<T> = T extends (infer S extends string ? 1 : 2) ? S : T;
+			type D = import("./x").E<<T>(x: T) => void>; const f = <T,>(x: T): T => x; export const value = f<A | B<"b"> | number>(1 << 2);`, "types.ts");
+		equal(value, 4);
+		const messages = code => { run(code, "checked.ts"); return Lilact.checkTypes("checked.ts").map(x => x.message); };
+		equal(messages(`function unreachable(x?: never): never { throw new Error(String(x)); }
+			export const f = (kind: "a" | "b") => { if(kind === "a") return 1; if(kind === "b") return 2; return unreachable(kind); };
+			const join = (list: string[]) => names(list); const upper = (x: string) => x; const go = () => upper(names([]));
+			let names = (list: string[]) => { let all = ""; for(const x of list) { let next; if(x) next = names([]); if(next) all += next; } return all; };
+			export { join, go };`), []);
+	},
+
 	"helpers: Children, shallowEqual and deepEqual"({ Lilact, equal }) {
 		const { Children, createElement: h, shallowEqual, deepEqual } = Lilact;
 		const props = h("p", {}, "a", 1, null, true, [h("b", {}), ["c"]], false).props;

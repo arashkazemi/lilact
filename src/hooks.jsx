@@ -460,53 +460,75 @@ function scheduleEffect(name, effects, effect, deps)
 		if(isKept(deps, hk)) return;
 	}
 
-	// An error boundary can catch the errors. The other ones are reported as unhandled rejections, as these are async. 
-	// So a crash in an effect doesn't stop the others.
-	const attempt = async (func)=>{
-		try {
-			await func();
-		}
-		catch(e) {
-			if(!catchLateError(core, e)) throw e;
-		}
-	};
-
-	const cleanup = ()=>attempt(()=>{
-		const func = hk.cleanup;
-		hk.cleanup = undefined;
-		if(typeof(func)==='function') return func();
-	});
-
-	const run = ()=>attempt(async ()=>{
-		if(core.is_unmounted || hk.is_dropped) return;
-
-		if(hk.cleanup) cleanup();
-
-		let result = effect();
-		if(isThenable(result)) result = await result;
-
-		hk.cleanup = result;
-		if(core.is_unmounted || hk.is_dropped) cleanup();
-	});
-
-	const scheduled = { cleanup, run };
-
-	const previous_deps = hk.deps;
+	const scheduled = new ScheduledEffect(core, hk, effects, effect);
 	hk.deps = deps;
 
-	const cancel = ()=>{
-		hk.deps = previous_deps;
-		effects.delete(scheduled);
-	};
-
-	onRollBack(cancel);
+	onRollBack(()=>scheduled.cancel());
 
 	// They are added after the children are rendered, so the effects of the children run first. See apply in core.jsx.
 	core.scheduled_effects ??= [];
-	core.scheduled_effects.push({ add: ()=>effects.add(scheduled), cancel });
+	core.scheduled_effects.push(scheduled);
 
-	NATIVE_TIMERS.clearTimeout( Lilact.effect_timeout );
-	Lilact.effect_timeout = NATIVE_TIMERS.setTimeout( Lilact.processEffects, 0 );
+	Lilact.effect_timeout ??= NATIVE_TIMERS.setTimeout( Lilact.processEffects, 0 );
+}
+
+class ScheduledEffect
+{
+	constructor(core, hk, effects, effect)
+	{
+		this.core = core;
+		this.hk = hk;
+		this.effects = effects;
+		this.effect = effect;
+		this.previous_deps = hk.deps;
+	}
+
+	add()
+	{
+		this.effects.add(this);
+	}
+
+	cancel()
+	{
+		this.hk.deps = this.previous_deps;
+		this.effects.delete(this);
+	}
+
+	cleanup()
+	{
+		const { cleanup } = this.hk;
+		this.hk.cleanup = undefined;
+		if(typeof(cleanup)==='function') attempt(this.core, cleanup);
+	}
+
+	run()
+	{
+		const { core, hk } = this;
+		if(core.is_unmounted || hk.is_dropped) return;
+
+		if(hk.cleanup) this.cleanup();
+
+		attempt(core, this.effect, result=>{
+			hk.cleanup = result;
+			if(core.is_unmounted || hk.is_dropped) this.cleanup();
+		});
+	}
+}
+
+// An error boundary can catch the errors of the effects. The other ones are reported as unhandled rejections, so a crash in an 
+// effect doesn't stop the others.
+function attempt(core, func, callback)
+{
+	const fail = e=>{ if(!catchLateError(core, e)) Promise.reject(e); };
+
+	try {
+		const result = func();
+		if(isThenable(result)) result.then(callback).then(undefined, fail);
+		else callback?.(result);
+	}
+	catch(e) {
+		fail(e);
+	}
 }
 
 /**

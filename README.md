@@ -25,9 +25,9 @@ If you find Lilact useful, please consider sponsoring. Your support funds ongoin
 
 ## Overview
 
-`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `176kb` minified and around `63kb` gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The [bundled projects](#without-the-transpiler) can leave out the last two, and use a version that is around `107kb` minified and `38kb` gzipped. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
+`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `176kb` minified and around `63.5kb` gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The [bundled projects](#without-the-transpiler) can leave out the last two, and use a version that is around `106kb` minified and `38kb` gzipped. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
 
-`Lilact` is very fast, uses minimal resources, and handles memory very efficiently.
+Its speed is close to the speed of React, see [Speed](#speed).
 
 In a Node.js environment, `Lilact` can be incorporated and imported similarly to React, and it can also be used as a static library in other platforms.
 
@@ -219,7 +219,7 @@ Then the errors that are not caught are shown in a dialog, with their source and
 
 The files that were used before `1.1`, `lilact.production.min.js` and `lilact.development.min.js`, are the same script with the switch off and on. They still work.
 
-After loading, `Lilact` automatically scans the document for any script elements with `type='text/jsx'` and runs them. If the `src` attribute is present on the script, it will load the resource; if the script contains inner content, it will be executed.
+After loading, `Lilact` automatically scans the document for any script elements with `type='text/jsx'` or `type='text/tsx'` and runs them. If the `src` attribute is present on the script, it will load the resource; if the script contains inner content, it will be executed.
 
 This is not the only way to use it—inside Node projects you can use standard module imports and treat `Lilact` like a normal module.
 
@@ -457,6 +457,7 @@ The tests draw the same components with React 19 and with `Lilact`, and compare 
 - The updates of an event are drawn together shortly after it, and the ones of `input` and `change` events at once. Use `flushSync` if you need them immediately. There is no concurrent rendering, and `startTransition` doesn't change the priority of the updates.
 - When something in `Suspense` waits for the first time, what is beside it is already in the page, hidden, and its effects run. `Suspense` also has `minDelay` and `minShowTime`, to prevent the flickers.
 - The effects of what is hidden by `Suspense` or `Activity` aren't stopped.
+- When components that are independent of each other are updated together, the ones that are less deep in the tree are rendered first. In React, it is the order of the page.
 - `StrictMode` and `Profiler` only draw their children.
 
 **Events and forms**
@@ -547,6 +548,28 @@ The known differences are:
 
 ---
 
+## Speed
+
+`npm run benchmark` does the same things with React 19 and with `Lilact`, in Chromium. These are the medians in milliseconds, with the layout of the page, on a server with a 2.3 GHz processor. A usual computer is faster, but the ratios are similar.
+
+| | React 19.3 | Lilact 1.4.2 |
+| --- | --- | --- |
+| Create 1,000 rows | 26 | 28 |
+| Replace all of them | 30 | 46 |
+| Add 1,000 rows | 27 | 35 |
+| Change every 10th row | 7.8 | 9.7 |
+| Select a row | 0.6 | 1.3 |
+| Swap two rows, or reverse all of them | 23 | 22 |
+| Remove a row | 2.9 | 3.8 |
+| Remove all of them | 10 | 9.3 |
+| Draw a tree of 1,800 components with hooks | 12 | 19 |
+| Update all of them | 10 | 19 |
+| Memory of 10,000 rows, in MB | 16 | 34 |
+
+So the lists are about as fast as in React, and the large trees of components take up to twice as long. Use `memo` for the items of long lists, as in React.
+
+---
+
 ## Upgrading
 
 See [CHANGES.md](https://github.com/arashkazemi/lilact/blob/main/CHANGES.md) for what is changed in each version, and what should be checked when upgrading from `0.31`.
@@ -560,6 +583,7 @@ npm install
 npm run build:dist    # makes the files of dist
 npm test              # builds it, and runs the tests in Chromium
 npm run build         # makes them, the examples and the docs
+npm run benchmark     # compares the speed with React
 ```
 
 To see the examples, run `npm run build` and `npm run examples`. The page of the examples is in `examples/app`, and each example is a file in `examples/demos`. To add one, put it there and in the list of `examples/app/demos.jsx`.
@@ -575,6 +599,7 @@ The first run of the tests needs `npx playwright install chromium`. They have th
 | `test/react-rules.jsx`, `test/react-libraries.jsx`, `test/react-kits.jsx` | The same for `lilact/react`: its own rules, the libraries, and the collections of components, that are used by the mouse and the keyboard. |
 | `test/runtime.js` | The version without the transpiler. Open `test/runtime.html` to run it. |
 | `test/bundler.mjs` | `lilact-bundler`, and the files of `dist`. |
+| `test/benchmark.jsx` | What `npm run benchmark` measures. Add `-- --with lilact.js` to compare it with another build too. |
 | `test/types.tsx`, `test/types-react.tsx`, `test/mistakes.js` | The types of the API, and what the type checker finds and what it doesn't, compared with `tsc`. |
 
 `node test/run.mjs --only context --browser firefox` runs only the ones that have `context` in their name, in Firefox. `.github/workflows/test.yml` runs all of them on GitHub for every push, in Chromium, Firefox and WebKit.

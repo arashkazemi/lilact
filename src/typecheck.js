@@ -701,7 +701,7 @@ export function checkTypes(path, tree, host)
 		});
 
 		// what it returns is found when it is needed, and all of it is checked once
-		let returned;
+		let returned, is_analyzed;
 		const analyze = ()=>returned ?? within(inner, ()=>{
 			returned = [];
 			if(!node.body) return returned;
@@ -715,6 +715,7 @@ export function checkTypes(path, tree, host)
 				returned.push(typeOf(node.body, inner, wanted_return));
 				if(declared && !real(returned[0]).of) verify(node.body, inner, wanted_return);
 			}
+			is_analyzed = true;
 			return returned;
 		});
 
@@ -724,6 +725,7 @@ export function checkTypes(path, tree, host)
 			is_guard: node.returns?.t==="guard type",
 			returns: node.is_generator || node.body?.items?.at(-1)?.is_throw? ANY : declared ?? lazy(()=>{
 				const types = analyze().map(x=>real(x));
+				if(!is_analyzed) return ANY; // it calls itself
 				const result = types.length? union(types.map(x=>x.of && node.is_async? x.of : x)) : node.body? VOID : ANY;
 				return node.is_async? promise(widenLiterals(result)) : widenLiterals(result);
 			})
@@ -1046,7 +1048,7 @@ export function checkTypes(path, tree, host)
 		if(!has_spread) args.forEach((x, i)=>{
 			const wanted = wantedOf(i), type = type_params? instantiate(wanted, map) : wanted;
 			if(is_free && membersOf(wanted).some(y=>y.k==="parameter")) return; // its type is found from what is given
-			verify(x, scope, params[i]?.optional? union([type, UNDEFINED]) : type, (a, b)=>`Argument of type '${show(a)}' is not assignable to parameter of type '${show(b)}'.`);
+			verify(x, scope, params[i]?.optional && real(type)!==NEVER? union([type, UNDEFINED]) : type, (a, b)=>`Argument of type '${show(a)}' is not assignable to parameter of type '${show(b)}'.`);
 		});
 		return is_new? instance() : type_params? instantiate(returns, map) : returns;
 	}

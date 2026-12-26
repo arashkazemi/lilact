@@ -30,7 +30,7 @@
 
 import Lilact, {isClass} from './lilact.jsx';
 
-import { IDX, MEMOIZED } from "./symbols.jsx"
+import { MEMOIZED } from "./symbols.jsx"
 import { renderCores, throwAll } from "./core.jsx"
 
 
@@ -62,6 +62,7 @@ export function getHotEntityCacheToken(entity) {
 
 export function resolveHotEntity(entity) {
 	entity = getComponentEntity(entity);
+	if (typeof entity !== "function" || !hotEntityAliases.has(entity)) return entity;
 
 	const visited = new Set();
 
@@ -109,29 +110,15 @@ export function unregisterComponentCore(core) {
 		}
 	}
 
-	delete core.registered_entity;
+	core.registered_entity = undefined;
 }
 
-function moveComponentCore(core, oldEntity, newEntity) {
-	const oldInstances = componentInstances.get(oldEntity);
+// The elements of a component are matched with the ones of its newer code.
+function shareCacheToken(oldEntity, newEntity) {
+	const token = hotEntityCacheTokens.get(oldEntity) || hotEntityCacheTokens.get(newEntity) || {};
 
-	if (oldInstances) {
-		oldInstances.delete(core);
-
-		if (oldInstances.size === 0) {
-			componentInstances.delete(oldEntity);
-		}
-	}
-
-	let newInstances = componentInstances.get(newEntity);
-
-	if (!newInstances) {
-		newInstances = new Set();
-		componentInstances.set(newEntity, newInstances);
-	}
-
-	newInstances.add(core);
-	core.registered_entity = newEntity;
+	hotEntityCacheTokens.set(oldEntity, token);
+	hotEntityCacheTokens.set(newEntity, token);
 }
 
 function replaceComponentEntity(componentCore, nextEntity) {
@@ -142,10 +129,7 @@ function replaceComponentEntity(componentCore, nextEntity) {
 	const oldEntity = getComponentEntity(componentCore.entity);
 	const newEntity = resolveHotEntity(nextEntity);
 
-	const cacheToken = hotEntityCacheTokens.get(oldEntity) || hotEntityCacheTokens.get(newEntity) || {};
-
-	hotEntityCacheTokens.set(oldEntity, cacheToken);
-	hotEntityCacheTokens.set(newEntity, cacheToken);
+	shareCacheToken(oldEntity, newEntity);
 
 	if (oldEntity === newEntity) {
 		return true;
@@ -171,10 +155,11 @@ function replaceComponentEntity(componentCore, nextEntity) {
 		component.render = newEntity.bind(component);
 	}
 
+	unregisterComponentCore(componentCore);
 	componentCore.entity = newEntity;
+	registerComponentCore(componentCore);
 	componentCore.must_render = true;
 	componentCore.is_refreshing = true;
-	moveComponentCore(componentCore, oldEntity, newEntity);
 
 	return true;
 }
@@ -197,11 +182,7 @@ export function replaceAllComponentInstances(replacements)
 			continue;
 		}
 
-		const cacheToken = hotEntityCacheTokens.get(oldEntity) || hotEntityCacheTokens.get(newEntity) || {};
-
-		hotEntityCacheTokens.set(oldEntity, cacheToken);
-		hotEntityCacheTokens.set(newEntity, cacheToken);
-
+		shareCacheToken(oldEntity, newEntity);
 		hotEntityAliases.set(oldEntity, newEntity);
 
 		for (const core of [...componentInstances.get(oldEntity) ?? []]) {
@@ -232,12 +213,19 @@ function isCompatible(oldEntity, newEntity, is_reloading)
 }
 
 
+let round_num = 0;
+const NOTHING = [];
+
+/** Keeps the cores of what is in a component, and finds them again in the next render. */
 export class ComponentCache 
 {
 	owner;
-	current_map = new Map;
-	new_map = new Map;
-	picked = new Set;
+	cores = NOTHING; // the ones of the previous round, in their order
+	next_cores = NOTHING;
+	round = 0;
+	position = 0;    // the one that is expected next, when the order isn't changed
+	places;          // where the ones with the same key are. it is only made when the order is changed.
+	has_twins;       // whether some of them have the same key, by mistake
 
 	constructor(owner)
 	{
@@ -247,68 +235,102 @@ export class ComponentCache
 	/** Begins a new round of picks. The previous one may not be committed, if a component has crashed. */
 	begin()
 	{
-		this.new_map = new Map;
-		this.picked = new Set;
-		for (const bucket of this.current_map.values()) bucket[IDX] = 0;
+		this.round = ++round_num;
+		this.next_cores = NOTHING;
+		this.position = 0;
+		this.places = undefined;
+		this.has_twins = false;
 	}
 
 	/**
 	 * Gives the core that was in the same place in the previous round, or makes a new one.
 	 *
 	 * @param {any} key - The key of the element, or its type if it has no key.
-	 * @param {number|string} [slot] - The place of an element that has no key. If it is not given, the elements of
-	 * the same type are matched by their order.
-	 * @param {Function} construct_func - Makes the new one.
-	 * @param {any} nextEntity - The type of the element.
-	 * @param {boolean} [is_reloading] - Whether the code is reloaded.
+	 * @param {boolean} is_keyed - Whether the key is given by the user. Otherwise, the element is matched by its place.
+	 * @param {string} list - The place of the list that it is in.
+	 * @param {number} index - Its place in the list.
+	 * @param {any} entity - The type of the element.
+	 * @param {boolean} is_reloading - Whether the code is reloaded. The elements without a key are matched by their order then.
+	 * @param {Function} make - Makes the new one. It receives the element, and the owner of the cache.
+	 * @param {Object} element
 	 */
-	pick(key, slot, construct_func, nextEntity, is_reloading) {
-		const newEntity = resolveHotEntity(nextEntity);
-		let bucket = this.current_map.get(key);
-		let componentCore;
+	pick(key, is_keyed, list, index, entity, is_reloading, make, element)
+	{
+		const { cores, round } = this;
+		const is_ordered = is_keyed || is_reloading;
 
-		if (bucket) {
-			while (this.picked.has(bucket[bucket[IDX]])) bucket[IDX]++;
+		entity = resolveHotEntity(entity);
 
-			let candidate = bucket[bucket[IDX]];
+		let place = this.position;
+		let core = cores[place];
 
-			if (slot !== undefined && candidate?.slot !== slot) {
-				candidate = bucket.find(x => x.slot === slot && !this.picked.has(x));
-			}
+		const is_expected = core && core.round!==round && core.item_key===key && core.item_list===list && (is_ordered || core.item_index===index);
 
-			if (candidate && isCompatible(getComponentEntity(candidate.entity), newEntity, is_reloading)) {
-				componentCore = candidate;
-				this.picked.add(candidate);
-				if (newEntity) replaceComponentEntity(componentCore, newEntity);
-			}
+		// the ones that are matched by their order may be before it
+		if (cores.length && (!is_expected || is_reloading || this.has_twins)) {
+			place = this.placesOf(key, is_keyed, list).find(i => {
+				const core = cores[i];
+				return core.round!==round && (is_ordered || core.item_index===index && core.item_list===list);
+			});
+			core = cores[place];
 		}
 
-		componentCore ??= construct_func();
-
-		bucket = this.new_map.get(key);
-
-		if (bucket) {
-			bucket.push(componentCore);
-		} else {
-			bucket = [componentCore];
-			this.new_map.set(key, bucket);
-			bucket[IDX] = 0;
+		if (core && isCompatible(getComponentEntity(core.entity), entity, is_reloading)) {
+			this.position = place+1;
+			if (entity && core.entity!==entity) replaceComponentEntity(core, entity);
 		}
+		else core = make(element, this.owner);
 
-		componentCore.parent ??= this.owner;
+		core.item_key = key;
+		core.item_list = list;
+		core.item_index = index;
+		core.is_keyed = is_keyed;
+		core.round = round;
+		core.parent ??= this.owner;
 
-		return componentCore;
+		if (this.next_cores===NOTHING) this.next_cores = [core];
+		else this.next_cores.push(core);
+
+		return core;
+	}
+
+	placesOf(key, is_keyed, list)
+	{
+		if (!this.places) {
+			this.places = new Map;
+
+			this.cores.forEach((core, i)=>{
+				if (core.round===this.round) return;
+				const id = placeKey(core.item_key, core.is_keyed, core.item_list);
+				const places = this.places.get(id);
+				if (places!==undefined && core.is_keyed) this.has_twins = true;
+
+				if (places===undefined) this.places.set(id, i); // it is usually the only one
+				else if (typeof(places)==='number') this.places.set(id, [places, i]);
+				else places.push(i);
+			});
+		}
+		const places = this.places.get(placeKey(key, is_keyed, list)) ?? NOTHING;
+		return typeof(places)==='number'? [places] : places;
 	}
 
 	/** Ends the round, and returns the cores that are not picked. */
 	commit() 
 	{
-		const removed = [...this.current_map.values()].flatMap(bucket => bucket.filter(x => !this.picked.has(x)));
+		const { round, next_cores } = this;
+		const removed = this.cores.filter(x => x.round!==round);
 
-		this.current_map = this.new_map; 
-		this.new_map = new Map;
+		this.cores = next_cores.length>1? next_cores.slice() : next_cores; // an array that grows keeps some empty space
+		this.next_cores = NOTHING;
+		this.places = undefined;
 
 		return removed;
 	}
 
+}
+
+// The lists that are beside each other can have the same keys
+function placeKey(key, is_keyed, list)
+{
+	return is_keyed && list && typeof(key)!=='object'? `${list}/${String(key)}` : key;
 }

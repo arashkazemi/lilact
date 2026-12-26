@@ -1758,6 +1758,7 @@ function getHotEntityCacheToken(entity) {
 }
 function resolveHotEntity(entity) {
   entity = getComponentEntity(entity);
+  if (typeof entity !== "function" || !hotEntityAliases.has(entity)) return entity;
   const visited = /* @__PURE__ */ new Set();
   while (typeof entity === "function" && hotEntityAliases.has(entity) && !visited.has(entity)) {
     visited.add(entity);
@@ -1787,23 +1788,12 @@ function unregisterComponentCore(core) {
       componentInstances.delete(entity);
     }
   }
-  delete core.registered_entity;
+  core.registered_entity = void 0;
 }
-function moveComponentCore(core, oldEntity, newEntity) {
-  const oldInstances = componentInstances.get(oldEntity);
-  if (oldInstances) {
-    oldInstances.delete(core);
-    if (oldInstances.size === 0) {
-      componentInstances.delete(oldEntity);
-    }
-  }
-  let newInstances = componentInstances.get(newEntity);
-  if (!newInstances) {
-    newInstances = /* @__PURE__ */ new Set();
-    componentInstances.set(newEntity, newInstances);
-  }
-  newInstances.add(core);
-  core.registered_entity = newEntity;
+function shareCacheToken(oldEntity, newEntity) {
+  const token2 = hotEntityCacheTokens.get(oldEntity) || hotEntityCacheTokens.get(newEntity) || {};
+  hotEntityCacheTokens.set(oldEntity, token2);
+  hotEntityCacheTokens.set(newEntity, token2);
 }
 function replaceComponentEntity(componentCore, nextEntity) {
   if (!componentCore || typeof nextEntity !== "function") {
@@ -1811,9 +1801,7 @@ function replaceComponentEntity(componentCore, nextEntity) {
   }
   const oldEntity = getComponentEntity(componentCore.entity);
   const newEntity = resolveHotEntity(nextEntity);
-  const cacheToken = hotEntityCacheTokens.get(oldEntity) || hotEntityCacheTokens.get(newEntity) || {};
-  hotEntityCacheTokens.set(oldEntity, cacheToken);
-  hotEntityCacheTokens.set(newEntity, cacheToken);
+  shareCacheToken(oldEntity, newEntity);
   if (oldEntity === newEntity) {
     return true;
   }
@@ -1829,10 +1817,11 @@ function replaceComponentEntity(componentCore, nextEntity) {
   } else {
     component.render = newEntity.bind(component);
   }
+  unregisterComponentCore(componentCore);
   componentCore.entity = newEntity;
+  registerComponentCore(componentCore);
   componentCore.must_render = true;
   componentCore.is_refreshing = true;
-  moveComponentCore(componentCore, oldEntity, newEntity);
   return true;
 }
 function replaceAllComponentInstances(replacements) {
@@ -1844,9 +1833,7 @@ function replaceAllComponentInstances(replacements) {
     if (typeof oldEntity !== "function" || typeof newEntity !== "function" || oldEntity === newEntity) {
       continue;
     }
-    const cacheToken = hotEntityCacheTokens.get(oldEntity) || hotEntityCacheTokens.get(newEntity) || {};
-    hotEntityCacheTokens.set(oldEntity, cacheToken);
-    hotEntityCacheTokens.set(newEntity, cacheToken);
+    shareCacheToken(oldEntity, newEntity);
     hotEntityAliases.set(oldEntity, newEntity);
     for (const core of [...componentInstances.get(oldEntity) ?? []]) {
       updated.add(core.container || core);
@@ -1861,66 +1848,100 @@ function isCompatible(oldEntity, newEntity, is_reloading2) {
   if (oldEntity === newEntity) return true;
   return typeof oldEntity === "function" && typeof newEntity === "function" && isClass(oldEntity) === isClass(newEntity) && (is_reloading2 && oldEntity.name === newEntity.name || resolveHotEntity(oldEntity) === newEntity);
 }
+var round_num = 0;
+var NOTHING = [];
 var ComponentCache = class {
   owner;
-  current_map = /* @__PURE__ */ new Map();
-  new_map = /* @__PURE__ */ new Map();
-  picked = /* @__PURE__ */ new Set();
+  cores = NOTHING;
+  // the ones of the previous round, in their order
+  next_cores = NOTHING;
+  round = 0;
+  position = 0;
+  // the one that is expected next, when the order isn't changed
+  places;
+  // where the ones with the same key are. it is only made when the order is changed.
+  has_twins;
+  // whether some of them have the same key, by mistake
   constructor(owner) {
     this.owner = owner;
   }
   /** Begins a new round of picks. The previous one may not be committed, if a component has crashed. */
   begin() {
-    this.new_map = /* @__PURE__ */ new Map();
-    this.picked = /* @__PURE__ */ new Set();
-    for (const bucket of this.current_map.values()) bucket[IDX] = 0;
+    this.round = ++round_num;
+    this.next_cores = NOTHING;
+    this.position = 0;
+    this.places = void 0;
+    this.has_twins = false;
   }
   /**
    * Gives the core that was in the same place in the previous round, or makes a new one.
    *
    * @param {any} key - The key of the element, or its type if it has no key.
-   * @param {number|string} [slot] - The place of an element that has no key. If it is not given, the elements of
-   * the same type are matched by their order.
-   * @param {Function} construct_func - Makes the new one.
-   * @param {any} nextEntity - The type of the element.
-   * @param {boolean} [is_reloading] - Whether the code is reloaded.
+   * @param {boolean} is_keyed - Whether the key is given by the user. Otherwise, the element is matched by its place.
+   * @param {string} list - The place of the list that it is in.
+   * @param {number} index - Its place in the list.
+   * @param {any} entity - The type of the element.
+   * @param {boolean} is_reloading - Whether the code is reloaded. The elements without a key are matched by their order then.
+   * @param {Function} make - Makes the new one. It receives the element, and the owner of the cache.
+   * @param {Object} element
    */
-  pick(key, slot, construct_func, nextEntity, is_reloading2) {
-    const newEntity = resolveHotEntity(nextEntity);
-    let bucket = this.current_map.get(key);
-    let componentCore;
-    if (bucket) {
-      while (this.picked.has(bucket[bucket[IDX]])) bucket[IDX]++;
-      let candidate = bucket[bucket[IDX]];
-      if (slot !== void 0 && candidate?.slot !== slot) {
-        candidate = bucket.find((x) => x.slot === slot && !this.picked.has(x));
-      }
-      if (candidate && isCompatible(getComponentEntity(candidate.entity), newEntity, is_reloading2)) {
-        componentCore = candidate;
-        this.picked.add(candidate);
-        if (newEntity) replaceComponentEntity(componentCore, newEntity);
-      }
+  pick(key, is_keyed, list, index, entity, is_reloading2, make, element2) {
+    const { cores, round } = this;
+    const is_ordered = is_keyed || is_reloading2;
+    entity = resolveHotEntity(entity);
+    let place = this.position;
+    let core = cores[place];
+    const is_expected = core && core.round !== round && core.item_key === key && core.item_list === list && (is_ordered || core.item_index === index);
+    if (cores.length && (!is_expected || is_reloading2 || this.has_twins)) {
+      place = this.placesOf(key, is_keyed, list).find((i) => {
+        const core2 = cores[i];
+        return core2.round !== round && (is_ordered || core2.item_index === index && core2.item_list === list);
+      });
+      core = cores[place];
     }
-    componentCore ??= construct_func();
-    bucket = this.new_map.get(key);
-    if (bucket) {
-      bucket.push(componentCore);
-    } else {
-      bucket = [componentCore];
-      this.new_map.set(key, bucket);
-      bucket[IDX] = 0;
+    if (core && isCompatible(getComponentEntity(core.entity), entity, is_reloading2)) {
+      this.position = place + 1;
+      if (entity && core.entity !== entity) replaceComponentEntity(core, entity);
+    } else core = make(element2, this.owner);
+    core.item_key = key;
+    core.item_list = list;
+    core.item_index = index;
+    core.is_keyed = is_keyed;
+    core.round = round;
+    core.parent ??= this.owner;
+    if (this.next_cores === NOTHING) this.next_cores = [core];
+    else this.next_cores.push(core);
+    return core;
+  }
+  placesOf(key, is_keyed, list) {
+    if (!this.places) {
+      this.places = /* @__PURE__ */ new Map();
+      this.cores.forEach((core, i) => {
+        if (core.round === this.round) return;
+        const id = placeKey(core.item_key, core.is_keyed, core.item_list);
+        const places2 = this.places.get(id);
+        if (places2 !== void 0 && core.is_keyed) this.has_twins = true;
+        if (places2 === void 0) this.places.set(id, i);
+        else if (typeof places2 === "number") this.places.set(id, [places2, i]);
+        else places2.push(i);
+      });
     }
-    componentCore.parent ??= this.owner;
-    return componentCore;
+    const places = this.places.get(placeKey(key, is_keyed, list)) ?? NOTHING;
+    return typeof places === "number" ? [places] : places;
   }
   /** Ends the round, and returns the cores that are not picked. */
   commit() {
-    const removed = [...this.current_map.values()].flatMap((bucket) => bucket.filter((x) => !this.picked.has(x)));
-    this.current_map = this.new_map;
-    this.new_map = /* @__PURE__ */ new Map();
+    const { round, next_cores } = this;
+    const removed = this.cores.filter((x) => x.round !== round);
+    this.cores = next_cores.length > 1 ? next_cores.slice() : next_cores;
+    this.next_cores = NOTHING;
+    this.places = void 0;
     return removed;
   }
 };
+function placeKey(key, is_keyed, list) {
+  return is_keyed && list && typeof key !== "object" ? `${list}/${String(key)}` : key;
+}
 
 // .tmp/src/misc.jsx
 var misc_exports = {};
@@ -1952,11 +1973,11 @@ __export(misc_exports, {
   toBool: () => toBool
 });
 var typeOf = (input) => {
-  const rawObject = Object.prototype.toString.call(input).toLowerCase();
-  const typeOfRegex = /\[object (.*)]/g;
-  const type = typeOfRegex.exec(rawObject)[1];
-  return type;
+  if (Array.isArray(input)) return "array";
+  if (isPlain(input)) return "object";
+  return Object.prototype.toString.call(input).slice(8, -1).toLowerCase();
 };
+var isPlain = (x) => typeof x === "object" && x !== null && Object.getPrototypeOf(x) === Object.prototype && !(Symbol.toStringTag in x);
 var isValidComponent = (value) => {
   return Boolean(
     value && value[CORE] !== void 0
@@ -2172,10 +2193,11 @@ var shallowEqual = (source, target, ignore) => {
   if (Object.is(source, target)) {
     return true;
   }
-  if (typeOf(source) !== typeOf(target)) {
+  const type = typeOf(source);
+  if (type !== typeOf(target)) {
     return false;
   }
-  if (typeOf(source) === "array") {
+  if (type === "array") {
     if (source.length !== target.length) {
       return false;
     }
@@ -2183,38 +2205,34 @@ var shallowEqual = (source, target, ignore) => {
       (value, index) => index === ignore || Object.is(value, target[index])
     );
   }
-  if (typeOf(source) === "object") {
-    const sourceKeys = Object.keys(source).filter((key) => key !== ignore);
-    const targetKeys = Object.keys(target).filter((key) => key !== ignore);
-    if (sourceKeys.length !== targetKeys.length) {
-      return false;
+  if (type === "object") {
+    let count = 0;
+    for (const key of Object.keys(source)) {
+      if (key === ignore) continue;
+      if (!Object.is(source[key], target[key]) || !Object.hasOwn(target, key)) return false;
+      count++;
     }
-    return sourceKeys.every(
-      (key) => Object.prototype.hasOwnProperty.call(target, key) && Object.is(source[key], target[key])
-    );
+    for (const key of Object.keys(target)) if (key !== ignore) count--;
+    return count === 0;
   }
-  if (typeOf(source) === "date") {
+  if (type === "date") {
     return source.getTime() === target.getTime();
   }
   return Object.is(source, target);
 };
 function deepEqual(source, target) {
-  if (typeOf(source) !== typeOf(target)) {
+  const type = typeOf(source);
+  if (type !== typeOf(target)) {
     return false;
   }
-  if (typeOf(source) === "array") {
-    if (source.length !== target.length) {
-      return false;
-    }
-    return source.every((entry, index) => deepEqual(entry, target[index]));
-  } else if (typeOf(source) === "object") {
-    if (Object.keys(source).length !== Object.keys(target).length) {
-      return false;
-    }
-    return Object.keys(source).every(
-      (key) => deepEqual(source[key], target[key])
-    );
-  } else if (typeOf(source) === "date") {
+  if (type === "array") {
+    return source.length === target.length && source.every((entry, index) => deepEqual(entry, target[index]));
+  }
+  if (type === "object") {
+    const keys = Object.keys(source);
+    return keys.length === Object.keys(target).length && keys.every((key) => deepEqual(source[key], target[key]));
+  }
+  if (type === "date") {
     return source.getTime() === target.getTime();
   }
   return source === target;
@@ -2493,38 +2511,54 @@ function scheduleEffect(name, effects, effect, deps) {
   if (!isEmpty(hk)) {
     if (isKept(deps, hk)) return;
   }
-  const attempt = async (func) => {
-    try {
-      await func();
-    } catch (e) {
-      if (!catchLateError(core, e)) throw e;
-    }
-  };
-  const cleanup = () => attempt(() => {
-    const func = hk.cleanup;
-    hk.cleanup = void 0;
-    if (typeof func === "function") return func();
-  });
-  const run2 = () => attempt(async () => {
-    if (core.is_unmounted || hk.is_dropped) return;
-    if (hk.cleanup) cleanup();
-    let result = effect();
-    if (isThenable(result)) result = await result;
-    hk.cleanup = result;
-    if (core.is_unmounted || hk.is_dropped) cleanup();
-  });
-  const scheduled = { cleanup, run: run2 };
-  const previous_deps = hk.deps;
+  const scheduled = new ScheduledEffect(core, hk, effects, effect);
   hk.deps = deps;
-  const cancel = () => {
-    hk.deps = previous_deps;
-    effects.delete(scheduled);
-  };
-  onRollBack(cancel);
+  onRollBack(() => scheduled.cancel());
   core.scheduled_effects ??= [];
-  core.scheduled_effects.push({ add: () => effects.add(scheduled), cancel });
-  NATIVE_TIMERS.clearTimeout(lilact_default.effect_timeout);
-  lilact_default.effect_timeout = NATIVE_TIMERS.setTimeout(lilact_default.processEffects, 0);
+  core.scheduled_effects.push(scheduled);
+  lilact_default.effect_timeout ??= NATIVE_TIMERS.setTimeout(lilact_default.processEffects, 0);
+}
+var ScheduledEffect = class {
+  constructor(core, hk, effects, effect) {
+    this.core = core;
+    this.hk = hk;
+    this.effects = effects;
+    this.effect = effect;
+    this.previous_deps = hk.deps;
+  }
+  add() {
+    this.effects.add(this);
+  }
+  cancel() {
+    this.hk.deps = this.previous_deps;
+    this.effects.delete(this);
+  }
+  cleanup() {
+    const { cleanup } = this.hk;
+    this.hk.cleanup = void 0;
+    if (typeof cleanup === "function") attempt(this.core, cleanup);
+  }
+  run() {
+    const { core, hk } = this;
+    if (core.is_unmounted || hk.is_dropped) return;
+    if (hk.cleanup) this.cleanup();
+    attempt(core, this.effect, (result) => {
+      hk.cleanup = result;
+      if (core.is_unmounted || hk.is_dropped) this.cleanup();
+    });
+  }
+};
+function attempt(core, func, callback) {
+  const fail = (e) => {
+    if (!catchLateError(core, e)) Promise.reject(e);
+  };
+  try {
+    const result = func();
+    if (isThenable(result)) result.then(callback).then(void 0, fail);
+    else callback?.(result);
+  } catch (e) {
+    fail(e);
+  }
 }
 function useLayoutEffect(effect, deps) {
   scheduleEffect("Layout effect", lilact_default.layout_effects, effect, deps);
@@ -2819,7 +2853,7 @@ function parseTypeScript(code, raise) {
       restore(s);
     }
   };
-  function attempt(parse2) {
+  function attempt3(parse2) {
     const s = save();
     try {
       const result = parse2();
@@ -2894,7 +2928,7 @@ function parseTypeScript(code, raise) {
   function signature(begin = start) {
     return node2("function type", begin, { type_params: typeParameters(), params: parameters(), returns: (eat(":") || eat("=>")) && type() });
   }
-  function members() {
+  function members2() {
     const type_node = node2("object type", start, { members: [] });
     need("{");
     while (!eat("}")) {
@@ -2931,6 +2965,13 @@ function parseTypeScript(code, raise) {
     type_node.end = end;
     return type_node;
   }
+  function isAngle() {
+    if (is("<<")) {
+      text = "<";
+      pos = start + 1;
+    }
+    return is("<");
+  }
   function primaryType() {
     const begin = start;
     if (is("(")) {
@@ -2941,7 +2982,7 @@ function parseTypeScript(code, raise) {
       return inner;
     }
     if (is("<")) return signature();
-    if (is("{")) return members();
+    if (is("{")) return members2();
     if (is("[")) {
       next2();
       const items = list("]", () => {
@@ -2975,10 +3016,10 @@ function parseTypeScript(code, raise) {
     if (/^(keyof|unique|readonly|infer|asserts)$/.test(text) && peek2(() => !has_endline && (kind !== "punctuation" || /^[{[(]$/.test(text)))) {
       const operator = take();
       const inner = suffixedType();
-      if (operator === "infer" && is("extends")) attempt(() => {
+      if (operator === "infer" && is("extends")) attempt3(() => {
         next2();
         type(true);
-        return !is("?");
+        return is_in_condition || !is("?");
       });
       return operator === "readonly" ? inner : operator === "asserts" ? node2("guard type", begin, { is_void: true }) : node2(operator === "keyof" ? "keyof type" : "any type", begin, { type: inner });
     }
@@ -2989,12 +3030,12 @@ function parseTypeScript(code, raise) {
         eat("import");
         skipBrackets();
         while (eat(".")) next2();
-        if (is("<")) typeArguments();
+        if (isAngle()) typeArguments();
         return node2("any type", begin);
       }
       const path = [take()];
       while (eat(".")) path.push(take());
-      if (is("<") && !has_endline) typeArguments();
+      if (isAngle() && !has_endline) typeArguments();
       return node2("typeof type", begin, { path });
     }
     let full = take();
@@ -3005,7 +3046,7 @@ function parseTypeScript(code, raise) {
       return node2("guard type", begin);
     }
     if (/^(true|false|null|undefined)$/.test(full)) return node2("literal type", begin, { value: { true: true, false: false, null: null }[full] });
-    return node2("name type", begin, { name: full, args: is("<") && !has_endline ? typeArguments() : [] });
+    return node2("name type", begin, { name: full, args: isAngle() && !has_endline ? typeArguments() : [] });
   }
   function suffixedType() {
     const begin = start;
@@ -3028,9 +3069,17 @@ function parseTypeScript(code, raise) {
     while (eat(operator)) types2.push(parse2());
     return types2.length === 1 ? types2[0] : node2(operator === "|" ? "union type" : "intersection type", begin, { types: types2 });
   }
+  let is_in_condition = false;
   function type(is_condition) {
     const begin = start;
-    const result = combinedType("|", () => combinedType("&", suffixedType));
+    const was_in_condition = is_in_condition;
+    let result;
+    is_in_condition = is_condition === true;
+    try {
+      result = combinedType("|", () => combinedType("&", suffixedType));
+    } finally {
+      is_in_condition = was_in_condition;
+    }
     if (is_condition === true || has_endline || !eat("extends")) return result;
     type(true);
     need("?");
@@ -3111,10 +3160,10 @@ function parseTypeScript(code, raise) {
     return params;
   }
   const functionBody = () => is("{") ? block() : assignment();
-  function arrow(is_in_condition, props) {
+  function arrow(is_in_condition2, props) {
     if (not_arrows.has(start)) return;
     const begin = start;
-    const result = attempt(() => {
+    const result = attempt3(() => {
       const type_params = removedTypeParameters();
       const open = start;
       const params = parameters();
@@ -3132,7 +3181,7 @@ function parseTypeScript(code, raise) {
       }
       next2();
       const body2 = functionBody();
-      return !(returns && is_in_condition && !is(":")) && node2("function", begin, { is_arrow: true, type_params, params, returns, body: body2, ...props });
+      return !(returns && is_in_condition2 && !is(":")) && node2("function", begin, { is_arrow: true, type_params, params, returns, body: body2, ...props });
     });
     if (!result) not_arrows.add(begin);
     return result;
@@ -3164,7 +3213,7 @@ function parseTypeScript(code, raise) {
     while (eat(",")) items.push(assignment());
     return items.length === 1 ? items[0] : node2("sequence", begin, { items });
   }
-  function assignment(is_in_condition) {
+  function assignment(is_in_condition2) {
     const begin = start;
     if (is("yield")) {
       next2();
@@ -3172,15 +3221,15 @@ function parseTypeScript(code, raise) {
       return node2("yield", begin, { value: has_endline || /^[)\]};,:]?$/.test(text) ? void 0 : assignment() });
     }
     if (is("async") && peek2(() => !has_endline && (is("(") || is("<") || isName() && peek2(() => is("=>"))))) {
-      const result = attempt(() => {
+      const result = attempt3(() => {
         next2();
-        if (!isName()) return arrow(is_in_condition, { is_async: true, begin });
+        if (!isName()) return arrow(is_in_condition2, { is_async: true, begin });
         return singleArrow(begin, { is_async: true });
       });
       if (result) return result;
     }
     if (is("(") || is("<")) {
-      const result = arrow(is_in_condition);
+      const result = arrow(is_in_condition2);
       if (result) return result;
     }
     if (isName() && peek2(() => is("=>") && !has_endline)) return singleArrow(begin);
@@ -3188,13 +3237,13 @@ function parseTypeScript(code, raise) {
     if (eat("?")) {
       const yes = assignment(true);
       need(":");
-      return node2("condition", begin, { test: left, yes, no: assignment(is_in_condition) });
+      return node2("condition", begin, { test: left, yes, no: assignment(is_in_condition2) });
     }
     const operator = is(">") ? operatorAt() : text;
     if (kind !== "punctuation" || !/^(?:[+\-*/%&|^]|\*\*|<<|>>>?|&&|\|\||\?\?)?=$/.test(operator)) return left;
     pos = start + operator.length;
     next2();
-    return node2("assignment", begin, { operator, left, right: assignment(is_in_condition) });
+    return node2("assignment", begin, { operator, left, right: assignment(is_in_condition2) });
   }
   function singleArrow(begin, props) {
     const params = [node2("param", start, { target: node2("name", start, { name: name() }) })];
@@ -3265,7 +3314,7 @@ function parseTypeScript(code, raise) {
         template(expression);
         left = node2("unknown", begin, { items: [left] });
       } else if (is("<")) {
-        const type_args = attempt(() => {
+        const type_args = attempt3(() => {
           const args2 = removedTypeArguments();
           return (is("(") || kind === "template" || kind === "end" || has_endline || kind === "punctuation" && !/^[<\-+/{[!~]/.test(text)) && args2;
         });
@@ -3725,7 +3774,7 @@ function parseTypeScript(code, raise) {
       if (eat("extends")) do
         parents.push(type());
       while (eat(","));
-      return node2("interface", begin, { name: name2, type_params, parents, type: members() });
+      return node2("interface", begin, { name: name2, type_params, parents, type: members2() });
     }, ";");
     if (is("type") && isBeforeName()) return remove(() => {
       next2();
@@ -4049,11 +4098,11 @@ function checkTypes(path, tree, host2) {
   }
   const isAny = (type) => real(type) === ANY;
   const isNothing = (type) => type === NULL || type === UNDEFINED || type === VOID;
-  const membersOf = (type) => (type = real(type)).k === "union" ? type.types : [type];
-  const withoutNothing = (type) => union(membersOf(type).filter((x) => !isNothing(x)));
+  const membersOf2 = (type) => (type = real(type)).k === "union" ? type.types : [type];
+  const withoutNothing = (type) => union(membersOf2(type).filter((x) => !isNothing(x)));
   function union(types) {
     const all = [];
-    for (const x of types.flatMap(membersOf)) {
+    for (const x of types.flatMap(membersOf2)) {
       if (x === ANY) return ANY;
       if (x !== NEVER && !all.some((y) => y === x || x.k === y.k && (x.k === "literal" ? x.value === y.value : x.k === "primitive" && x.name === y.name))) all.push(x);
     }
@@ -4101,7 +4150,7 @@ function checkTypes(path, tree, host2) {
     steps = 0;
     return compare(a, b, 0);
   }
-  const required = ({ params }) => params.filter((x) => !x.optional && !x.rest && !(x.is_typed && membersOf(x.type).some((y) => y === VOID || y === ANY || y.k === "parameter"))).length;
+  const required = ({ params }) => params.filter((x) => !x.optional && !x.rest && !(x.is_typed && membersOf2(x.type).some((y) => y === VOID || y === ANY || y.k === "parameter"))).length;
   function compare(a, b, depth2) {
     a = real(a);
     b = real(b);
@@ -4196,7 +4245,7 @@ function checkTypes(path, tree, host2) {
       map.set(type, !known2 ? given : !mismatch(given, known2) ? known2 : union([known2, given]));
     } else if (type.k === "union") {
       const others = type.types.filter((x) => x.k !== "parameter" && x !== ANY);
-      const rest = union(membersOf(given).filter((x) => !others.some((y) => x === y || x.k === y.k && /^(function|array)$/.test(x.k))));
+      const rest = union(membersOf2(given).filter((x) => !others.some((y) => x === y || x.k === y.k && /^(function|array)$/.test(x.k))));
       for (const x of type.types) if (x.k !== "parameter") go(x, given);
       else if (rest !== NEVER) go(x, rest);
     } else if (type.k === "array") go(type.item, given.k === "tuple" ? union(given.items) : given.item ?? ANY);
@@ -4473,7 +4522,7 @@ function checkTypes(path, tree, host2) {
       case "index type": {
         const type = real(convert(node2.object, scope)), index = real(convert(node2.index, scope));
         if (index === NUMBER) return itemOf(type);
-        return type.k === "object" ? union(membersOf(index).map((x) => x.k === "literal" && property(type, x.value) || ANY)) : ANY;
+        return type.k === "object" ? union(membersOf2(index).map((x) => x.k === "literal" && property(type, x.value) || ANY)) : ANY;
       }
       case "name type": {
         const { name } = node2;
@@ -4489,7 +4538,7 @@ function checkTypes(path, tree, host2) {
           case "Promise":
             return object({}, { is_open: true, of: a ?? ANY });
           case "Record": {
-            const keys = membersOf(a);
+            const keys = membersOf2(a);
             return keys.every((x) => x.k === "literal") ? object(Object.fromEntries(keys.map((x) => [x.value, { type: b }]))) : object({}, { index: b });
           }
           case "Partial":
@@ -4499,7 +4548,7 @@ function checkTypes(path, tree, host2) {
           case "Omit": {
             const type = real(a);
             if (type.k !== "object" || type.signatures) return ANY;
-            const names = b && membersOf(b).map((x) => x.value);
+            const names = b && membersOf2(b).map((x) => x.value);
             if (names?.includes(void 0)) return ANY;
             const props = {};
             for (const x in type.props) if (!names || names.includes(x) === (name === "Pick")) props[x] = { ...type.props[x], optional: name === "Partial" || name !== "Required" && type.props[x].optional };
@@ -4509,7 +4558,7 @@ function checkTypes(path, tree, host2) {
             return withoutNothing(a);
           case "Exclude":
           case "Extract":
-            return membersOf(b).includes(ANY) ? a : union(membersOf(a).filter((x) => Boolean(mismatch(x, b)) === (name === "Exclude")));
+            return membersOf2(b).includes(ANY) ? a : union(membersOf2(a).filter((x) => Boolean(mismatch(x, b)) === (name === "Exclude")));
           case "ReturnType":
             return real(a).signatures?.[0].returns ?? ANY;
         }
@@ -4547,7 +4596,7 @@ function checkTypes(path, tree, host2) {
       const type2 = real(declared ?? wanted?.returns);
       return node2.is_generator ? ANY : node2.is_async ? type2.of ?? ANY : type2;
     });
-    let returned;
+    let returned, is_analyzed;
     const analyze = () => returned ?? within(inner, () => {
       returned = [];
       if (!node2.body) return returned;
@@ -4561,6 +4610,7 @@ function checkTypes(path, tree, host2) {
         returned.push(typeOf2(node2.body, inner, wanted_return));
         if (declared && !real(returned[0]).of) verify(node2.body, inner, wanted_return);
       }
+      is_analyzed = true;
       return returned;
     });
     const type = func(signature({
@@ -4569,6 +4619,7 @@ function checkTypes(path, tree, host2) {
       is_guard: node2.returns?.t === "guard type",
       returns: node2.is_generator || node2.body?.items?.at(-1)?.is_throw ? ANY : declared ?? lazy2(() => {
         const types = analyze().map((x) => real(x));
+        if (!is_analyzed) return ANY;
         const result = types.length ? union(types.map((x) => x.of && node2.is_async ? x.of : x)) : node2.body ? VOID : ANY;
         return node2.is_async ? promise(widenLiterals(result)) : widenLiterals(result);
       })
@@ -4577,7 +4628,7 @@ function checkTypes(path, tree, host2) {
     if (node2.body) pending.push([scope.home, analyze]);
     return type;
   }
-  const widenLiterals = (type) => membersOf(type).length > 1 || isNothing(real(type)) ? type : widen(type);
+  const widenLiterals = (type) => membersOf2(type).length > 1 || isNothing(real(type)) ? type : widen(type);
   function classType(node2, scope) {
     const type = { k: "class", name: node2.name && `typeof ${node2.name}`, node: node2, scope, statics: {} };
     type.parent = node2.parent ? lazy2(() => typeOf2(node2.parent, scope)) : void 0;
@@ -4695,7 +4746,7 @@ function checkTypes(path, tree, host2) {
       case "spread":
         return of(node2.value);
       case "function":
-        return functionType(node2, scope, expected && union(membersOf(expected).filter((x) => x.signatures)));
+        return functionType(node2, scope, expected && union(membersOf2(expected).filter((x) => x.signatures)));
       case "class": {
         const type = classType(node2, scope);
         checkClass(node2, scope, type);
@@ -4732,7 +4783,7 @@ function checkTypes(path, tree, host2) {
             if (type.k === "object" && !type.is_open) Object.assign(props, type.props);
             else is_open = true;
           } else {
-            const known_type = x.name !== void 0 && wanted !== ANY && wanted.k !== "constant" ? union(membersOf(wanted).map((y) => y.props && has(y.props, x.name) ? y.props[x.name].type : y.index ?? NEVER)) : wanted.k === "constant" ? wanted : void 0;
+            const known_type = x.name !== void 0 && wanted !== ANY && wanted.k !== "constant" ? union(membersOf2(wanted).map((y) => y.props && has(y.props, x.name) ? y.props[x.name].type : y.index ?? NEVER)) : wanted.k === "constant" ? wanted : void 0;
             const type = of(x.value, known_type === NEVER ? void 0 : known_type);
             if (x.name === void 0) is_open = true;
             else props[x.name] = { type: known_type && known_type !== NEVER ? type : widenLiteral(type) };
@@ -4742,7 +4793,7 @@ function checkTypes(path, tree, host2) {
       }
       case "array": {
         const wanted = real(expected);
-        const candidates = membersOf(wanted);
+        const candidates = membersOf2(wanted);
         const tuple = wanted.k === "constant" ? wanted : candidates.find((x) => x.k === "tuple");
         const item = candidates.find((x) => x.k === "array")?.item;
         const types = node2.items.map((x, i) => {
@@ -4755,7 +4806,7 @@ function checkTypes(path, tree, host2) {
       case "member": {
         const type = of(node2.object);
         if (node2.object.t === "name" && !node2.is_optional && !tree.tested?.has(node2.object.name) && !scope.find("values", node2.object.name)?.may_be_tested) {
-          const nothing = membersOf(type).find(isNothing);
+          const nothing = membersOf2(type).find(isNothing);
           if (nothing) {
             report2(node2.object, `'${node2.object.name}' is possibly '${show(nothing)}'.`);
             return ANY;
@@ -4773,7 +4824,7 @@ function checkTypes(path, tree, host2) {
         const type = of(node2.value);
         switch (node2.operator) {
           case "await":
-            return union(membersOf(type).map((x) => x.of ?? x));
+            return union(membersOf2(type).map((x) => x.of ?? x));
           case "!":
           case "delete":
             return BOOLEAN;
@@ -4792,14 +4843,14 @@ function checkTypes(path, tree, host2) {
       case "binary": {
         const { operator } = node2;
         const a = real(of(node2.left)), b = real(of(node2.right, /^(\|\||&&|\?\?)$/.test(operator) ? expected : void 0));
-        if (operator === "&&") return union([...membersOf(a).filter((x) => x !== BOOLEAN && !/^(object|function|class|array|tuple)$/.test(x.k)), b]);
+        if (operator === "&&") return union([...membersOf2(a).filter((x) => x !== BOOLEAN && !/^(object|function|class|array|tuple)$/.test(x.k)), b]);
         if (operator === "||" || operator === "??") return union([withoutNothing(a), b]);
         if (/^[=!]==?$/.test(operator)) {
           for (const x of [node2.left, node2.right]) if (x.t === "name") {
             const found = scope.find("values", x.name), type = real(found?.type);
             if (type.k === "primitive" && type !== ANY) found.type = { ...type, is_loose: true };
           }
-          if (![...membersOf(a), ...membersOf(b)].some((x) => isNothing(x) || x === ANY || x === OBJECT || x.k !== "literal" && x.k !== "primitive") && mismatch(a, b) && mismatch(b, a)) {
+          if (![...membersOf2(a), ...membersOf2(b)].some((x) => isNothing(x) || x === ANY || x === OBJECT || x.k !== "literal" && x.k !== "primitive") && mismatch(a, b) && mismatch(b, a)) {
             report2(node2, `This comparison appears to be unintentional because the types '${show(a)}' and '${show(b)}' have no overlap.`);
           }
           return BOOLEAN;
@@ -4807,11 +4858,11 @@ function checkTypes(path, tree, host2) {
         if (/^i/.test(operator)) loosen(operator === "in" ? node2.right : node2.left, scope);
         if (/^([<>]=?|in|instanceof)$/.test(operator)) return BOOLEAN;
         if (operator === "+") {
-          const names = [a, b].map((x) => membersOf(x).every((y) => nameOf(y) === "number") ? "number" : membersOf(x).every((y) => nameOf(y) === "string") && "string");
+          const names = [a, b].map((x) => membersOf2(x).every((y) => nameOf(y) === "number") ? "number" : membersOf2(x).every((y) => nameOf(y) === "string") && "string");
           return names.includes("string") ? STRING : names[0] === "number" && names[1] === "number" ? NUMBER : ANY;
         }
         [a, b].forEach((x, i) => {
-          if (membersOf(x).every((y) => /^(string|boolean)$/.test(nameOf(y)) && (y.k === "literal" || y.k === "primitive"))) report2(i ? node2.right : node2.left, `The ${i ? "right" : "left"}-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.`);
+          if (membersOf2(x).every((y) => /^(string|boolean)$/.test(nameOf(y)) && (y.k === "literal" || y.k === "primitive"))) report2(i ? node2.right : node2.left, `The ${i ? "right" : "left"}-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.`);
         });
         return NUMBER;
       }
@@ -4900,8 +4951,8 @@ function checkTypes(path, tree, host2) {
     for (const [x, y] of map) map.set(x, !y ? x.default || ANY : hinted.has(x) || node2.type_args ? y : isNothing(real(y)) ? ANY : widenLiteral(widenAll(y)));
     if (!has_spread) args.forEach((x, i) => {
       const wanted = wantedOf(i), type = type_params ? instantiate(wanted, map) : wanted;
-      if (is_free && membersOf(wanted).some((y) => y.k === "parameter")) return;
-      verify(x, scope, params[i]?.optional ? union([type, UNDEFINED]) : type, (a, b) => `Argument of type '${show(a)}' is not assignable to parameter of type '${show(b)}'.`);
+      if (is_free && membersOf2(wanted).some((y) => y.k === "parameter")) return;
+      verify(x, scope, params[i]?.optional && real(type) !== NEVER ? union([type, UNDEFINED]) : type, (a, b) => `Argument of type '${show(a)}' is not assignable to parameter of type '${show(b)}'.`);
     });
     return is_new ? instance() : type_params ? instantiate(returns, map) : returns;
   }
@@ -4981,7 +5032,7 @@ function checkTypes(path, tree, host2) {
       const type = attributeType(x) ?? typeOf2(x.value, scope);
       given[name] = { type: widenLiteral(type) };
       if (is_html) {
-        if (/^on[A-Z]/.test(name) && !isAny(type) && membersOf(type).every((y) => !isNothing(y) && (y.k === "literal" ? y.value !== false : y === STRING || y === NUMBER))) report2(x, `Type '${show(type)}' is not assignable to a function.`);
+        if (/^on[A-Z]/.test(name) && !isAny(type) && membersOf2(type).every((y) => !isNothing(y) && (y.k === "literal" ? y.value !== false : y === STRING || y === NUMBER))) report2(x, `Type '${show(type)}' is not assignable to a function.`);
       } else if (is_known && !target.is_open && !target.index && !/^(key|ref)$|-/.test(name)) {
         report2(x, `Property '${name}' does not exist on type '${show(target)}'.${suggest(name, Object.keys(target.props))}`);
         is_wrong = true;
@@ -4993,7 +5044,7 @@ function checkTypes(path, tree, host2) {
         if (has(target.props, "children")) given.children = { type: ANY };
         else if (!target.index) report2(tag, `Property 'children' does not exist on type '${show(target)}'.`);
       }
-      const missing = Object.keys(target.props).filter((x) => !target.props[x].optional && !has(given, x) && !membersOf(target.props[x].type).includes(UNDEFINED));
+      const missing = Object.keys(target.props).filter((x) => !target.props[x].optional && !has(given, x) && !membersOf2(target.props[x].type).includes(UNDEFINED));
       if (missing.length && !is_open && !is_wrong) report2(tag, missing.length === 1 ? `Property '${missing[0]}' is missing in type '${show(object(given))}' but required in type '${show(target)}'.` : `Type '${show(object(given))}' is missing the following properties from type '${show(target)}': ${missing.join(", ")}`);
     }
     return ANY;
@@ -5790,7 +5841,6 @@ __export(components_exports, {
   update_timeout: () => update_timeout
 });
 function doUpdates() {
-  NATIVE_TIMERS.clearTimeout(lilact_default.effect_timeout);
   runPassiveEffects();
   const _update_set = lilact_default.update_set;
   const _update_cbs = lilact_default.update_cbs;
@@ -5804,6 +5854,8 @@ function doUpdates() {
       errors.push(e);
     }
   }
+  _update_set.clear();
+  _update_cbs.clear();
   processEffects();
   throwAll(errors);
 }
@@ -5814,6 +5866,8 @@ function flushUpdates() {
   }
 }
 function processEffects() {
+  if (lilact_default.effect_timeout !== void 0) NATIVE_TIMERS.clearTimeout(lilact_default.effect_timeout);
+  lilact_default.effect_timeout = void 0;
   const _insertion_effects = lilact_default.insertion_effects;
   const _layout_effects = lilact_default.layout_effects;
   const _passive_effects = lilact_default.passive_effects;
@@ -5847,18 +5901,28 @@ function runPassiveEffects() {
 function runEffects(effects) {
   for (const effect of effects) effect.cleanup();
   for (const effect of effects) effect.run();
+  effects.clear();
 }
 function prepareChildren(children) {
   if (children?.[SLOTS]) return children;
   if (!Array.isArray(children)) children = children === void 0 ? [] : [children];
-  const prepared = [];
-  const slots = [];
-  children.forEach((ch, i) => {
-    if (ch === void 0 || ch === null || typeof ch === "boolean") return;
-    slots.push(i);
-    prepared.push(["string", "number", "bigint"].includes(typeof ch) ? { [TEXT]: ch } : ch);
-  });
-  if (prepared.length !== children.length) prepared[SLOTS] = slots;
+  const prepared = new Array(children.length);
+  let count = 0;
+  let slots;
+  for (let i = 0; i < children.length; i++) {
+    const ch = children[i];
+    const type = typeof ch;
+    if (ch === void 0 || ch === null || type === "boolean") {
+      slots ??= Array.from({ length: count }, (_, i2) => i2);
+      continue;
+    }
+    slots?.push(i);
+    prepared[count++] = type === "string" || type === "number" || type === "bigint" ? { [TEXT]: ch } : ch;
+  }
+  if (slots) {
+    prepared.length = count;
+    prepared[SLOTS] = slots;
+  }
   return prepared;
 }
 function generateComponentKey(entity) {
@@ -6166,21 +6230,32 @@ var SyntheticEvent = class {
     this.persist = () => {
     };
     this.isPersistent = () => true;
-    for (let source = nativeEvent; source && source !== Object.prototype; source = Object.getPrototypeOf(source)) {
-      for (const key of Object.getOwnPropertyNames(source)) {
-        if (key === "constructor" || key in this) continue;
-        Object.defineProperty(this, key, {
-          configurable: true,
-          enumerable: true,
-          get() {
-            const value = nativeEvent[key];
-            return typeof value === "function" ? value.bind(nativeEvent) : value;
-          }
-        });
-      }
-    }
+    const add = (member, key) => {
+      if (!(key in this)) Object.defineProperty(this, key, member);
+    };
+    for (const key of Object.getOwnPropertyNames(nativeEvent)) add(memberOf(key), key);
+    membersOf(Object.getPrototypeOf(nativeEvent)).forEach(add);
   }
 };
+var members = /* @__PURE__ */ new Map();
+function membersOf(prototype) {
+  if (!prototype || prototype === Object.prototype) return /* @__PURE__ */ new Map();
+  if (!members.has(prototype)) {
+    members.set(prototype, new Map([
+      ...membersOf(Object.getPrototypeOf(prototype)),
+      ...Object.getOwnPropertyNames(prototype).filter((key) => key !== "constructor").map((key) => [key, memberOf(key)])
+    ]));
+  }
+  return members.get(prototype);
+}
+var memberOf = (key) => ({
+  configurable: true,
+  enumerable: true,
+  get() {
+    const value = this.nativeEvent[key];
+    return typeof value === "function" ? value.bind(this.nativeEvent) : value;
+  }
+});
 function createSyntheticEvent(nativeEvent, currentTarget) {
   return new SyntheticEvent(nativeEvent, currentTarget);
 }
@@ -6234,307 +6309,95 @@ function addWrappedEventListener(target, type, fn, options = {}) {
 }
 
 // .tmp/src/proptypes.jsx
-function isNullOrUndefined(v) {
-  return v === null || v === void 0;
-}
-function formatComponentName(componentName) {
-  return componentName || "<<anonymous>>";
-}
-function defaultGetDisplayName(x) {
-  if (!x) return "Unknown";
-  return x.displayName || x.name || "Unknown";
-}
+var isMissing = (x) => x === null || x === void 0;
+var isObject2 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var isFailed = (x) => x instanceof Error;
+var typeName = (x) => x === null ? "null" : Array.isArray(x) ? "array" : typeof x;
 function isNode(x) {
-  if (x === null || x === void 0) return true;
-  if (x === false || x === true) return true;
-  if (typeof x === "string" || typeof x === "number") return true;
-  if (isValidComponent(x) || x[TEXT] !== void 0) return true;
-  if (Array.isArray(x)) return x.every(isNode);
-  return false;
+  if (isMissing(x) || ["string", "number", "bigint", "boolean"].includes(typeof x)) return true;
+  if (typeof x !== "object") return false;
+  return isElement(x) || x[TEXT] !== void 0 || typeof x[Symbol.iterator] === "function" && [...x].every(isNode);
 }
-function isValidElementType(x) {
-  return typeof x === "function" || typeof x === "string";
-}
-function createPrimitiveValidator(typeCheck) {
-  const validator = function validate(props, propName, componentName, location, propFullName, secret) {
+var isElement = (x) => !x[MEMOIZED] && isValidComponent(x);
+function createChecker(findError) {
+  const check = (is_required) => (props, propName, componentName, location = "prop", propFullName) => {
     const value = props[propName];
-    if (isNullOrUndefined(value)) return null;
-    if (typeCheck(value)) return null;
-    const expected = typeCheck.expectedType || "the correct type";
-    const actual = value === null ? "null" : typeof value;
-    return new Error(
-      `Invalid ${location} \`${propFullName}\` of type \`${actual}\` supplied to \`${formatComponentName(componentName)}\`, expected \`${expected}\`.`
-    );
-  };
-  validator.isRequired = function validateRequired(props, propName, componentName, location, propFullName) {
-    const value = props[propName];
-    if (isNullOrUndefined(value)) {
-      return new Error(
-        `The ${location} \`${propFullName}\` is marked as required in \`${formatComponentName(componentName)}\`, but its value is \`${value}\`.`
-      );
+    const component = `\`${componentName || "<<anonymous>>"}\``;
+    const place = `${location} \`${propFullName || propName}\``;
+    if (isMissing(value)) {
+      return is_required ? new Error(`The ${place} is marked as required in ${component}, but its value is \`${value}\`.`) : null;
     }
-    return validator(props, propName, componentName, location, propFullName);
+    return findError(value, place, component, componentName, location, propFullName || propName, props, propName) ?? null;
   };
-  return validator;
+  return Object.assign(check(false), { isRequired: check(true) });
+}
+var createTypeChecker = (expected, isValid, findInside) => createChecker((value, place, component, ...rest) => {
+  if (!isValid(value)) return new Error(`Invalid ${place} of type \`${typeName(value)}\` supplied to ${component}, expected ${expected}.`);
+  return findInside?.(value, place, component, ...rest);
+});
+var createShapeChecker = (types, is_exact) => createTypeChecker("`object`", isObject2, (value, place, component, ...rest) => {
+  const extra = is_exact && Object.keys(value).find((key) => !Object.hasOwn(types, key));
+  if (extra) {
+    return new Error(`Invalid ${place} key \`${extra}\` supplied to ${component}. Valid keys: ${JSON.stringify(Object.keys(types))}`);
+  }
+  return checkMembers(value, Object.keys(types), (key) => types[key], (key) => `.${key}`, ...rest);
+});
+function checkMembers(value, keys, checkerOf, pathOf, componentName, location, propFullName) {
+  for (const key of keys) {
+    const error2 = checkerOf(key)?.(value, key, componentName, location, propFullName + pathOf(key));
+    if (isFailed(error2)) return error2;
+  }
 }
 function createPropTypes() {
-  const PropTypes2 = {};
-  PropTypes2.any = (function() {
-    const v = function validateAny(props, propName, componentName, location, propFullName) {
-      return null;
-    };
-    v.isRequired = function validateAnyRequired() {
-      return null;
-    };
-    return v;
-  })();
-  PropTypes2.array = createPrimitiveValidator((v) => Array.isArray(v));
-  PropTypes2.array.expectedType = "array";
-  PropTypes2.bool = createPrimitiveValidator((v) => typeof v === "boolean");
-  PropTypes2.bool.expectedType = "boolean";
-  PropTypes2.func = createPrimitiveValidator((v) => typeof v === "function");
-  PropTypes2.func.expectedType = "function";
-  PropTypes2.number = createPrimitiveValidator((v) => typeof v === "number" && !Number.isNaN(v));
-  PropTypes2.number.expectedType = "number";
-  PropTypes2.object = createPrimitiveValidator((v) => typeof v === "object" && v !== null && !Array.isArray(v));
-  PropTypes2.object.expectedType = "object";
-  PropTypes2.string = createPrimitiveValidator((v) => typeof v === "string");
-  PropTypes2.string.expectedType = "string";
-  PropTypes2.symbol = createPrimitiveValidator((v) => typeof v === "symbol");
-  PropTypes2.symbol.expectedType = "symbol";
-  PropTypes2.component = createPrimitiveValidator((v) => isValidComponent(v));
-  PropTypes2.component.expectedType = "component";
-  PropTypes2.element = createPrimitiveValidator((v) => isValidComponent(v));
-  PropTypes2.element.expectedType = "element";
-  PropTypes2.node = createPrimitiveValidator((v) => isNode(v));
-  PropTypes2.node.expectedType = "node";
-  PropTypes2.elementType = createPrimitiveValidator((v) => isValidElementType(v));
-  PropTypes2.elementType.expectedType = "elementType";
-  PropTypes2.oneOf = function oneOf(values) {
-    const allowed = Array.isArray(values) ? values : [];
-    const validator = function validateOneOf(props, propName, componentName, location, propFullName) {
-      const value = props[propName];
-      if (isNullOrUndefined(value)) return null;
-      for (let i = 0; i < allowed.length; i++) {
-        if (value === allowed[i]) return null;
-      }
-      const actual = value === null ? "null" : typeof value;
-      return new Error(
-        `Invalid ${location} \`${propFullName}\` of value \`${String(value)}\` supplied to \`${formatComponentName(componentName)}\`, expected one of [${allowed.map(String).join(", ")}] (received type \`${actual}\`).`
-      );
-    };
-    validator.isRequired = function validateOneOfRequired(props, propName, componentName, location, propFullName) {
-      if (isNullOrUndefined(props[propName])) {
-        return new Error(
-          `The ${location} \`${propFullName}\` is marked as required in \`${formatComponentName(componentName)}\`, but its value is \`${props[propName]}\`.`
-        );
-      }
-      return validator(props, propName, componentName, location, propFullName);
-    };
-    return validator;
-  };
-  PropTypes2.oneOfType = function oneOfType(validators) {
-    const vlist = validators || [];
-    const validator = function validateOneOfType(props, propName, componentName, location, propFullName) {
-      const value = props[propName];
-      if (isNullOrUndefined(value)) return null;
-      for (let i = 0; i < vlist.length; i++) {
-        const err = vlist[i](props, propName, componentName, location, propFullName);
-        if (err === null) return null;
-      }
-      return new Error(
-        `Invalid ${location} \`${propFullName}\` supplied to \`${formatComponentName(componentName)}\` (none of the allowed types matched).`
-      );
-    };
-    validator.isRequired = function validateOneOfTypeRequired(props, propName, componentName, location, propFullName) {
-      if (isNullOrUndefined(props[propName])) {
-        return new Error(
-          `The ${location} \`${propFullName}\` is marked as required in \`${formatComponentName(componentName)}\`, but its value is \`${props[propName]}\`.`
-        );
-      }
-      return validator(props, propName, componentName, location, propFullName);
-    };
-    return validator;
-  };
-  PropTypes2.arrayOf = function arrayOf(innerValidator) {
-    const inner = innerValidator;
-    const validator = function validateArrayOf(props, propName, componentName, location, propFullName) {
-      const value = props[propName];
-      if (isNullOrUndefined(value)) return null;
-      if (!Array.isArray(value)) {
-        return new Error(
-          `Invalid ${location} \`${propFullName}\` of type \`${typeof value}\` supplied to \`${formatComponentName(componentName)}\`, expected an array.`
-        );
-      }
-      for (let i = 0; i < value.length; i++) {
-        const itemPath = `${propFullName}[${i}]`;
-        const itemErr = inner(
-          { [propName]: value[i] },
-          propName,
-          componentName,
-          location,
-          itemPath
-        );
-        if (itemErr !== null) return itemErr;
-      }
-      return null;
-    };
-    validator.isRequired = function validateArrayOfRequired(props, propName, componentName, location, propFullName) {
-      if (isNullOrUndefined(props[propName])) {
-        return new Error(
-          `The ${location} \`${propFullName}\` is marked as required in \`${formatComponentName(componentName)}\`, but its value is \`${props[propName]}\`.`
-        );
-      }
-      return validator(props, propName, componentName, location, propFullName);
-    };
-    return validator;
-  };
-  PropTypes2.objectOf = function objectOf(innerValidator) {
-    const inner = innerValidator;
-    const validator = function validateObjectOf(props, propName, componentName, location, propFullName) {
-      const value = props[propName];
-      if (isNullOrUndefined(value)) return null;
-      if (typeof value !== "object" || value === null || Array.isArray(value)) {
-        return new Error(
-          `Invalid ${location} \`${propFullName}\` of type \`${typeof value}\` supplied to \`${formatComponentName(componentName)}\`, expected an object.`
-        );
-      }
-      const keys = Object.keys(value);
-      for (let i = 0; i < keys.length; i++) {
-        const k = keys[i];
-        const keyPath = `${propFullName}.${k}`;
-        const keyErr = inner(
-          { [propName]: value[k] },
-          propName,
-          componentName,
-          location,
-          keyPath
-        );
-        if (keyErr !== null) return keyErr;
-      }
-      return null;
-    };
-    validator.isRequired = function validateObjectOfRequired(props, propName, componentName, location, propFullName) {
-      if (isNullOrUndefined(props[propName])) {
-        return new Error(
-          `The ${location} \`${propFullName}\` is marked as required in \`${formatComponentName(componentName)}\`, but its value is \`${props[propName]}\`.`
-        );
-      }
-      return validator(props, propName, componentName, location, propFullName);
-    };
-    return validator;
-  };
-  function makeShapeValidator(spec, { exact }) {
-    const keys = spec ? Object.keys(spec) : [];
-    const validator = function validateShapeLike(props, propName, componentName, location, propFullName) {
-      const value = props[propName];
-      const propIsMissing = isNullOrUndefined(value);
-      if (propIsMissing) return null;
-      if (typeof value !== "object" || value === null || Array.isArray(value)) {
-        return new Error(
-          `Invalid ${location} \`${propFullName}\` of type \`${typeof value}\` supplied to \`${formatComponentName(componentName)}\`, expected an object.`
-        );
-      }
-      if (exact) {
-        const valueKeys = Object.keys(value);
-        for (let i = 0; i < valueKeys.length; i++) {
-          const k = valueKeys[i];
-          if (!Object.prototype.hasOwnProperty.call(spec, k)) {
-            const keyPath = `${propFullName}.${k}`;
-            return new Error(
-              `Invalid ${location} \`${keyPath}\` supplied to \`${formatComponentName(componentName)}\`: extra key \`${k}\` is not allowed by exact().`
-            );
-          }
+  const warnings = /* @__PURE__ */ new Set();
+  return {
+    any: createChecker(() => null),
+    array: createTypeChecker("`array`", Array.isArray),
+    bool: createTypeChecker("`boolean`", (x) => typeof x === "boolean"),
+    func: createTypeChecker("`function`", (x) => typeof x === "function"),
+    number: createTypeChecker("`number`", (x) => typeof x === "number"),
+    object: createTypeChecker("`object`", isObject2),
+    string: createTypeChecker("`string`", (x) => typeof x === "string"),
+    symbol: createTypeChecker("`symbol`", (x) => typeof x === "symbol"),
+    component: createTypeChecker("a component", isElement),
+    element: createTypeChecker("a single element", isElement),
+    elementType: createTypeChecker("a single element type", (x) => typeof x === "function" || typeof x === "string" || Boolean(x[MEMOIZED])),
+    node: createTypeChecker("something that can be drawn", isNode),
+    instanceOf: (expected) => createChecker((value, place, component) => {
+      if (value instanceof expected) return;
+      const name = value.constructor?.name || "<<anonymous>>";
+      return new Error(`Invalid ${place} of type \`${name}\` supplied to ${component}, expected instance of \`${expected.displayName || expected.name || "<<anonymous>>"}\`.`);
+    }),
+    oneOf: (values) => createChecker((value, place, component) => {
+      if (values.some((x) => Object.is(x, value))) return;
+      return new Error(`Invalid ${place} of value \`${String(value)}\` supplied to ${component}, expected one of [${values.map(String).join(", ")}].`);
+    }),
+    oneOfType: (checkers) => createChecker((value, place, component, componentName, location, propFullName, props, propName) => {
+      if (checkers.some((check) => !isFailed(check(props, propName, componentName, location, propFullName)))) return;
+      return new Error(`Invalid ${place} supplied to ${component}, none of the allowed types matched.`);
+    }),
+    arrayOf: (checker) => createTypeChecker("an array", Array.isArray, (value, place, component, ...rest) => checkMembers(value, value.keys(), () => checker, (i) => `[${i}]`, ...rest)),
+    objectOf: (checker) => createTypeChecker("an object", isObject2, (value, place, component, ...rest) => checkMembers(value, Object.keys(value), () => checker, (key) => `.${key}`, ...rest)),
+    shape: (types) => createShapeChecker(types, false),
+    exact: (types) => createShapeChecker(types, true),
+    /** Checks the props if Lilact.debug is on. Every message is shown only once. */
+    checkPropTypes(types, values, location = "prop", componentName) {
+      if (!lilact_default.debug) return;
+      for (const name of Object.keys(types ?? {})) {
+        if (typeof types[name] !== "function") continue;
+        let error2;
+        try {
+          error2 = types[name](values ?? {}, name, componentName || "<<anonymous>>", location, name);
+        } catch (e) {
+          error2 = e;
         }
-      }
-      for (let i = 0; i < keys.length; i++) {
-        const k = keys[i];
-        const specValidator = spec[k];
-        const nestedVal = value[k];
-        const nestedPath = `${propFullName}.${k}`;
-        if (isNullOrUndefined(nestedVal)) {
-          const err2 = specValidator(
-            { [propName]: nestedVal },
-            propName,
-            componentName,
-            location,
-            nestedPath
-          );
-          if (err2 !== null) return err2;
-          continue;
-        }
-        const err = specValidator(
-          { [propName]: nestedVal },
-          propName,
-          componentName,
-          location,
-          nestedPath
-        );
-        if (err !== null) return err;
-      }
-      return null;
-    };
-    validator.isRequired = function validateShapeLikeRequired(props, propName, componentName, location, propFullName) {
-      if (isNullOrUndefined(props[propName])) {
-        return new Error(
-          `The ${location} \`${propFullName}\` is marked as required in \`${formatComponentName(componentName)}\`, but its value is \`${props[propName]}\`.`
-        );
-      }
-      return validator(props, propName, componentName, location, propFullName);
-    };
-    return validator;
-  }
-  PropTypes2.shape = function shape(spec) {
-    return makeShapeValidator(spec, { exact: false });
-  };
-  PropTypes2.exact = function exact(spec) {
-    return makeShapeValidator(spec, { exact: true });
-  };
-  PropTypes2.instanceOf = function instanceOf(ClassOrConstructor) {
-    const validator = function validateInstanceOf(props, propName, componentName, location, propFullName) {
-      const value = props[propName];
-      if (isNullOrUndefined(value)) return null;
-      if (value instanceof ClassOrConstructor) return null;
-      return new Error(
-        `Invalid ${location} \`${propFullName}\` supplied to \`${formatComponentName(componentName)}\`: expected instance of \`${defaultGetDisplayName(ClassOrConstructor)}\`.`
-      );
-    };
-    validator.isRequired = function validateInstanceOfRequired(props, propName, componentName, location, propFullName) {
-      if (isNullOrUndefined(props[propName])) {
-        return new Error(
-          `The ${location} \`${propFullName}\` is marked as required in \`${formatComponentName(componentName)}\`, but its value is \`${props[propName]}\`.`
-        );
-      }
-      return validator(props, propName, componentName, location, propFullName);
-    };
-    return validator;
-  };
-  const warningCache = /* @__PURE__ */ new Set();
-  PropTypes2.checkPropTypes = function checkPropTypes(typeSpecs, values, location, componentName) {
-    if (!lilact_default.debug) return;
-    if (!typeSpecs) return;
-    const specs = typeSpecs;
-    const component = formatComponentName(componentName);
-    const typeSpecKeys = Object.keys(specs);
-    for (let i = 0; i < typeSpecKeys.length; i++) {
-      const propKey = typeSpecKeys[i];
-      const validator = specs[propKey];
-      if (typeof validator !== "function") continue;
-      const fullName = propKey;
-      const err = validator(values || {}, propKey, component, location, fullName);
-      if (err instanceof Error) {
-        const cacheKey = `${component}|${location}|${propKey}|${err.message}`;
-        if (warningCache.has(cacheKey)) continue;
-        warningCache.add(cacheKey);
-        if (typeof console !== "undefined" && console.error) {
-          console.error(
-            `Warning: Failed prop type: ${err.message}`
-          );
-        }
+        const message = isFailed(error2) && `Warning: Failed ${location} type: ${error2.message}`;
+        if (!message || warnings.has(message)) continue;
+        warnings.add(message);
+        console.error(message);
       }
     }
   };
-  return PropTypes2;
 }
 var PropTypes = createPropTypes();
 
@@ -6549,17 +6412,18 @@ var committing = null;
 var is_reloading = false;
 var is_removing = false;
 var is_hiding_used = false;
+var pass_num = 0;
 var beginPass = () => ({
+  id: ++pass_num,
   undos: [],
   // functions that restore the cores
+  // In each of these, every three items are a core, a function, and what is given to it after the core
   snapshots: [],
   // the calls that should be made before the changes
   removals: [],
   // changes of the document that should be made before the others
-  changes: [],
+  changes: []
   // the other ones, and the calls that should be made after them
-  rendered: /* @__PURE__ */ new Set()
-  // the cores that are rendered
 });
 var savePoint = () => [pass.undos.length, pass.removals.length, pass.changes.length, pass.snapshots.length];
 function rollBack([undos, removals, changes, snapshots]) {
@@ -6579,11 +6443,11 @@ function commitPass(current) {
   const outer = committing;
   committing = current;
   for (const list of [current.snapshots, current.removals, current.changes]) {
-    for (const [core, change] of list) {
+    for (let i = 0; i < list.length; i += 3) {
       try {
-        change();
+        list[i + 1](list[i], list[i + 2]);
       } catch (e) {
-        if (!catchLateError(core, e)) errors.push(e);
+        if (!catchLateError(list[i], e)) errors.push(e);
       }
     }
   }
@@ -6614,17 +6478,17 @@ function holdUpdate(core, is_reload) {
 function renderCores(cores, is_reload = false) {
   const errors = [];
   const was_reloading = is_reloading;
-  const rendered = /* @__PURE__ */ new Set();
+  const done = /* @__PURE__ */ new Set();
   const outer_pass = pass;
   for (const core of [...cores].sort((a, b) => depthOf(a) - depthOf(b))) {
-    if (core.is_unmounted || rendered.has(core) || holdUpdate(core, is_reload)) continue;
+    if (core.is_unmounted || done.has(core.pass_id) || holdUpdate(core, is_reload)) continue;
     const current = pass = beginPass();
     is_reloading = is_reload;
     try {
       core.apply();
       pass = null;
       errors.push(...commitPass(current));
-      for (const x of current.rendered) rendered.add(x);
+      done.add(current.id);
     } catch (e) {
       errors.push(e);
     } finally {
@@ -6661,41 +6525,50 @@ function catchError(core, error2, e) {
   }
   return false;
 }
-var ComponentCore = class {
-  /* 
-  
-  	// these are commented so they are not allocated by default. i just wanted to keep a list.
-  
-  	entity = undefined
-  
-  	ref = undefined;
-  
-  	context = undefined;
-  	state = undefined;
-  
-  	container = null;
-  	outlet = null;
-  
-  	depo = new ComponentCache;
-  
-  	element = undefined;
-  	mount_state
-  
-  	next_node
-  	loader_args
-  
-  	is_svg
-  
-  	*/
+var ComponentCore = class _ComponentCore {
+  // These are used by all of the components. They are declared, as adding them one by one to thousands of cores is slow.
   component;
   props;
+  entity;
+  state;
+  element;
+  parent;
+  container;
+  // the one whose element contains it
+  cache;
+  outlet;
+  // the cores of what is in it
+  rendered;
+  // what they are made from
+  rendered_entity;
+  element_props;
+  // what is given to it in its last element, without the defaults
+  applied_props;
+  // what is written in its element
+  // See ComponentCache.pick
+  item_key;
+  item_list;
+  item_index;
+  is_keyed;
+  round;
+  // See apply
+  pass_id;
+  is_react;
+  is_updated;
+  must_render;
+  must_pass;
+  is_recovering;
+  is_refreshing;
+  is_crashed;
+  is_unmounted;
+  // The others are only added when they are needed, like hooks, context, portal, listeners and is_svg.
   constructor(comp, props) {
     this.component = comp;
     this.props = props || {};
   }
-  // Adds a function that is called when the changes are made to the document.
-  change(func) {
-    (pass ?? committing).changes.push([this, func]);
+  // Adds a function that is called when the changes are made to the document. It receives the core and the value.
+  change(func, value) {
+    (pass ?? committing).changes.push(this, func, value);
   }
   // Hides what is in it, or shows it again. See Activity.
   setHidden(is_hidden) {
@@ -6736,26 +6609,22 @@ var ComponentCore = class {
       holdUpdate(this, is_reloading);
       return;
     }
-    const start = savePoint();
-    const { is_updated, must_render, must_pass, is_recovering, is_refreshing, rendered_entity, props, state, context, element: element2, outlet, rendered } = this;
-    const last_element_props = this.element_props;
-    if (outlet) {
-      onRollBack(() => Object.assign(this, { is_updated, must_render, must_pass, is_refreshing, rendered_entity, props, state, context, element: element2, outlet, rendered, element_props: last_element_props }));
+    if (this.outlet && !this.is_updated && !this.must_render && !this.must_pass && !this.next_state && (is_same || this.isMemoized(next_props))) {
+      this.element_props = element_props;
+      return;
     }
+    const start = savePoint();
+    const { is_updated, must_render, must_pass, is_recovering, props, state, outlet } = this;
+    if (outlet) this.saveForRollBack();
     this.is_updated = this.must_render = this.must_pass = this.is_recovering = false;
     this.element_props = element_props;
-    const skip = () => {
-      if (!must_pass) return;
-      this.outlet = this.renderOutlet(rendered);
-      if (this.element) this.change(() => this.arrangeOutlet());
-    };
     const { next_state: state_patch } = this;
-    delete this.next_props;
-    delete this.next_state;
+    if (this.next_props) this.next_props = void 0;
+    if (state_patch) this.next_state = void 0;
     let next_state = state_patch ? { ...this.state, ...state_patch } : this.state;
     try {
       if (this.outlet && !is_updated && !must_render) {
-        if (is_same || this[MEMOIZED] && (this[MEMOIZED].isEqual ?? isSameProps)(this.props, next_props)) return skip();
+        if (is_same || this.isMemoized(next_props)) return must_pass && this.passOn();
       }
       if (lilact_default.debug) {
         if (this.entity?.propTypes) {
@@ -6772,7 +6641,7 @@ var ComponentCore = class {
         this.call("componentWillReceiveProps", next_props);
         if (this.next_state) {
           next_state = { ...next_state, ...this.next_state };
-          delete this.next_state;
+          this.next_state = void 0;
           this.is_updated = false;
         }
       }
@@ -6793,9 +6662,9 @@ var ComponentCore = class {
       if (this.component.shouldComponentUpdate && this.outlet && !must_render && !this.component.shouldComponentUpdate(next_props, next_state, this.context)) {
         this.props = next_props;
         this.state = next_state;
-        return skip();
+        return must_pass && this.passOn();
       }
-      pass.rendered.add(this);
+      this.pass_id = pass.id;
       if (this.entity === ROOT_ENTITY) {
         if (root_cores.get(this.element) !== this) this.change(() => this.takeElement());
       } else if (typeof this.entity === "string") {
@@ -6811,13 +6680,13 @@ var ComponentCore = class {
           if (next_props?.defaultChecked) this.element.checked = next_props.defaultChecked;
           this.element[COMPONENT] = this.component;
         }
-        this.change(() => this.updateElementProps(next_props));
+        this.change(updateProps, next_props);
       }
       const has_updates = Boolean(outlet) || !this.is_react;
       if (is_class && has_updates && has_snapshot) {
-        pass.snapshots.push([this, () => {
+        pass.snapshots.push(this, () => {
           this.last_snapshot = this.component.getSnapshotBeforeUpdate(props, state);
-        }]);
+        }, void 0);
       } else if (!has_older) {
       } else if (has_updates) {
         if (!this.is_react) this.call("componentWillReceiveProps", next_props);
@@ -6828,12 +6697,14 @@ var ComponentCore = class {
       this.outlet = this.renderChildren(next_props);
       this.is_crashed = this.is_refreshing = false;
       this.rendered_entity = this.entity;
-      this.scheduled_effects?.forEach((x) => x.add());
-      this.scheduled_effects = void 0;
-      if (this.element) this.change(() => this.arrangeOutlet());
+      if (this.scheduled_effects) {
+        this.scheduled_effects.forEach((x) => x.add());
+        this.scheduled_effects = void 0;
+      }
+      if (this.element && (this.outlet.length || this.portal)) this.change(arrange);
       if (this.handles) {
         for (const handle of this.handles) this.afterChanges(handle);
-        delete this.handles;
+        this.handles = void 0;
       }
       const ref = this.is_react ? this.given_ref : next_props.ref;
       if (!this.entity[FORWARDED] && (ref || this.applied_ref)) this.afterChanges(() => {
@@ -6842,7 +6713,7 @@ var ComponentCore = class {
       if (this.component.componentDidUpdate && has_updates) {
         this.afterChanges(() => {
           const { last_snapshot } = this;
-          delete this.last_snapshot;
+          this.last_snapshot = void 0;
           this.component.componentDidUpdate(props, state, last_snapshot);
         });
       }
@@ -6862,13 +6733,26 @@ var ComponentCore = class {
       if (is_recovering || !this.handleError(error2, e)) throw e;
     }
   }
+  saveForRollBack() {
+    const { is_updated, must_render, must_pass, is_refreshing, rendered_entity, props, state, context, element: element2, outlet, rendered, element_props } = this;
+    onRollBack(() => Object.assign(this, { is_updated, must_render, must_pass, is_refreshing, rendered_entity, props, state, context, element: element2, outlet, rendered, element_props }));
+  }
+  isMemoized(next_props) {
+    const memoized = this[MEMOIZED];
+    return memoized && (memoized.isEqual ?? isSameProps)(this.props, next_props);
+  }
+  // It isn't rendered, but something in it is.
+  passOn() {
+    this.outlet = this.renderOutlet(this.rendered);
+    if (this.element) this.change(arrange);
+  }
   // Calls one of the older methods of the class components.
   call(name, ...args) {
     (this.component[name] ?? this.component[`UNSAFE_${name}`])?.apply(this.component, args);
   }
   // Renders the component and what is in it, and returns the cores of its children.
   renderChildren(props) {
-    if (!this.entity[FORWARDED] && !this.is_react) this.own_ref = { current: this.element || this.component };
+    if (typeof this.entity === "function" && !this.entity[FORWARDED] && !this.is_react) this.own_ref = { current: this.element || this.component };
     const ref = this.entity[FORWARDED] ? props.ref ?? null : this.own_ref;
     let outlet;
     if (this.hooks !== void 0) {
@@ -6931,47 +6815,47 @@ var ComponentCore = class {
     this.rendered = outlet;
     if (this.portal) this.element = this.portal;
     this.cache?.begin();
-    const cores = [];
-    const renderItem = (item, slot) => {
-      if (item === void 0 || item === null || typeof item === "boolean") return;
-      if (typeof item === "function") {
-        renderItem(this.childFunctionHandler(item), slot);
-      } else if (typeof item === "object" && item[Symbol.iterator]) {
-        (Array.isArray(item) ? item : [...item]).forEach((x, i) => renderItem(x, `${slot}.${item[SLOTS]?.[i] ?? i}`));
-      } else {
-        if (typeof item !== "object") item = { [TEXT]: item };
-        const core = prepareCore(this, item, slot);
-        cores.push(core);
-        if (item[TEXT] === void 0) {
-          core.container = this.element ? this : this.container;
-          const is_same = isUnchanged(core, item);
-          if (!is_same || core.must_pass || core.is_updated || core.must_render) core.apply(propsOf(item, core), is_same, item.props);
-        } else if (!core.element) {
-          core.element = document.createTextNode(item[TEXT]);
-        } else if (core[TEXT] !== item[TEXT]) {
-          const text = core[TEXT];
-          onRollBack(() => {
-            core[TEXT] = text;
-          });
-          core[TEXT] = item[TEXT];
-          this.change(() => {
-            core.element.textContent = item[TEXT];
-          });
-        }
-      }
-    };
-    renderItem(outlet, this.is_react && !Array.isArray(outlet) ? ".0" : "");
+    this.renderItem(outlet, "", this.is_react && !Array.isArray(outlet) ? 0 : -1);
     const { cache: cache3 } = this;
-    if (cache3) {
-      const { current_map } = cache3;
-      if (current_map.size) onRollBack(() => {
-        cache3.current_map = current_map;
-      });
-      for (const core of cache3.commit()) {
-        pass.removals.push([this, () => removeCore(core)]);
+    if (!cache3) return [];
+    const { cores } = cache3;
+    if (cores.length) onRollBack(() => {
+      cache3.cores = cores;
+    });
+    for (const core of cache3.commit()) pass.removals.push(this, dropCore, core);
+    return cache3.cores;
+  }
+  // Renders what is in the component. The place of an item is its index in a list, and the place of that list. As in react, 
+  // the empty ones have a place too. The index is -1 for what is returned by the component itself.
+  renderItem(item, list, index) {
+    if (item === void 0 || item === null || typeof item === "boolean") return;
+    if (typeof item === "function") {
+      this.renderItem(this.childFunctionHandler(item), list, index);
+    } else if (typeof item === "object" && item[Symbol.iterator]) {
+      const items = Array.isArray(item) ? item : [...item];
+      const slots = item[SLOTS];
+      const place = index === -1 ? "" : `${list}.${index}`;
+      for (let i = 0; i < items.length; i++) this.renderItem(items[i], place, slots ? slots[i] : i);
+    } else {
+      if (typeof item !== "object") item = { [TEXT]: item };
+      const core = prepareCore(this, item, list, index);
+      if (item[TEXT] === void 0) {
+        core.container = this.element ? this : this.container;
+        const is_same = isUnchanged(core, item);
+        if (!is_same || core.must_pass || core.is_updated || core.must_render) core.apply(propsOf(item, core), is_same, item.props);
+      } else if (!core.element) {
+        core.element = document.createTextNode(item[TEXT]);
+      } else if (core[TEXT] !== item[TEXT]) {
+        const text = core[TEXT];
+        onRollBack(() => {
+          core[TEXT] = text;
+        });
+        core[TEXT] = item[TEXT];
+        this.change(() => {
+          core.element.textContent = item[TEXT];
+        });
       }
     }
-    return cores;
   }
   // Returns true if the component catches the error of its children.
   handleError(error2, e) {
@@ -7005,44 +6889,45 @@ ${componentStackLog}` : error2.componentStack;
     root_cores.set(this.element, this);
     this.element.innerHTML = "";
   }
+  // Removes the component and everything in it. If something in it returns a promise, it waits for that too.
+  cleanup() {
+    if (this.is_unmounted) return;
+    const work = { promises: [], errors: [], passive_effects: [] };
+    this.unmount(false, work);
+    for (const h of work.passive_effects) attempt2(work, () => h.cleanup?.());
+    if (work.promises.length || work.errors.length) return finishCleanup(work);
+  }
   /*
   		As in React, a component is cleaned before what is in it, and the passive effects after everything else.
   
   		is_inside: an element that contains it is going to be removed.
   	*/
-  async cleanup(is_inside = false, passive_effects2) {
+  unmount(is_inside, work) {
     if (this.is_unmounted) return;
     this.is_unmounted = true;
-    this.resume();
+    if (this.held_updates) this.resume();
     unregisterComponentCore(this);
     this.providers?.forEach((x) => x.consumers.delete(this));
-    const promises = [];
-    const errors = [];
-    const attempt = (func) => {
-      try {
-        promises.push(func());
-      } catch (e) {
-        errors.push(e);
-      }
-    };
-    const is_first = !passive_effects2;
-    passive_effects2 ??= [];
-    attempt(() => this.updateRef(null));
-    attempt(() => this.component.componentWillUnmount?.());
+    if (this.applied_ref) attempt2(work, () => this.updateRef(null));
+    if (this.component.componentWillUnmount) attempt2(work, () => this.component.componentWillUnmount());
     this.hooks?.forEach((h, i) => {
       if (typeof h.cleanup !== "function") return;
-      if (this.hook_kinds[i] === "Effect") passive_effects2.push(h);
-      else attempt(() => h.cleanup());
+      if (this.hook_kinds[i] === "Effect") work.passive_effects.push(h);
+      else attempt2(work, () => h.cleanup());
     });
     const is_removed = this.element && !this.portal && this.entity !== ROOT_ENTITY;
-    for (const core of this.outlet ?? []) attempt(() => removeCore(core, is_removed || is_inside && !this.portal, passive_effects2));
-    for (const c of [this.props?.children].flat()) {
-      if (c?.cleanup) attempt(() => c.cleanup());
+    if (this.outlet) {
+      const is_child_inside = is_removed || is_inside && !this.portal;
+      for (const core of this.outlet) {
+        if (core instanceof _ComponentCore) core.unmount(is_child_inside, work);
+        else if (!is_child_inside && core.element) removeElement(core.element);
+      }
     }
+    const children = this.props?.children;
+    if (Array.isArray(children)) {
+      for (const c of children) if (c?.cleanup) attempt2(work, () => c.cleanup());
+    } else if (children?.cleanup) attempt2(work, () => children.cleanup());
     if (is_removed && !is_inside) removeElement(this.element);
-    if (is_first) for (const h of passive_effects2) attempt(() => h.cleanup?.());
-    await Promise.all(promises);
-    throwAll(errors);
   }
   updateRef(ref) {
     const value = this.element || this.component;
@@ -7063,7 +6948,7 @@ ${componentStackLog}` : error2.componentStack;
   }
   updateElementProps(patch, force = false) {
     const element2 = this.element;
-    const previous = this.applied_props ?? {};
+    const previous = this.applied_props;
     if (this.entity === "input") {
       if (!patch?.type) patch.type = "text";
       if (patch.type !== element2.type) {
@@ -7080,11 +6965,13 @@ ${componentStackLog}` : error2.componentStack;
         patch.selected = this.container.props.value === patch.value;
       }
     }
-    for (const a in { ...previous, ...patch }) {
-      const al = a.toLowerCase();
-      if (special_attributes.has(al) || !force && lilact_default.defaultIsEqual(patch[a], previous[a])) continue;
-      this.updateElementProp(a, al, patch[a], previous[a]);
-    }
+    const update = (a) => {
+      const al = lowerCase(a);
+      if (special_attributes.has(al) || !force && lilact_default.defaultIsEqual(patch[a], previous?.[a])) return;
+      this.updateElementProp(a, al, patch[a], previous?.[a]);
+    };
+    for (const a in previous) if (!(a in patch)) update(a);
+    for (const a in patch) update(a);
     this.writeValue(patch);
     if (this.entity === "form") {
       const { action } = patch;
@@ -7144,7 +7031,7 @@ ${componentStackLog}` : error2.componentStack;
   updateElementProp(a, al, value, previous) {
     const element2 = this.element;
     if (al === "ondoubleclick") al = "ondblclick";
-    const bubbling = typeof value === "function" && al.startsWith("on") && { onfocus: "onfocusin", onblur: "onfocusout" }[al.replace("capture", "")];
+    const bubbling = typeof value === "function" && bubbling_events[al];
     if (bubbling) {
       const [handler, type] = [value, al.slice(2).replace("capture", "")];
       value = (event2) => {
@@ -7156,19 +7043,18 @@ ${componentStackLog}` : error2.componentStack;
     const event = events_set.has(al) ? al : capture_events_set[al];
     const is_empty = value === void 0 || value === null || typeof value === "function";
     if (event) {
-      this.event_detachers ??= {};
-      this.event_detachers[al]?.();
-      delete this.event_detachers[al];
+      this.listeners ??= {};
+      const current = this.listeners[al];
       if (typeof value === "function") {
-        const options = event === al ? {} : { capture: true };
-        const [types, listener] = event === "onchange" ? [["input", "change"], changeListener(value)] : [[(bubbling || event).substring(2)], value];
-        const detachers = types.map((type) => lilact_default.addWrappedEventListener(element2, type, listener, options));
-        this.listeners ??= {};
-        this.listeners[al] = { types, listener, is_capture: Boolean(options.capture) };
-        this.event_detachers[al] = () => {
-          detachers.forEach((x) => x());
-          delete this.listeners[al];
-        };
+        const listener = event === "onchange" ? changeListener(value) : value;
+        if (current) current.listener = listener;
+        else {
+          const types = event === "onchange" ? ["input", "change"] : [(bubbling || event).substring(2)];
+          this.listeners[al] = new ElementListener(element2, types, event !== al, listener);
+        }
+      } else if (current) {
+        current.removeFrom(element2);
+        delete this.listeners[al];
       }
     } else if (a === "dangerouslySetInnerHTML") {
       if (value?.__html !== previous?.__html) element2.innerHTML = value?.__html ?? "";
@@ -7200,26 +7086,21 @@ ${componentStackLog}` : error2.componentStack;
   }
   updateElementStyle(patch, previous) {
     const { style } = this.element;
-    for (const x in { ...previous, ...patch }) {
+    const update = (x) => {
       let value = patch[x] ?? "";
       if (value !== "" && length_css_attributes_set.has(x) && isFinite(value)) value += "px";
       if (x.startsWith("--")) style.setProperty(x, value);
       else style[x] = value;
-    }
+    };
+    for (const x in previous) if (!(x in patch)) update(x);
+    for (const x in patch) if (!(x in previous) || !Object.is(patch[x], previous[x])) update(x);
   }
   updateElementClass(patch = this.props) {
     const given = patch?.className ?? patch?.class;
-    const text = `${typeof given === "boolean" ? "" : given ?? ""} ${this.parent?.[CHILD_CLASS_ADDENDUM] ?? ""}`.trim();
+    const text = `${typeof given === "boolean" ? "" : given ?? ""} ${addedClasses(this.parent)}`.trim();
     if (text === (this.applied_class ?? "")) return;
     this.applied_class = text;
-    const names = new Set(text.split(/\s+/g).filter(Boolean));
-    const { classList } = this.element;
-    for (const n of Array.from(classList)) {
-      if (!names.has(n)) classList.remove(n);
-    }
-    for (const n of names) {
-      if (!classList.contains(n)) classList.add(n);
-    }
+    this.element.setAttribute("class", /\s/.test(text) ? [...new Set(text.split(/\s+/))].join(" ") : text);
   }
   appendElement(core) {
     if (core.portal) return;
@@ -7300,7 +7181,32 @@ function propsOf(element2, core) {
 function isUnchanged(core, element2) {
   if (core.element_props !== element2.props || !core.outlet || typeof core.entity !== "function" || is_reloading) return false;
   const { parent } = core;
-  return !parent[CHILD_CLASS_ADDENDUM] && !parent.component?.context && !parent.component?.getChildContext;
+  return !parent.component?.context && !parent.component?.getChildContext;
+}
+var ElementListener = class {
+  constructor(element2, types, is_capture, listener) {
+    this.types = types;
+    this.is_capture = is_capture;
+    this.listener = listener;
+    for (const type of types) element2.addEventListener(type, this, is_capture);
+  }
+  handleEvent(event) {
+    wrapListener(this.listener).call(event.currentTarget, event);
+  }
+  removeFrom(element2) {
+    for (const type of this.types) element2.removeEventListener(type, this, this.is_capture);
+  }
+};
+var bubbling_events = { onfocus: "onfocusin", onfocuscapture: "onfocusin", onblur: "onfocusout", onblurcapture: "onfocusout" };
+var lower_cases = /* @__PURE__ */ new Map();
+function lowerCase(name) {
+  let result = lower_cases.get(name);
+  if (result === void 0) lower_cases.set(name, result = name.toLowerCase());
+  return result;
+}
+function addedClasses(core) {
+  while (core && !core.element && core[CHILD_CLASS_ADDENDUM] === void 0) core = core.parent;
+  return core?.[CHILD_CLASS_ADDENDUM] ?? "";
 }
 function forElements(cores, func) {
   for (const core of cores ?? []) {
@@ -7329,9 +7235,23 @@ function withDefaults(props, defaults) {
   for (const x in defaults) if (props[x] === void 0) props[x] = defaults[x];
   return props;
 }
-function removeCore(core, is_inside, passive_effects2) {
-  if (core.cleanup) return core.cleanup(is_inside, passive_effects2);
-  if (!is_inside && core.element) removeElement(core.element);
+var updateProps = (core, props) => core.updateElementProps(props);
+var arrange = (core) => core.arrangeOutlet();
+var dropCore = (parent, core) => {
+  if (core instanceof ComponentCore) core.cleanup();
+  else if (core.element) removeElement(core.element);
+};
+function attempt2({ promises, errors }, func) {
+  try {
+    const result = func();
+    if (isThenable(result)) promises.push(result);
+  } catch (e) {
+    errors.push(e);
+  }
+}
+async function finishCleanup({ promises, errors }) {
+  for (const { status, reason } of await Promise.allSettled(promises)) if (status === "rejected") errors.push(reason);
+  throwAll(errors);
 }
 function removeElement(element2) {
   is_removing = true;
@@ -7347,109 +7267,83 @@ function checkInnerHTML({ dangerouslySetInnerHTML: value, children }) {
     throw new Error("dangerouslySetInnerHTML can not be used on an element that has children.");
   }
 }
-function prepareCore(parent, core, slot) {
-  try {
-    parent.cache ??= new ComponentCache(parent);
-    const isText = core[TEXT] !== void 0;
-    const isExistingCore = core instanceof ComponentCore;
-    const entity = isText ? void 0 : resolveHotEntity(core.entity);
-    const loc = core.props?.[LOCATION];
-    const given_key = isText ? void 0 : keyOf(core);
-    let key;
-    if (isText) {
-      key = "::text";
-    } else if (given_key !== void 0 && given_key !== null) {
-      key = given_key;
-      const list = slot.slice(0, slot.lastIndexOf("."));
-      if (list && isKeyed(core) && typeof key !== "object") key = `${list}/${String(key)}`;
-    } else if (typeof entity === "function") {
-      key = getHotEntityCacheToken(entity);
-    } else {
-      key = entity;
-    }
-    const isMatchedByOrder = is_reloading || isKeyed(core);
-    const picked = parent.cache.pick(
-      key,
-      isMatchedByOrder ? void 0 : slot,
-      () => isText ? { [TEXT]: core[TEXT] } : isExistingCore ? core : constructFunc(core, parent)[CORE],
-      entity,
-      is_reloading
-    );
-    picked.slot = slot;
-    if (loc) picked.location = loc;
-    if (!isText) picked.is_react = Boolean(core.$$typeof);
-    if (!isText && core.entity?.[MEMOIZED]) picked[MEMOIZED] = core.entity;
-    return picked;
-  } catch (e) {
-    if (core?.component?.componentDidCatch) {
-      core.component.componentDidCatch(e);
-    } else {
-      throw e;
-    }
+var TextCore = class {
+  element;
+  parent;
+  item_key;
+  item_list;
+  item_index;
+  is_keyed;
+  round;
+  constructor(text) {
+    this[TEXT] = text;
   }
+};
+var makeText = (element2) => new TextCore(element2[TEXT]);
+var makeCore = (element2, parent) => element2 instanceof ComponentCore ? element2 : constructFunc(element2, parent);
+function prepareCore(parent, element2, list, index) {
+  if (!parent.cache) {
+    parent.cache = new ComponentCache(parent);
+    parent.cache.begin();
+  }
+  if (element2[TEXT] !== void 0) return parent.cache.pick("::text", false, list, index, void 0, is_reloading, makeText, element2);
+  const { entity } = element2;
+  const given_key = keyOf(element2);
+  const has_key = given_key !== void 0 && given_key !== null;
+  const core = parent.cache.pick(
+    has_key ? given_key : typeof entity === "string" ? entity : getHotEntityCacheToken(entity),
+    has_key && !(typeof given_key === "string" && given_key.startsWith("::")),
+    list,
+    index,
+    entity,
+    is_reloading,
+    makeCore,
+    element2
+  );
+  const location = element2.props?.[LOCATION];
+  if (location) core.location = location;
+  core.is_react = Boolean(element2.$$typeof);
+  if (entity?.[MEMOIZED]) core[MEMOIZED] = entity;
+  return core;
 }
-function constructFunc(core, parent) {
-  let comp = core;
-  if (core[TEXT] === void 0) {
-    let entity = core.entity;
-    let memoized = false;
-    if (typeof entity === "object") {
-      if (entity[MEMOIZED]) {
-        memoized = entity;
-        entity = entity.component;
-      } else {
-        throw new Error("Invalid component.");
-      }
-    }
-    entity = resolveHotEntity(entity);
-    if (typeof entity === "string") {
-      comp = new HTMLComponent(entity, core.props);
-    } else if (isClass(entity)) {
-      const props = withDefaults(propsOf(core, { entity }), entity.defaultProps);
-      comp = new entity(props, entity.contextType && findContext(entity.contextType, parent));
-      const desc = Object.getOwnPropertyDescriptor(comp, "state");
-      if (desc) {
-        if (typeof desc.get !== "function" && typeof desc.set !== "function") {
-          comp[CORE].state = comp.state;
-          Object.defineProperty(comp, "state", {
-            get() {
-              return this[CORE].state;
-            },
-            set(value) {
-              if (this[CORE].state === void 0 || this[CORE].is_react) {
-                this[CORE].state = value;
-              } else {
-                throw new Error(
-                  "Assigning component state this way is not allowed."
-                );
-              }
-            }
-          });
+function constructFunc(element2, parent) {
+  const { props } = element2;
+  const memoized = element2.entity?.[MEMOIZED] ? element2.entity : void 0;
+  const entity = resolveHotEntity(element2.entity);
+  let comp;
+  if (typeof entity === "string") {
+    comp = new HTMLComponent(entity, props);
+  } else if (isClass(entity)) {
+    comp = new entity(withDefaults(propsOf(element2, { entity }), entity.defaultProps), entity.contextType && findContext(entity.contextType, parent));
+    const own = Object.getOwnPropertyDescriptor(comp, "state");
+    if (own && !own.get && !own.set) {
+      comp[CORE].state = comp.state;
+      Object.defineProperty(comp, "state", {
+        get() {
+          return this[CORE].state;
+        },
+        set(value) {
+          if (this[CORE].state !== void 0 && !this[CORE].is_react) {
+            throw new Error("Assigning component state this way is not allowed.");
+          }
+          this[CORE].state = value;
         }
-      }
-    } else if (typeof entity === "function") {
-      comp = new Component(withDefaults(core.props, entity.defaultProps));
-      comp.render = entity.bind(comp);
-      comp[CORE].hooks = [];
-      comp[CORE].hook_kinds = [];
-      comp[CORE].hook_index = 0;
-    } else {
-      throw new Error(`Error in constructing component (${String(core.entity)}).`);
+      });
     }
-    comp[CORE].entity = entity;
-    registerComponentCore(comp[CORE]);
-    if (typeof entity === "function") onRollBack(() => unregisterComponentCore(comp[CORE]));
-    if (core.container) {
-      comp[CORE].container = core.container;
-    }
-    if (memoized) {
-      comp[CORE][MEMOIZED] = memoized;
-    }
+  } else if (typeof entity === "function") {
+    comp = new Component(withDefaults(props, entity.defaultProps));
+    comp.render = entity.bind(comp);
+    Object.assign(comp[CORE], { hooks: [], hook_kinds: [], hook_index: 0 });
+  } else {
+    throw new Error(`Error in constructing component (${String(entity)}).`);
   }
-  if (parent instanceof ComponentCore) {
-    comp[CORE].parent = parent;
-  }
-  return comp;
+  const core = comp[CORE];
+  core.entity = entity;
+  core.parent = parent;
+  if (memoized) core[MEMOIZED] = memoized;
+  registerComponentCore(core);
+  if (typeof entity === "function") onRollBack(() => unregisterComponentCore(core));
+  return core;
 }
 var special_attributes = /* @__PURE__ */ new Set([
   "classname",
@@ -7891,89 +7785,63 @@ function Transition({
   // but the user should use CSSTransition itself.
   _classNames: classNames
 }) {
-  this[CORE].is_mounted ??= !mountOnEnter || inProp || appear;
-  this[CORE].is_appeared ??= inProp;
-  this[CORE].timer ??= null;
+  const core = this[CORE];
   const { enter = 0, exit = 0, appear: first = enter } = typeof timeout === "object" ? timeout ?? {} : { enter: timeout, exit: timeout };
-  this[CORE].childFunctionHandler = (func) => {
-    return func(this[CORE].mount_state);
-  };
-  if (!this[CORE].mount_state) {
-    if (!this[CORE].is_mounted) this[CORE].mount_state = UNMOUNTED;
-    if (inProp) {
-      this[CORE].mount_state = appear && !this[CORE].is_appeared ? ENTERING : ENTERED;
-    } else this[CORE].mount_state = EXITED;
+  core.childFunctionHandler = (func) => func(core.mount_state);
+  core.events = { onEnter, onEntering, onEntered, onExit, onExiting, onExited };
+  if (!core.mount_state) {
+    core.is_appearing = Boolean(inProp && appear);
+    if (inProp) core.mount_state = appear ? EXITED : ENTERED;
+    else core.mount_state = mountOnEnter || unmountOnExit ? UNMOUNTED : EXITED;
   }
+  if (inProp && core.mount_state === UNMOUNTED) core.mount_state = EXITED;
+  if (classNames) core[CHILD_CLASS_ADDENDUM] = classesOf(core, classNames);
+  useEffect(() => () => clearTimeout(core.timer), []);
   useEffect(() => {
-    return () => clearTimeout(this[CORE].timer);
-  }, []);
-  useEffect(() => {
-    if (!this[CORE].is_appeared && appear && this[CORE].mount_state === ENTERING && inProp) {
-      onEnter?.();
-      requestAnimationFrame(() => {
-        onEntering?.(!this[CORE].is_appeared);
-        clearTimeout(this[CORE].timer);
-        this[CORE].timer = setTimeout(() => {
-          this[CORE].mount_state = ENTERED;
-          this.forceUpdate();
-          this[CORE].is_appeared = true;
-          onEntered?.(!this[CORE].is_appeared);
-        }, first);
+    const { mount_state: state } = core;
+    const set = (state2, callback) => {
+      core.mount_state = state2;
+      if (classNames && state2 !== UNMOUNTED) setClasses(core, classesOf(core, classNames));
+      this.forceUpdate(callback);
+    };
+    const start = (state2, last_state, name, first_class, duration, finish) => {
+      const { is_appearing } = core;
+      const call = (suffix) => core.events[name + suffix]?.(is_appearing);
+      clearTimeout(core.timer);
+      call("");
+      if (classNames) setClasses(core, `${core[CHILD_CLASS_ADDENDUM] ?? ""} ${first_class ?? ""}`);
+      forElements(core.outlet, (x) => x.element.scrollTop);
+      set(state2, () => {
+        call("ing");
+        clearTimeout(core.timer);
+        core.timer = setTimeout(() => set(last_state, () => {
+          call("ed");
+          finish?.();
+        }), duration);
       });
-    }
-  }, []);
-  useEffect(() => {
+    };
     if (inProp) {
-      this[CORE].is_mounted = true;
-      if (this[CORE].mount_state === ENTERING || this[CORE].mount_state === ENTERED) return;
-      onEnter?.(!this[CORE].is_appeared);
-      this[CORE].mount_state = ENTERING;
-      this.forceUpdate(() => {
-        onEntering?.(!this[CORE].is_appeared);
-        clearTimeout(this[CORE].timer);
-        this[CORE].timer = setTimeout(() => {
-          this[CORE].mount_state = ENTERED;
-          this.forceUpdate();
-          this[CORE].is_appeared = true;
-          onEntered?.();
-        }, enter);
-      });
+      if (state === ENTERING || state === ENTERED) return;
+      const { is_appearing } = core;
+      start(ENTERING, ENTERED, "onEnter", is_appearing && classNames?.appear || classNames?.enter, is_appearing ? first : enter);
     } else {
-      if (this[CORE].mount_state === UNMOUNTED || this[CORE].mount_state === EXITING || this[CORE].mount_state === EXITED) return;
-      onExit?.();
-      this[CORE].mount_state = EXITING;
-      this.forceUpdate(() => {
-        onExiting?.();
-        clearTimeout(this[CORE].timer);
-        this[CORE].timer = setTimeout(() => {
-          this[CORE].mount_state = EXITED;
-          this.forceUpdate();
-          onExited?.();
-          if (unmountOnExit) {
-            this[CORE].is_mounted = false;
-            this[CORE].mount_state = UNMOUNTED;
-            this.forceUpdate();
-          }
-        }, exit);
+      if (state === UNMOUNTED || state === EXITING || state === EXITED) return;
+      core.is_appearing = false;
+      start(EXITING, EXITED, "onExit", classNames?.exit, exit, () => {
+        if (unmountOnExit && core.mount_state === EXITED) set(UNMOUNTED);
       });
     }
   }, [inProp, enter, exit]);
-  if (!this[CORE].is_mounted) return null;
-  if (classNames) {
-    if (this[CORE].mount_state === ENTERING) {
-      if (this[CORE].is_appeared)
-        this[CORE][CHILD_CLASS_ADDENDUM] = classNames.appearActive;
-      else
-        this[CORE][CHILD_CLASS_ADDENDUM] = classNames.enterActive;
-    } else if (this[CORE].mount_state === ENTERED) {
-      if (this[CORE].is_appeared)
-        this[CORE][CHILD_CLASS_ADDENDUM] = classNames.appearDone;
-      else
-        this[CORE][CHILD_CLASS_ADDENDUM] = classNames.enterDone;
-    } else if (this[CORE].mount_state === EXITING) this[CORE][CHILD_CLASS_ADDENDUM] = classNames.exitActive;
-    else if (this[CORE].mount_state === EXITED) this[CORE][CHILD_CLASS_ADDENDUM] = classNames.exitDone;
-  }
-  return children;
+  return core.mount_state === UNMOUNTED ? null : children;
+}
+function classesOf({ mount_state: state, is_appearing }, names) {
+  const type = state === ENTERING || state === ENTERED ? "enter" : "exit";
+  const parts = state === ENTERING || state === EXITING ? ["", "Active"] : ["Done"];
+  return parts.map((part) => type === "enter" && is_appearing && names[`appear${part}`] || names[type + part]).filter(Boolean).join(" ");
+}
+function setClasses(core, classes) {
+  core[CHILD_CLASS_ADDENDUM] = classes;
+  forElements(core.outlet, (x) => x.updateElementClass?.(x.applied_props));
 }
 function CSSTransition({
   in: inProp,
@@ -7991,17 +7859,14 @@ function CSSTransition({
   onExited
 }) {
   if (typeof classNames === "string") {
-    classNames = {
-      appear: `${classNames}-enter ${classNames}-appear`,
-      appearActive: `${classNames}-enter-active ${classNames}-appear-active`,
-      appearDone: `${classNames}-enter-done ${classNames}-appear-done`,
-      enter: `${classNames}-enter`,
-      enterActive: `${classNames}-enter-active`,
-      enterDone: `${classNames}-enter-done`,
-      exit: `${classNames}-exit`,
-      exitActive: `${classNames}-exit-active`,
-      exitDone: `${classNames}-exit-done`
-    };
+    const prefix2 = classNames;
+    classNames = {};
+    for (const part of ["", "Active", "Done"]) {
+      const nameOf = (type) => `${prefix2}-${type}${part && "-"}${part.toLowerCase()}`;
+      classNames[`enter${part}`] = nameOf("enter");
+      classNames[`exit${part}`] = nameOf("exit");
+      classNames[`appear${part}`] = `${nameOf("enter")} ${nameOf("appear")}`;
+    }
   }
   return createComponent(Transition, { "in": inProp, "timeout": timeout, "mountOnEnter": mountOnEnter, "unmountOnExit": unmountOnExit, "appear": appear, "onEnter": onEnter, "onEntering": onEntering, "onEntered": onEntered, "onExit": onExit, "onExiting": onExiting, "onExited": onExited, "_classNames": classNames }, children);
 }
@@ -8122,28 +7987,23 @@ function useSelector(selector, equalityFn = (a, b) => a === b) {
   });
 }
 function connect(mapStateToProps, mapDispatchToProps) {
-  const shouldSubscribe = Boolean(mapStateToProps);
   return function wrapWithConnect(WrappedComponent) {
     function ConnectedComponent(props) {
       const store = useStore();
-      let dispatchProps = { dispatch: store.dispatch };
-      if (typeof mapDispatchToProps === "function") {
-        dispatchProps = mapDispatchToProps(store.dispatch, props);
-      } else if (typeof mapDispatchToProps === "object" && mapDispatchToProps !== null) {
-        dispatchProps = {};
-        const dispatch = store.dispatch;
-        for (const key in mapDispatchToProps) {
-          const actionCreator = mapDispatchToProps[key];
-          dispatchProps[key] = (...args) => dispatch(actionCreator(...args));
-        }
-      }
-      let stateProps = {};
-      if (mapStateToProps) {
-        const selector = (state) => mapStateToProps(state, props);
-        stateProps = useSelector(selector, shallowEqual) || {};
-      }
+      const { dispatch } = store;
+      const needs_props = typeof mapDispatchToProps === "function" && mapDispatchToProps.length !== 1;
+      const dispatchProps = useMemo(() => {
+        if (typeof mapDispatchToProps === "function") return mapDispatchToProps(dispatch, props);
+        if (!mapDispatchToProps) return { dispatch };
+        return Object.fromEntries(Object.entries(mapDispatchToProps).map(([key, action]) => [key, (...args) => dispatch(action(...args))]));
+      }, [dispatch, needs_props ? props : null]);
+      const stateProps = mapStateToProps ? useSelector((state) => mapStateToProps(state, props), shallowEqual) : void 0;
+      const drawn = useRef();
       const mergedProps = { ...props, ...stateProps, ...dispatchProps };
-      return createComponent(WrappedComponent, { ...mergedProps });
+      if (!drawn.current || !isSameProps(drawn.current.props, mergedProps)) {
+        drawn.current = { props: mergedProps, element: createComponent(WrappedComponent, { ...mergedProps }) };
+      }
+      return drawn.current.element;
     }
     return ConnectedComponent;
   };
@@ -10151,7 +10011,7 @@ function hasCode(piece) {
 
 // .tmp/src/lilact.jsx
 var Lilact2 = {
-  VERSION: "1.4.1",
+  VERSION: "1.4.2",
   // it is replaced by the one of package.json, see build.mjs,
   // Configuration
   // Shows the errors that are not caught in a dialog, and checks the PropTypes and the types of TypeScript. It can be changed at any time. It is on

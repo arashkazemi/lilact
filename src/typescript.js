@@ -231,6 +231,13 @@ export function parseTypeScript(code, raise)
 		return type_node;
 	}
 
+	// Whether the arguments of a type begin here. The << in Name<<T>() => T> is two of them.
+	function isAngle()
+	{
+		if(is("<<")) { text = "<"; pos = start+1; }
+		return is("<");
+	}
+
 	function primaryType()
 	{
 		const begin = start;
@@ -271,16 +278,16 @@ export function parseTypeScript(code, raise)
 		if(/^(keyof|unique|readonly|infer|asserts)$/.test(text) && peek(()=>!has_endline && (kind!=="punctuation" || /^[{[(]$/.test(text)))) {
 			const operator = take();
 			const inner = suffixedType();
-			if(operator==="infer" && is("extends")) attempt(()=>{ next(); type(true); return !is("?"); });
+			if(operator==="infer" && is("extends")) attempt(()=>{ next(); type(true); return is_in_condition || !is("?"); });
 			return operator==="readonly"? inner : operator==="asserts"? node("guard type", begin, { is_void: true }) : node(operator==="keyof"? "keyof type" : "any type", begin, { type: inner });
 		}
 		if(is("typeof") || is("import")) {
 			const is_import = is("import");
 			next();
-			if(is_import || is("import")) { eat("import"); skipBrackets(); while(eat(".")) next(); if(is("<")) typeArguments(); return node("any type", begin); }
+			if(is_import || is("import")) { eat("import"); skipBrackets(); while(eat(".")) next(); if(isAngle()) typeArguments(); return node("any type", begin); }
 			const path = [take()];
 			while(eat(".")) path.push(take());
-			if(is("<") && !has_endline) typeArguments();
+			if(isAngle() && !has_endline) typeArguments();
 			return node("typeof type", begin, { path });
 		}
 
@@ -288,7 +295,7 @@ export function parseTypeScript(code, raise)
 		while(eat(".")) full += "."+take();
 		if(is("is") && !has_endline) { next(); type(); return node("guard type", begin); }
 		if(/^(true|false|null|undefined)$/.test(full)) return node("literal type", begin, { value: { true: true, false: false, null: null }[full] });
-		return node("name type", begin, { name: full, args: is("<") && !has_endline? typeArguments() : [] });
+		return node("name type", begin, { name: full, args: isAngle() && !has_endline? typeArguments() : [] });
 	}
 
 	function suffixedType()
@@ -312,10 +319,17 @@ export function parseTypeScript(code, raise)
 		return types.length===1? types[0] : node(operator==="|"? "union type" : "intersection type", begin, { types });
 	}
 
+	let is_in_condition = false; // directly after the extends of a conditional type
+
 	function type(is_condition)
 	{
 		const begin = start;
-		const result = combinedType("|", ()=>combinedType("&", suffixedType));
+		const was_in_condition = is_in_condition;
+		let result;
+
+		is_in_condition = is_condition===true;
+		try { result = combinedType("|", ()=>combinedType("&", suffixedType)); }
+		finally { is_in_condition = was_in_condition; }
 
 		if(is_condition===true || has_endline || !eat("extends")) return result;
 		type(true); need("?"); type(); need(":"); type();

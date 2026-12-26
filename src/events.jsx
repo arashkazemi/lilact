@@ -58,28 +58,36 @@ export class SyntheticEvent {
 		this.persist = () => {};
 		this.isPersistent = () => true;
 
-		for (
-			let source = nativeEvent;
-			source && source !== Object.prototype;
-			source = Object.getPrototypeOf(source)
-		) {
-			for (const key of Object.getOwnPropertyNames(source)) {
-				if (key === "constructor" || key in this) continue;
-
-				Object.defineProperty(this, key, {
-					configurable: true,
-					enumerable: true,
-					get() {
-						const value = nativeEvent[key];
-						return typeof value === "function"
-							? value.bind(nativeEvent)
-							: value;
-					},
-				});
-			}
-		}
+		const add = (member, key) => {
+			if (!(key in this)) Object.defineProperty(this, key, member);
+		};
+		for (const key of Object.getOwnPropertyNames(nativeEvent)) add(memberOf(key), key);
+		membersOf(Object.getPrototypeOf(nativeEvent)).forEach(add);
 	}
 }
+
+// What is read from the native event. They are made once for each kind of events, as an event is made for every call.
+const members = new Map;
+
+function membersOf(prototype) {
+	if (!prototype || prototype === Object.prototype) return new Map;
+	if (!members.has(prototype)) {
+		members.set(prototype, new Map([
+			...membersOf(Object.getPrototypeOf(prototype)),
+			...Object.getOwnPropertyNames(prototype).filter(key => key !== "constructor").map(key => [key, memberOf(key)]),
+		]));
+	}
+	return members.get(prototype);
+}
+
+const memberOf = key => ({
+	configurable: true,
+	enumerable: true,
+	get() {
+		const value = this.nativeEvent[key];
+		return typeof value === "function" ? value.bind(this.nativeEvent) : value;
+	},
+});
 
 export function createSyntheticEvent(nativeEvent, currentTarget) {
 	return new SyntheticEvent(nativeEvent, currentTarget);

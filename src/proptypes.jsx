@@ -30,418 +30,135 @@
 
 import Lilact from "./lilact.jsx";
 import { isValidComponent } from "./misc.jsx";
-import { TEXT } from "./symbols.jsx";
+import { MEMOIZED, TEXT } from "./symbols.jsx";
 
+/*
+	A checker is called like in prop-types: checker(props, propName, componentName, location, propFullName). It returns null, or an
+	error if the prop is wrong. The messages are the same as there.
+*/
 
-function isNullOrUndefined(v) {
-  return v === null || v === undefined;
-}
+const isMissing = x => x === null || x === undefined;
 
-function shallowCopy(obj) {
-  return Object.assign({}, obj);
-}
+const isObject = x => typeof x === "object" && x !== null && !Array.isArray(x);
 
-function formatComponentName(componentName) {
-  return componentName || "<<anonymous>>";
-}
+// null in a list is not an error of the list
+const isFailed = x => x instanceof Error;
 
-function defaultGetDisplayName(x) {
-  if (!x) return "Unknown";
-  return x.displayName || x.name || "Unknown";
-}
+const typeName = x => x === null ? "null" : Array.isArray(x) ? "array" : typeof x;
 
-
-// ---- node validator ----
+// What Lilact can draw. The ones that don't draw anything are also accepted.
 function isNode(x) {
-  // ignored-by-render children should be accepted by node
-  if (x === null || x === undefined) return true;
-  if (x === false || x === true) return true;
-
-  // primitives render
-  if (typeof x === "string" || typeof x === "number") return true;
-
-  if (isValidComponent(x) || x[TEXT] !== undefined) return true;
-
-  // arrays are accepted as children; renderer will flatten later
-  if (Array.isArray(x)) return x.every(isNode);
-
-  return false;
+	if (isMissing(x) || ["string", "number", "bigint", "boolean"].includes(typeof x)) return true;
+	if (typeof x !== "object") return false;
+	return isElement(x) || x[TEXT] !== undefined || typeof x[Symbol.iterator] === "function" && [...x].every(isNode);
 }
 
-function isValidElementType(x) {
-  return typeof x === "function" || typeof x === "string";
-}
+const isElement = x => !x[MEMOIZED] && isValidComponent(x);
 
 /**
- * Build a prop validator with a consistent contract:
- * validator(props, propName, componentName, location, propFullName)
- * returns null if OK, Error if invalid.
+ * Makes a checker, and its isRequired.
  *
- * Each validator also gets `.isRequired`.
+ * @param {Function} findError - Receives the value and what is said about it, like "prop `size`" and "`Box`", and then what the
+ * checker is called with. It returns an error, or nothing if the value is right. It isn't called if there is no value.
  */
-function createPrimitiveValidator(typeCheck) {
-  const validator = function validate(props, propName, componentName, location, propFullName, secret) {
-    // secret is accepted for compatibility, but we don't gate on it.
-    const value = props[propName];
+function createChecker(findError) {
+	const check = is_required => (props, propName, componentName, location = "prop", propFullName) => {
+		const value = props[propName];
+		const component = `\`${componentName || "<<anonymous>>"}\``;
+		const place = `${location} \`${propFullName || propName}\``;
 
-    // Non-required: null/undefined is OK (matches prop-types behavior)
-    if (isNullOrUndefined(value)) return null;
+		if (isMissing(value)) {
+			return is_required ? new Error(`The ${place} is marked as required in ${component}, but its value is \`${value}\`.`) : null;
+		}
+		return findError(value, place, component, componentName, location, propFullName || propName, props, propName) ?? null;
+	};
 
-    if (typeCheck(value)) return null;
+	return Object.assign(check(false), { isRequired: check(true) });
+}
 
-    const expected = typeCheck.expectedType || "the correct type";
-    const actual = value === null ? "null" : typeof value;
-    return new Error(
-      `Invalid ${location} \`${propFullName}\` of type \`${actual}\` supplied to \`${formatComponentName(componentName)}\`, expected \`${expected}\`.`
-    );
-  };
+/** Makes a checker for a type. What is in the value can also be checked. */
+const createTypeChecker = (expected, isValid, findInside) => createChecker((value, place, component, ...rest) => {
+	if (!isValid(value)) return new Error(`Invalid ${place} of type \`${typeName(value)}\` supplied to ${component}, expected ${expected}.`);
+	return findInside?.(value, place, component, ...rest);
+});
 
-  validator.isRequired = function validateRequired(props, propName, componentName, location, propFullName) {
-    const value = props[propName];
+const createShapeChecker = (types, is_exact) => createTypeChecker("`object`", isObject, (value, place, component, ...rest) => {
+	const extra = is_exact && Object.keys(value).find(key => !Object.hasOwn(types, key));
+	if (extra) {
+		return new Error(`Invalid ${place} key \`${extra}\` supplied to ${component}. Valid keys: ${JSON.stringify(Object.keys(types))}`);
+	}
+	return checkMembers(value, Object.keys(types), key => types[key], key => `.${key}`, ...rest);
+});
 
-    if (isNullOrUndefined(value)) {
-      return new Error(
-        `The ${location} \`${propFullName}\` is marked as required in \`${formatComponentName(componentName)}\`, but its value is \`${value}\`.`
-      );
-    }
-    return validator(props, propName, componentName, location, propFullName);
-  };
-
-  return validator;
+// Returns the first error in the members of an array or an object.
+function checkMembers(value, keys, checkerOf, pathOf, componentName, location, propFullName) {
+	for (const key of keys) {
+		const error = checkerOf(key)?.(value, key, componentName, location, propFullName + pathOf(key));
+		if (isFailed(error)) return error;
+	}
 }
 
 function createPropTypes() {
-  const PropTypes = {};
+	const warnings = new Set;
 
-  PropTypes.any = (function () {
-    const v = function validateAny(props, propName, componentName, location, propFullName) {
-      return null; // always ok
-    };
-    v.isRequired = function validateAnyRequired() {
-      return null; // always ok even if required
-    };
-    return v;
-  })();
+	return {
+		any: createChecker(() => null),
+		array: createTypeChecker("`array`", Array.isArray),
+		bool: createTypeChecker("`boolean`", x => typeof x === "boolean"),
+		func: createTypeChecker("`function`", x => typeof x === "function"),
+		number: createTypeChecker("`number`", x => typeof x === "number"),
+		object: createTypeChecker("`object`", isObject),
+		string: createTypeChecker("`string`", x => typeof x === "string"),
+		symbol: createTypeChecker("`symbol`", x => typeof x === "symbol"),
+		component: createTypeChecker("a component", isElement),
+		element: createTypeChecker("a single element", isElement),
+		elementType: createTypeChecker("a single element type", x => typeof x === "function" || typeof x === "string" || Boolean(x[MEMOIZED])),
+		node: createTypeChecker("something that can be drawn", isNode),
 
-  PropTypes.array = createPrimitiveValidator((v) => Array.isArray(v));
-  PropTypes.array.expectedType = "array";
+		instanceOf: expected => createChecker((value, place, component) => {
+			if (value instanceof expected) return;
+			const name = value.constructor?.name || "<<anonymous>>";
+			return new Error(`Invalid ${place} of type \`${name}\` supplied to ${component}, expected instance of \`${expected.displayName || expected.name || "<<anonymous>>"}\`.`);
+		}),
 
-  PropTypes.bool = createPrimitiveValidator((v) => typeof v === "boolean");
-  PropTypes.bool.expectedType = "boolean";
+		oneOf: values => createChecker((value, place, component) => {
+			if (values.some(x => Object.is(x, value))) return;
+			return new Error(`Invalid ${place} of value \`${String(value)}\` supplied to ${component}, expected one of [${values.map(String).join(", ")}].`);
+		}),
 
-  PropTypes.func = createPrimitiveValidator((v) => typeof v === "function");
-  PropTypes.func.expectedType = "function";
+		oneOfType: checkers => createChecker((value, place, component, componentName, location, propFullName, props, propName) => {
+			if (checkers.some(check => !isFailed(check(props, propName, componentName, location, propFullName)))) return;
+			return new Error(`Invalid ${place} supplied to ${component}, none of the allowed types matched.`);
+		}),
 
-  PropTypes.number = createPrimitiveValidator((v) => typeof v === "number" && !Number.isNaN(v));
-  PropTypes.number.expectedType = "number";
+		arrayOf: checker => createTypeChecker("an array", Array.isArray, (value, place, component, ...rest) =>
+			checkMembers(value, value.keys(), () => checker, i => `[${i}]`, ...rest)),
 
-  PropTypes.object = createPrimitiveValidator((v) => typeof v === "object" && v !== null && !Array.isArray(v));
-  PropTypes.object.expectedType = "object";
+		objectOf: checker => createTypeChecker("an object", isObject, (value, place, component, ...rest) =>
+			checkMembers(value, Object.keys(value), () => checker, key => `.${key}`, ...rest)),
 
-  PropTypes.string = createPrimitiveValidator((v) => typeof v === "string");
-  PropTypes.string.expectedType = "string";
+		shape: types => createShapeChecker(types, false),
+		exact: types => createShapeChecker(types, true),
 
-  PropTypes.symbol = createPrimitiveValidator((v) => typeof v === "symbol");
-  PropTypes.symbol.expectedType = "symbol";
+		/** Checks the props if Lilact.debug is on. Every message is shown only once. */
+		checkPropTypes(types, values, location = "prop", componentName) {
+			if (!Lilact.debug) return;
 
-  PropTypes.component = createPrimitiveValidator((v) => isValidComponent(v));
-  PropTypes.component.expectedType = "component";
+			for (const name of Object.keys(types ?? {})) {
+				if (typeof types[name] !== "function") continue;
 
-  PropTypes.element = createPrimitiveValidator((v) => isValidComponent(v));
-  PropTypes.element.expectedType = "element";
+				let error;
+				try { error = types[name](values ?? {}, name, componentName || "<<anonymous>>", location, name); }
+				catch (e) { error = e; } // a mistake in a checker should not stop the page
 
-  PropTypes.node = createPrimitiveValidator((v) => isNode(v));
-  PropTypes.node.expectedType = "node";
+				const message = isFailed(error) && `Warning: Failed ${location} type: ${error.message}`;
+				if (!message || warnings.has(message)) continue;
 
-  PropTypes.elementType = createPrimitiveValidator((v) => isValidElementType(v));
-  PropTypes.elementType.expectedType = "elementType";
-
-
-  // ----- combinators -----
-
-  PropTypes.oneOf = function oneOf(values) {
-    const allowed = Array.isArray(values) ? values : [];
-    const validator = function validateOneOf(props, propName, componentName, location, propFullName) {
-      const value = props[propName];
-      if (isNullOrUndefined(value)) return null;
-
-      for (let i = 0; i < allowed.length; i++) {
-        if (value === allowed[i]) return null;
-      }
-      const actual = value === null ? "null" : typeof value;
-      return new Error(
-        `Invalid ${location} \`${propFullName}\` of value \`${String(value)}\` supplied to \`${formatComponentName(componentName)}\`, expected one of [${allowed.map(String).join(", ")}] (received type \`${actual}\`).`
-      );
-    };
-
-    validator.isRequired = function validateOneOfRequired(props, propName, componentName, location, propFullName) {
-      if (isNullOrUndefined(props[propName])) {
-        return new Error(
-          `The ${location} \`${propFullName}\` is marked as required in \`${formatComponentName(componentName)}\`, but its value is \`${props[propName]}\`.`
-        );
-      }
-      return validator(props, propName, componentName, location, propFullName);
-    };
-
-    return validator;
-  };
-
-  PropTypes.oneOfType = function oneOfType(validators) {
-    const vlist = validators || [];
-    const validator = function validateOneOfType(props, propName, componentName, location, propFullName) {
-      const value = props[propName];
-      if (isNullOrUndefined(value)) return null;
-
-      for (let i = 0; i < vlist.length; i++) {
-        const err = vlist[i](props, propName, componentName, location, propFullName);
-        if (err === null) return null;
-      }
-      return new Error(
-        `Invalid ${location} \`${propFullName}\` supplied to \`${formatComponentName(componentName)}\` (none of the allowed types matched).`
-      );
-    };
-
-    validator.isRequired = function validateOneOfTypeRequired(props, propName, componentName, location, propFullName) {
-      if (isNullOrUndefined(props[propName])) {
-        return new Error(
-          `The ${location} \`${propFullName}\` is marked as required in \`${formatComponentName(componentName)}\`, but its value is \`${props[propName]}\`.`
-        );
-      }
-      return validator(props, propName, componentName, location, propFullName);
-    };
-
-    return validator;
-  };
-
-  PropTypes.arrayOf = function arrayOf(innerValidator) {
-    const inner = innerValidator;
-    const validator = function validateArrayOf(props, propName, componentName, location, propFullName) {
-      const value = props[propName];
-      if (isNullOrUndefined(value)) return null;
-      if (!Array.isArray(value)) {
-        return new Error(
-          `Invalid ${location} \`${propFullName}\` of type \`${typeof value}\` supplied to \`${formatComponentName(componentName)}\`, expected an array.`
-        );
-      }
-
-      for (let i = 0; i < value.length; i++) {
-        const itemPath = `${propFullName}[${i}]`;
-
-        const itemErr = inner(
-          { [propName]: value[i] },
-          propName,
-          componentName,
-          location,
-          itemPath
-        );
-        if (itemErr !== null) return itemErr;
-      }
-      return null;
-    };
-
-    validator.isRequired = function validateArrayOfRequired(props, propName, componentName, location, propFullName) {
-      if (isNullOrUndefined(props[propName])) {
-        return new Error(
-          `The ${location} \`${propFullName}\` is marked as required in \`${formatComponentName(componentName)}\`, but its value is \`${props[propName]}\`.`
-        );
-      }
-      return validator(props, propName, componentName, location, propFullName);
-    };
-
-    return validator;
-  };
-
-  PropTypes.objectOf = function objectOf(innerValidator) {
-    const inner = innerValidator;
-    const validator = function validateObjectOf(props, propName, componentName, location, propFullName) {
-      const value = props[propName];
-      if (isNullOrUndefined(value)) return null;
-
-      if (typeof value !== "object" || value === null || Array.isArray(value)) {
-        return new Error(
-          `Invalid ${location} \`${propFullName}\` of type \`${typeof value}\` supplied to \`${formatComponentName(componentName)}\`, expected an object.`
-        );
-      }
-
-      const keys = Object.keys(value);
-      for (let i = 0; i < keys.length; i++) {
-        const k = keys[i];
-        const keyPath = `${propFullName}.${k}`;
-        const keyErr = inner(
-          { [propName]: value[k] },
-          propName,
-          componentName,
-          location,
-          keyPath
-        );
-        if (keyErr !== null) return keyErr;
-      }
-      return null;
-    };
-
-    validator.isRequired = function validateObjectOfRequired(props, propName, componentName, location, propFullName) {
-      if (isNullOrUndefined(props[propName])) {
-        return new Error(
-          `The ${location} \`${propFullName}\` is marked as required in \`${formatComponentName(componentName)}\`, but its value is \`${props[propName]}\`.`
-        );
-      }
-      return validator(props, propName, componentName, location, propFullName);
-    };
-
-    return validator;
-  };
-
-  function makeShapeValidator(spec, { exact }) {
-    const keys = spec ? Object.keys(spec) : [];
-
-    const validator = function validateShapeLike(props, propName, componentName, location, propFullName) {
-      const value = props[propName];
-      const propIsMissing = isNullOrUndefined(value);
-
-      if (propIsMissing) return null; // optional shape/exact: missing is allowed
-
-      if (typeof value !== "object" || value === null || Array.isArray(value)) {
-        return new Error(
-          `Invalid ${location} \`${propFullName}\` of type \`${typeof value}\` supplied to \`${formatComponentName(componentName)}\`, expected an object.`
-        );
-      }
-
-      // For exact, fail on extra keys
-      if (exact) {
-        const valueKeys = Object.keys(value);
-        for (let i = 0; i < valueKeys.length; i++) {
-          const k = valueKeys[i];
-          if (!Object.prototype.hasOwnProperty.call(spec, k)) {
-            const keyPath = `${propFullName}.${k}`;
-            return new Error(
-              `Invalid ${location} \`${keyPath}\` supplied to \`${formatComponentName(componentName)}\`: extra key \`${k}\` is not allowed by exact().`
-            );
-          }
-        }
-      }
-
-      // Validate spec keys
-      for (let i = 0; i < keys.length; i++) {
-        const k = keys[i];
-        const specValidator = spec[k];
-        const nestedVal = value[k];
-        const nestedPath = `${propFullName}.${k}`;
-
-        if (isNullOrUndefined(nestedVal)) {
-          // decide requiredness from whether specValidator has isRequired wrapper identity
-          // In prop-types, requiredness is encoded by calling `.isRequired`, which returns a validator that errors on missing.
-          // Here, we can detect by presence of an internal flag; we don't have one, so we handle requiredness by trying both:
-          // - call specValidator (optional) -> if it returns null/undefined-missing allowed
-          // - BUT we need correct behavior: specValidator itself is already the chosen validator (required or not).
-          // So just call specValidator normally with nested props; required validators will error if missing.
-          const err = specValidator(
-            { [propName]: nestedVal },
-            propName,
-            componentName,
-            location,
-            nestedPath
-          );
-          if (err !== null) return err;
-          continue;
-        }
-
-        // present: validate with specValidator
-        const err = specValidator(
-          { [propName]: nestedVal },
-          propName,
-          componentName,
-          location,
-          nestedPath
-        );
-        if (err !== null) return err;
-      }
-
-      return null;
-    };
-
-    validator.isRequired = function validateShapeLikeRequired(props, propName, componentName, location, propFullName) {
-      if (isNullOrUndefined(props[propName])) {
-        return new Error(
-          `The ${location} \`${propFullName}\` is marked as required in \`${formatComponentName(componentName)}\`, but its value is \`${props[propName]}\`.`
-        );
-      }
-      return validator(props, propName, componentName, location, propFullName);
-    };
-
-    return validator;
-  }
-
-  PropTypes.shape = function shape(spec) {
-    return makeShapeValidator(spec, { exact: false });
-  };
-
-  PropTypes.exact = function exact(spec) {
-    return makeShapeValidator(spec, { exact: true });
-  };
-
-  PropTypes.instanceOf = function instanceOf(ClassOrConstructor) {
-    const validator = function validateInstanceOf(props, propName, componentName, location, propFullName) {
-      const value = props[propName];
-      if (isNullOrUndefined(value)) return null;
-
-      if (value instanceof ClassOrConstructor) return null;
-
-      return new Error(
-        `Invalid ${location} \`${propFullName}\` supplied to \`${formatComponentName(componentName)}\`: expected instance of \`${defaultGetDisplayName(ClassOrConstructor)}\`.`
-      );
-    };
-
-    validator.isRequired = function validateInstanceOfRequired(props, propName, componentName, location, propFullName) {
-      if (isNullOrUndefined(props[propName])) {
-        return new Error(
-          `The ${location} \`${propFullName}\` is marked as required in \`${formatComponentName(componentName)}\`, but its value is \`${props[propName]}\`.`
-        );
-      }
-      return validator(props, propName, componentName, location, propFullName);
-    };
-
-    return validator;
-  };
-
-  // ----- checkPropTypes -----
-
-  const warningCache = new Set();
-
-  PropTypes.checkPropTypes = function checkPropTypes(typeSpecs, values, location, componentName) {
-    if (!Lilact.debug) return;
-
-    if (!typeSpecs) return;
-    const specs = typeSpecs;
-
-    const component = formatComponentName(componentName);
-
-    const typeSpecKeys = Object.keys(specs);
-    for (let i = 0; i < typeSpecKeys.length; i++) {
-      const propKey = typeSpecKeys[i];
-      const validator = specs[propKey];
-
-      if (typeof validator !== "function") continue;
-
-      const fullName = propKey;
-
-      const err = validator(values || {}, propKey, component, location, fullName);
-      if (err instanceof Error) {
-        const cacheKey = `${component}|${location}|${propKey}|${err.message}`;
-        if (warningCache.has(cacheKey)) continue;
-        warningCache.add(cacheKey);
-
-        // mimic dev warnings
-        if (typeof console !== "undefined" && console.error) {
-          console.error(
-            `Warning: Failed prop type: ${err.message}`
-          );
-        }
-      }
-    }
-  };
-
-  return PropTypes;
+				warnings.add(message);
+				console.error(message);
+			}
+		}
+	};
 }
 
-// Export default PropTypes-like object
 export const PropTypes = createPropTypes();

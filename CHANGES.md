@@ -1,5 +1,34 @@
 # Changes
 
+## 1.4.2
+
+- **It is much faster.** Compared with 1.4.1, creating 1000 rows takes half of the time, removing them a quarter, and selecting one of
+  them less than half. Large trees of components take 60% of the time. The README has a comparison with React, that is made by
+  `npm run benchmark`.
+- **It needs half of the memory** for a page with many elements. What the first page has used is also released when it
+  is removed.
+- **The transitions work like the ones of `react-transition-group`:**
+  - `appear` works. It did nothing before this.
+  - `CSSTransition` also gives the classes `*-enter`, `*-exit` and `*-appear`, that say where the animation begins from. So the styles that
+    are written for `react-transition-group` work.
+  - The outermost elements get the classes when they are in another component too, like in `<CSSTransition><Card/></CSSTransition>`.
+  - When `classNames` is an object, its classes are given every time, not only the first one.
+  - With `unmountOnExit`, nothing is mounted before it enters for the first time.
+  - The callbacks receive `true` only in the first appearance, and are called after the page is changed.
+- **PropTypes:** the messages say which type is expected, `any.isRequired` works, and `NaN`, `Set`, `memo` components and the checkers
+  that return nothing don't give a false alarm. A checker that throws an error doesn't stop the page.
+- **`connect` renders its component only if what it receives is changed,** as in `react-redux`.
+- **TypeScript:** `Name<<T>() => T>` and `T extends infer X extends Y ? A : B` are accepted. The type checker doesn't report the functions
+  that receive an optional `never`, or the ones that call themselves, by mistake.
+- The types accept an object for the `classNames` of the transitions.
+- The next major versions of `redux` and `@emotion/css` are not installed automatically anymore.
+
+### Check these when you upgrade
+
+- As in React, a style that isn't changed isn't written again in the next render. So if your code changes the `style` of an element by
+  itself, it remains.
+- If you have styles for `*-enter`, `*-exit` or `*-appear` that did nothing before, they are used now.
+
 ## 1.4.1
 
 - **`SplitPane` with `resizePolicy="fixFirst"` or `"fixSecond"`** has the right size at once. Its fixed pane had no width until

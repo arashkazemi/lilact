@@ -35,14 +35,14 @@ import { CORE, COMPONENT, TEXT, MEMOIZED, FORWARDED } from "./symbols.jsx"
 
 
 const typeOf = (input) => {
-	// used for object comparison functions
-	// https://monsterlessons-academy.com/posts/shallow-comparison-vs-deep-comparison-in-javascript
+	if(Array.isArray(input)) return "array";
+	if(isPlain(input)) return "object";
 
-	const rawObject = Object.prototype.toString.call(input).toLowerCase();
-	const typeOfRegex = /\[object (.*)]/g;
-	const type = typeOfRegex.exec(rawObject)[1];
-	return type;
+	return Object.prototype.toString.call(input).slice(8, -1).toLowerCase();
 };
+
+// The ones that are compared the most, like the props
+const isPlain = x => typeof x === "object" && x !== null && Object.getPrototypeOf(x) === Object.prototype && !(Symbol.toStringTag in x);
 
 
 
@@ -455,11 +455,13 @@ export const shallowEqual = (source, target, ignore) => {
     return true;
   }
 
-  if (typeOf(source) !== typeOf(target)) {
+  const type = typeOf(source);
+
+  if (type !== typeOf(target)) {
     return false;
   }
 
-  if (typeOf(source) === "array") {
+  if (type === "array") {
     if (source.length !== target.length) {
       return false;
     }
@@ -470,24 +472,20 @@ export const shallowEqual = (source, target, ignore) => {
     );
   }
 
-  if (typeOf(source) === "object") {
-    const sourceKeys = Object.keys(source)
-      .filter(key => key !== ignore);
+  if (type === "object") {
+    let count = 0;
 
-    const targetKeys = Object.keys(target)
-      .filter(key => key !== ignore);
-
-    if (sourceKeys.length !== targetKeys.length) {
-      return false;
+    for (const key of Object.keys(source)) {
+      if (key === ignore) continue;
+      if (!Object.is(source[key], target[key]) || !Object.hasOwn(target, key)) return false;
+      count++;
     }
+    for (const key of Object.keys(target)) if (key !== ignore) count--;
 
-    return sourceKeys.every(key =>
-      Object.prototype.hasOwnProperty.call(target, key) &&
-      Object.is(source[key], target[key])
-    );
+    return count === 0;
   }
 
-  if (typeOf(source) === "date") {
+  if (type === "date") {
     return source.getTime() === target.getTime();
   }
 
@@ -503,28 +501,21 @@ export const shallowEqual = (source, target, ignore) => {
  * @returns True if deeply equal; otherwise false.
  */
 export function deepEqual(source, target) {
-	if (typeOf(source) !== typeOf(target)) {
+	const type = typeOf(source);
+
+	if (type !== typeOf(target)) {
 		return false;
 	}
-
-	if (typeOf(source) === "array") {
-		if (source.length !== target.length) {
-			return false;
-		}
-
-		return source.every((entry, index) => deepEqual(entry, target[index]));
-	} else if (typeOf(source) === "object") {
-		if (Object.keys(source).length !== Object.keys(target).length) {
-			return false;
-		}
-
-		return Object.keys(source).every((key) =>
-			deepEqual(source[key], target[key])
-			);
-	} else if (typeOf(source) === "date") {
+	if (type === "array") {
+		return source.length === target.length && source.every((entry, index) => deepEqual(entry, target[index]));
+	}
+	if (type === "object") {
+		const keys = Object.keys(source);
+		return keys.length === Object.keys(target).length && keys.every(key => deepEqual(source[key], target[key]));
+	}
+	if (type === "date") {
 		return source.getTime() === target.getTime();
 	}
-
 	return source === target;
 }
 
