@@ -1,5 +1,13 @@
 # Changes
 
+## 1.4.1
+
+- **`SplitPane` with `resizePolicy="fixFirst"` or `"fixSecond"`** has the right size at once. Its fixed pane had no width until
+  something else drew it again, and it was also left at an old size when the container was resized while the splitter was at `min`
+  or `max`.
+- **`useImperativeHandle` can be used in a component without `forwardRef`**, with any ref. It threw an error if the ref was from
+  `useRef` or from the `ref` prop. The parent of such a component still gets the component itself, with the value added to it.
+
 ## 1.4.0
 
 - **Lists that are beside each other can have the same keys.** Before this, when an item was removed from one of them, the

@@ -535,7 +535,8 @@ export class ComponentCore
 	renderChildren(props)
 	{
 		// a component that doesn't use forwardRef gets a reference to itself
-		const ref = this.entity[FORWARDED]? props.ref ?? null : this.is_react? undefined : {current: this.element || this.component};
+		if(!this.entity[FORWARDED] && !this.is_react) this.own_ref = {current: this.element || this.component};
+		const ref = this.entity[FORWARDED]? props.ref ?? null : this.own_ref;
 		let outlet;
 
 		if(this.hooks!==undefined) {

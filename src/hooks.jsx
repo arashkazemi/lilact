@@ -734,6 +734,8 @@ export function useDeferredValue(value, initialValue)
  * {@link misc.forwardRef}. The value is given to the `ref` after the component is drawn and before the effects run,
  * and it is replaced by `null` when the component is unmounted.
  *
+ * Without {@link misc.forwardRef}, the parent gets the component itself, and the value is added to it.
+ *
  * @param {Ref<any>} ref
  *   The ref that was received in your component as the second argument. It can be an object, a function, or `null`.
  * @param {function(): any} factory
@@ -758,6 +760,9 @@ export function useImperativeHandle(ref, factory, deps)
 
 	if( hk.ref===ref && isKept(deps, hk) ) return;
 
+	// Without forwardRef the parent gets the component itself, so the value is added to it
+	const is_added = !core.entity[FORWARDED] && !core.is_react && (ref===core.own_ref || ref===core.props.ref);
+
 	const set = ()=>{
 		hk.cleanup?.();
 		hk.cleanup = undefined;
@@ -768,13 +773,12 @@ export function useImperativeHandle(ref, factory, deps)
 
 		const value = factory();
 
-		if(typeof(ref)==='function') {
+		if(is_added) {
+			Object.assign(core.element || core.component, value);
+		}
+		else if(typeof(ref)==='function') {
 			ref(value);
 			hk.cleanup = ()=>ref(null);
-		}
-		else if(!core.entity[FORWARDED] && !core.is_react) {
-			// it is the component's reference to itself, so the parent has the component. see renderChildren in core.jsx.
-			Object.assign(ref.current, value);
 		}
 		else {
 			ref.current = value;

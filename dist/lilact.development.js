@@ -2617,6 +2617,7 @@ function useImperativeHandle(ref, factory, deps) {
   const hk = useHook("useImperativeHandle");
   const core = lilact_default.current_component[0];
   if (hk.ref === ref && isKept(deps, hk)) return;
+  const is_added = !core.entity[FORWARDED] && !core.is_react && (ref === core.own_ref || ref === core.props.ref);
   const set = () => {
     hk.cleanup?.();
     hk.cleanup = void 0;
@@ -2624,11 +2625,11 @@ function useImperativeHandle(ref, factory, deps) {
     hk.deps = deps;
     if (!ref) return;
     const value = factory();
-    if (typeof ref === "function") {
+    if (is_added) {
+      Object.assign(core.element || core.component, value);
+    } else if (typeof ref === "function") {
       ref(value);
       hk.cleanup = () => ref(null);
-    } else if (!core.entity[FORWARDED] && !core.is_react) {
-      Object.assign(ref.current, value);
     } else {
       ref.current = value;
       hk.cleanup = () => {
@@ -6867,7 +6868,8 @@ var ComponentCore = class {
   }
   // Renders the component and what is in it, and returns the cores of its children.
   renderChildren(props) {
-    const ref = this.entity[FORWARDED] ? props.ref ?? null : this.is_react ? void 0 : { current: this.element || this.component };
+    if (!this.entity[FORWARDED] && !this.is_react) this.own_ref = { current: this.element || this.component };
+    const ref = this.entity[FORWARDED] ? props.ref ?? null : this.own_ref;
     let outlet;
     if (this.hooks !== void 0) {
       outlet = this.is_refreshing ? this.renderWithNewCode(props, ref) : this.renderWithHooks(props, ref);
@@ -8818,6 +8820,7 @@ var SplitPane = forwardRef(function SplitPane2({
 }, ref) {
   const containerRef = useRef(null);
   const sizeRef = useRef({ w: 0, h: 0 });
+  const [, setDrawnSize] = useState(null);
   const [internalMode, setInternalMode] = useState(mode === "vertical" ? "vertical" : "horizontal");
   const internalModeRef = useRef(internalMode);
   const [internalPos, setInternalPos] = useState(defaultPosition);
@@ -8876,6 +8879,7 @@ var SplitPane = forwardRef(function SplitPane2({
       const prev2 = sizeRef.current;
       const nextSize = { w: rect.width, h: rect.height };
       sizeRef.current = nextSize;
+      if (resizePolicyRef.current !== "proportional" && (prev2.w !== nextSize.w || prev2.h !== nextSize.h)) setDrawnSize(nextSize);
       const modeNow = internalModeRef.current;
       const hadSize = modeNow === "vertical" ? prev2.h > 0 : prev2.w > 0;
       const hasSizeNow = modeNow === "vertical" ? nextSize.h > 0 : nextSize.w > 0;
@@ -8959,6 +8963,7 @@ var SplitPane = forwardRef(function SplitPane2({
   const secondChild = arr[1];
   const p = posResolved;
   const { w, h } = sizeRef.current;
+  const drawnPolicy = (internalMode === "vertical" ? h : w) > 0 ? resizePolicy : "proportional";
   const computedPane1Style = {
     position: "absolute",
     top: 0,
@@ -8986,7 +8991,7 @@ var SplitPane = forwardRef(function SplitPane2({
   if (internalMode === "horizontal") {
     computedPane1Style.bottom = 0;
     computedPane2Style.top = 0;
-    if (resizePolicy === "fixFirst") {
+    if (drawnPolicy === "fixFirst") {
       const ww = w - splitterSize;
       const pane1W = ww > 0 ? p * ww : 0;
       computedPane1Style.width = pane1W;
@@ -8997,7 +9002,7 @@ var SplitPane = forwardRef(function SplitPane2({
         left: pane1W,
         width: splitterSize
       });
-    } else if (resizePolicy === "fixSecond") {
+    } else if (drawnPolicy === "fixSecond") {
       const ww = w - splitterSize;
       const pane2W = ww > 0 ? (1 - p) * ww : 0;
       computedPane2Style.width = pane2W;
@@ -9021,7 +9026,7 @@ var SplitPane = forwardRef(function SplitPane2({
   } else {
     computedPane1Style.right = 0;
     computedPane2Style.left = 0;
-    if (resizePolicy === "fixFirst") {
+    if (drawnPolicy === "fixFirst") {
       const hh = h - splitterSize;
       const pane1H = hh > 0 ? p * hh : 0;
       computedPane1Style.height = pane1H;
@@ -9032,7 +9037,7 @@ var SplitPane = forwardRef(function SplitPane2({
         top: pane1H,
         height: splitterSize
       });
-    } else if (resizePolicy === "fixSecond") {
+    } else if (drawnPolicy === "fixSecond") {
       const hh = h - splitterSize;
       const pane2H = hh > 0 ? (1 - p) * hh : 0;
       computedPane2Style.height = pane2H;
@@ -10146,7 +10151,7 @@ function hasCode(piece) {
 
 // .tmp/src/lilact.jsx
 var Lilact2 = {
-  VERSION: "1.4.0",
+  VERSION: "1.4.1",
   // it is replaced by the one of package.json, see build.mjs,
   // Configuration
   // Shows the errors that are not caught in a dialog, and checks the PropTypes and the types of TypeScript. It can be changed at any time. It is on

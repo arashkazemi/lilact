@@ -489,6 +489,7 @@ export const SplitPane = forwardRef(function SplitPane(
 
   // Measured container size
   const sizeRef = useRef({ w: 0, h: 0 });
+  const [, setDrawnSize] = useState(null);
 
   // Internal mode supports imperative setMode
   const [internalMode, setInternalMode] = useState(mode === "vertical" ? "vertical" : "horizontal");
@@ -580,6 +581,9 @@ export const SplitPane = forwardRef(function SplitPane(
       const prev = sizeRef.current;
       const nextSize = { w: rect.width, h: rect.height };
       sizeRef.current = nextSize;
+
+      // the fixed panes are drawn in pixels, so a new size should be drawn even if the position stays the same
+      if (resizePolicyRef.current !== "proportional" && (prev.w !== nextSize.w || prev.h !== nextSize.h)) setDrawnSize(nextSize);
 
       const modeNow = internalModeRef.current;
 
@@ -691,6 +695,9 @@ export const SplitPane = forwardRef(function SplitPane(
   const p = posResolved;
   const { w, h } = sizeRef.current;
 
+  // The pixels are not known before the container is measured
+  const drawnPolicy = (internalMode === "vertical" ? h : w) > 0 ? resizePolicy : "proportional";
+
   const computedPane1Style = {
     position: "absolute",
     top: 0,
@@ -722,7 +729,7 @@ export const SplitPane = forwardRef(function SplitPane(
     computedPane1Style.bottom = 0;
     computedPane2Style.top = 0;
 
-    if (resizePolicy === "fixFirst") {
+    if (drawnPolicy === "fixFirst") {
       const ww = w - splitterSize;
       const pane1W = ww > 0 ? p * ww : 0;
 
@@ -736,7 +743,7 @@ export const SplitPane = forwardRef(function SplitPane(
         width: splitterSize,
       });
     }
-    else if (resizePolicy === "fixSecond") {
+    else if (drawnPolicy === "fixSecond") {
       const ww = w - splitterSize;
       const pane2W = ww > 0 ? (1 - p) * ww : 0;
 
@@ -765,7 +772,7 @@ export const SplitPane = forwardRef(function SplitPane(
     computedPane1Style.right = 0;
     computedPane2Style.left = 0;
 
-    if (resizePolicy === "fixFirst") {
+    if (drawnPolicy === "fixFirst") {
       const hh = h - splitterSize;
       const pane1H = hh > 0 ? p * hh : 0;
 
@@ -778,7 +785,7 @@ export const SplitPane = forwardRef(function SplitPane(
         top: pane1H,
         height: splitterSize,
       });
-    } else if (resizePolicy === "fixSecond") {
+    } else if (drawnPolicy === "fixSecond") {
       const hh = h - splitterSize;
       const pane2H = hh > 0 ? (1 - p) * hh : 0;
 

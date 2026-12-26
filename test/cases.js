@@ -744,6 +744,26 @@ export const cases = {
 		equal([refs[0].current, refs[1].current, calls], [null, null, [1, null, 2, null]]);
 	},
 
+	async "useImperativeHandle: in a component without forwardRef"({ mount, settle, equal }) {
+		await mount(`import { useImperativeHandle, useLayoutEffect, useRef, useState } from "lilact";
+			globalThis.log = [];
+			const Own = ({ n }) => { const own = useRef(null); globalThis.own = own; useImperativeHandle(own, () => ({ n }), [n]); useLayoutEffect(() => { log.push(own.current.n); }); return <i/>; };
+			const Call = ({ n }) => { useImperativeHandle(x => { log.push(x && "call" + x.n); }, () => ({ n }), [n]); return null; };
+			const Prop = ({ ref, n }) => { useImperativeHandle(ref, () => ({ n }), [n]); return <u/>; };
+			const Second = ({ n }, ref) => { useImperativeHandle(ref, () => ({ n }), [n]); return <u/>; };
+			export default function App() {
+				const [n, setN] = useState(1); globalThis.setN = setN;
+				const refs = globalThis.refs = [useRef(null), useRef(null)];
+				return <p>{n < 3 && <><Own n={n}/><Call n={n}/><Prop n={n} ref={refs[0]}/><Prop n={n} ref={globalThis.last ??= x => { globalThis.given = x; }}/><Second n={n} ref={refs[1]}/></>}</p>;
+			}`);
+		const seen = () => [own.current, refs[0].current?.n, given?.n, refs[1].current?.n];
+		equal([seen(), log.splice(0)], [[{ n: 1 }, 1, 1, 1], ["call1", 1]]);
+		setN(2); await settle();
+		equal([seen(), log.splice(0).sort()], [[{ n: 2 }, 2, 2, 2], [2, "call2", null].sort()]);
+		setN(3); await settle();
+		equal([seen(), log], [[null, undefined, undefined, undefined], [null]], "removed");
+	},
+
 	async "0.32: only the type, the place and the key decide what is kept"({ mount, root, equal, settle }) {
 		await mount(`${state}
 			let count = 0;
@@ -1614,6 +1634,29 @@ export const cases = {
 		equal(pane.current.getPosition(), .8, "it stays in its limits");
 		pane.current.setMode("vertical"); await settle();
 		equal([pane.current.getMode(), root.querySelectorAll("i").length], ["vertical", 2]);
+	},
+
+	async "SplitPane: the fixed panes have their size at once, and keep it"({ mount, root, settle, equal }) {
+		root.style.setProperty("--size", "208px");
+		await mount(`import { SplitPane, useState } from "lilact";
+			const size = { width: "var(--size)", height: "var(--size)" };
+			function Pane({ mode, policy, isControlled }) {
+				const [position, setPosition] = useState(policy === "fixFirst" ? .25 : .75);
+				return <SplitPane mode={mode} resizePolicy={policy} min={.1} max={.9} style={size} onSizeChange={setPosition}
+					{...{ [isControlled ? "position" : "defaultPosition"]: position }}><i>a</i><i>b</i></SplitPane>;
+			}
+			export default () => ["horizontal", "vertical"].map(mode => ["fixFirst", "fixSecond"].map(policy => [true, false].map(isControlled =>
+				<section title={[mode, policy, isControlled]}><Pane {...{ mode, policy, isControlled }}/></section>)));`);
+
+		// 50 of 48 pixels isn't possible, so it stops at the limit. It is still there in the next one.
+		for(const [size, fixed, other] of [[208, 50, 150], [408, 50, 350], [56, 43, 5], [28, 18, 2]]) {
+			root.style.setProperty("--size", `${size}px`);
+			await settle();
+			for(const pane of root.children) {
+				const panes = [...pane.querySelectorAll("i")].map(x => x.parentElement.getBoundingClientRect()[pane.title.startsWith("vertical")? "height" : "width"]);
+				equal(panes.map(Math.round), pane.title.includes("fixFirst")? [fixed, other] : [other, fixed], `${pane.title} in ${size}`);
+			}
+		}
 	},
 
 	"helpers: Children, shallowEqual and deepEqual"({ Lilact, equal }) {
