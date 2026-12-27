@@ -39,19 +39,23 @@ import { addImport, beginModule, endEvaluation, endModule, setStylesheet, isStyl
 
 /** @ignore */
 export function joinPaths(basePath, relativePath) {
-	const absolute = relativePath.startsWith("/");
-	const parts = (absolute ? "" : basePath)
-		.split("/")
-		.filter(Boolean);
+	// a complete address, or a file that is imported by one
+	if (/^(\w[\w+.-]*:|\/\/)/.test(relativePath)) return relativePath;
+	if (/^\w[\w+.-]*:\/\//.test(basePath)) return new URL(relativePath, basePath).href;
+	if (basePath.startsWith("//")) return new URL(relativePath, `https:${basePath}`).href.slice(6);
 
-	if (!absolute && !basePath.endsWith("/")) {
+	const base = relativePath.startsWith("/") ? "/" : basePath;
+	const absolute = base.startsWith("/");
+	const parts = base.split("/").filter(Boolean);
+
+	if (!base.endsWith("/")) {
 		parts.pop();
 	}
 
 	for (const part of relativePath.split("/")) {
 		if (!part || part === ".") continue;
 
-		if (part === "..") {
+		if (part === ".." && (absolute || parts.length && parts.at(-1) !== "..")) {
 			parts.pop();
 		} else {
 			parts.push(part);

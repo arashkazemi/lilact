@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- A page with scripts of every kind. See "loading: the scripts of a page" in cases.js -->
+<script>
+	globalThis.list = [];
+	document.write(`<script type="module" src="${new URLSearchParams(location.search).get("lib")}"><\/script>`);
+</script>
+<script type="text/plain" id="tag">export const name = "tag";</script>
+<script type="text/jsx" src="app.jsx"></script>
+<script type="text/jsx">
+	import { name } from "#tag";
+	import App, { isSame } from "./app.jsx";
+	import { render } from "lilact";
+	list.push("jsx", name, isSame);
+	render(<App label="inline"/>, document.body.appendChild(document.createElement("div")));
+</script>
+<script type="text/tsx">
+	const n: number = 5;
+	list.push(`tsx ${n}`);
+</script>

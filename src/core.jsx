@@ -456,8 +456,6 @@ export class ComponentCore
 					else {
 						this.element = document.createElement(this.entity);
 					}
-					if(next_props?.defaultValue) this.element.value = String(next_props.defaultValue).slice(0, next_props?.maxLength);
-					if(next_props?.defaultChecked) this.element.checked = next_props.defaultChecked;
 					this.element[COMPONENT] = this.component;
 				}
 
@@ -843,19 +841,6 @@ export class ComponentCore
 				element.type=patch.type;
 			}
 		}
-		else if(this.entity==="select") {
-			if(typeof(patch.value)==='string' && patch.value!==element.value) {
-				element.value=patch.value;
-			}
-		}
-		else if(this.entity==="option") {
-			if(this.container?.props?.value?.constructor?.name==='Array') {
-				patch.selected = this.container.props.value.indexOf(patch.value)!==-1;
-			}
-			else if(typeof(this.container?.props?.value)==='string') {
-				patch.selected = this.container.props.value===patch.value;
-			}
-		}
 
 		const update = (a)=>{
 			const al = lowerCase(a);
@@ -868,8 +853,7 @@ export class ComponentCore
 		for(const a in previous) if(!(a in patch)) update(a);
 		for(const a in patch) update(a);
 
-		// it is written only if it is different, as writing moves the caret to the end.
-		this.writeValue(patch);
+		if(this.entity==="input" || this.entity==="textarea") this.writeField(patch, previous);
 
 		if(this.entity==='form') {
 			const { action } = patch;
@@ -881,15 +865,54 @@ export class ComponentCore
 		this.applied_props = patch;
 	}
 
+	// Writes the value of a field, after its other attributes. As in React, what is written the last is also its default value, that
+	// is what the field shows after its form is reset.
+	writeField({ value, defaultValue, checked, defaultChecked, maxLength }, previous)
+	{
+		const { element } = this;
+		const given = value ?? defaultValue;
+		const is_new = !previous;
+
+		this.writeValue({ value: is_new? given : value, maxLength });
+
+		if(isGiven(given)) {
+			const text = String(given).slice(0, maxLength);
+			const is_typed = element.type==='number' && element.matches(':focus'); // it may be something like 1. that isn't a number yet
+			if((is_new || element.defaultValue!==text) && !is_typed) element.defaultValue = text;
+		}
+		else if(isGiven(previous?.value ?? previous?.defaultValue)) {
+			element.defaultValue = '';
+			element.removeAttribute('value');
+		}
+
+		const is_checked = checked ?? defaultChecked;
+		if(isGiven(is_checked)) {
+			if(is_new || isGiven(checked)) element.checked = toBool(is_checked);
+			if(is_new || !isGiven(checked)) element.defaultChecked = toBool(is_checked);
+		}
+	}
+
 	writeValue({ value, maxLength })
 	{
-		const { element, entity } = this;
-		if(value===undefined || value===null || entity!=="input" && entity!=="textarea") return;
+		const { element } = this;
+		if(!isGiven(value)) return;
 
 		// a number can be written in several ways, like 1 and 1.0
 		const text = String(value).slice(0, maxLength);
 		if(element.type==='number' && text!=='' && element.value!=='' && Number(text)===Number(element.value)) return;
+
+		// it is written only if it is different, as writing moves the caret to the end.
 		if(text!==element.value) element.value = text;
+	}
+
+	// Selects the options of a select. It is called when they are all in it. The default value is used only once.
+	writeSelect()
+	{
+		const { value, defaultValue } = this.applied_props;
+		const is_default = !isGiven(value);
+
+		if(!is_default || isGiven(defaultValue) && !this.has_default) selectOptions(this.element, value ?? defaultValue, is_default);
+		this.has_default = true;
 	}
 
 	// After the user changes a field, it shows what is given to it again. So it only changes if the component accepts it.
@@ -900,8 +923,8 @@ export class ComponentCore
 
 		if(isHeld(this)) return;
 
-		if(entity==="select" && value!==undefined && value!==null) {
-			for(const x of element.options) x.selected = Array.isArray(value)? value.map(String).includes(x.value) : String(value)===x.value;
+		if(entity==="select") {
+			if(isGiven(value)) selectOptions(element, value);
 		}
 		else if(["checkbox", "radio"].includes(element.type)) {
 			const fields = element.type==="radio" && element.name? element.getRootNode().querySelectorAll("input[type=radio]") : [element];
@@ -993,7 +1016,7 @@ export class ComponentCore
 				this.updateElementStyle(value, typeof(previous)==='object'? previous : {});
 			}
 		}
-		else if(boolean_html_attributes_set.has(a)) { // not lower cased(al), as it is set as a js property
+		else if(boolean_html_attributes_set.has(a) && a in element) { // not lower cased(al), as it is set as a js property
 			const v = toBool(value);
 			
 			if(v!==element[a]) {
@@ -1006,8 +1029,11 @@ export class ComponentCore
 		else if(al!=='value' || ['input', 'textarea', 'select'].indexOf(this.entity)===-1) {
 			const name = attribute_names[a] ?? a;
 
-			if(is_empty || value===false && !a.startsWith('data-') && !a.startsWith('aria-')) {
+			if(is_empty || value===false && !a.startsWith('data-') && !a.startsWith('aria-') && !true_or_false_attributes.has(al)) {
 				element.removeAttribute(name);
+			}
+			else if(value===true && empty_attributes.has(al)) {
+				element.setAttribute(name, '');
 			}
 			else {
 				if(name.startsWith('xlink:')) element.setAttributeNS(XLINK_NS, name, value);
@@ -1191,6 +1217,25 @@ class ElementListener
 
 const bubbling_events = { onfocus: 'onfocusin', onfocuscapture: 'onfocusin', onblur: 'onfocusout', onblurcapture: 'onfocusout' };
 
+const isGiven = x => x!==undefined && x!==null;
+
+function selectOptions(select, value, is_default)
+{
+	const values = new Set((Array.isArray(value)? value : [value]).map(String));
+	const options = [...select.options];
+
+	if(select.multiple) {
+		for(const x of options) if(x.selected!==values.has(x.value)) x.selected = !x.selected;
+	}
+	else {
+		// as in React, it is the first possible one if there isn't any with this value
+		const option = options.find(x=>values.has(x.value)) ?? options.find(x=>!x.disabled);
+		if(option) option.selected = true;
+	}
+
+	if(is_default) for(const x of options) if(x.selected && values.has(x.value)) x.defaultSelected = true;
+}
+
 const lower_cases = new Map; // the names of the attributes are only a few
 
 function lowerCase(name)
@@ -1248,7 +1293,12 @@ function withDefaults(props, defaults)
 
 const updateProps = (core, props)=>core.updateElementProps(props);
 
-const arrange = core=>core.arrangeOutlet();
+const arrange = core=>{
+	core.arrangeOutlet();
+
+	if(core.entity==='select') core.writeSelect();
+	else if(core.entity==='optgroup' && core.container.entity==='select' && isGiven(core.container.applied_props?.value)) core.container.writeSelect();
+};
 
 const dropCore = (parent, core)=>{
 	if(core instanceof ComponentCore) core.cleanup();
@@ -1442,8 +1492,17 @@ export const length_css_attributes_set = new Set([
 /** @ignore */
 export const boolean_html_attributes_set = new 
 	Set(["disabled", "readOnly", "required", "checked", "multiple", "selected",
-			 "hidden","open","loop","muted","controls","playsInline","allowFullScreen"]);
+			 "hidden","open","loop","muted","controls","playsInline"]);
 
+// These have a meaning when they are "false", so it is written.
+const true_or_false_attributes = new Set(["contenteditable", "draggable", "spellcheck", "autoreverse", "externalresourcesrequired", "focusable", "preservealpha"]);
+
+// These are written without a value when they are true. For example, <a download="true"> would name the file "true".
+const empty_attributes = new Set([
+	"allowfullscreen", "async", "autoplay", "capture", "default", "defer", "disablepictureinpicture", "disableremoteplayback", "download",
+	"formnovalidate", "inert", "itemscope", "nomodule", "novalidate", "reversed",
+	...[...boolean_html_attributes_set].map(x => x.toLowerCase()) // for the elements that don't have such a property
+]);
 
 // The names that are not only different in case. The names of svg are case sensitive, and the ones that have 
 // a dash are written in camel case in JSX.

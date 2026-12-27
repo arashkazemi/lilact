@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
+import esbuild from "esbuild";
 import { fileURLToPath } from "node:url";
 import { parseTypeScript } from "../src/typescript.js";
 import { findTypeErrors, lilactTypes } from "../src/typecheck.js";
@@ -35,6 +36,22 @@ function compile(file, virtual = {})
 		line: file ? file.getLineAndCharacterOfPosition(start).line + 1 : 0,
 		message: ts.flattenDiagnosticMessageText(messageText, " "),
 	}));
+}
+
+// What remains of the TypeScript code should be the same program that esbuild makes.
+{
+	const code = fs.readFileSync(path.join(path.dirname(file), "files/syntax.tsx"), "utf8");
+	const clean = code => esbuild.transformSync(code, { loader: "tsx", jsx: "preserve", minifySyntax: true, target: "esnext" }).code.split("\n");
+	let result = [], error;
+
+	try {
+		result = clean(parseTypeScript(code, (message, at) => { throw new Error(`${message} at line ${code.slice(0, at).split("\n").length}`); }).js);
+	}
+	catch (e) { error = e.message; }
+
+	const expected = clean(code);
+	const at = expected.findIndex((x, i) => x !== result[i]);
+	check("the syntax of TypeScript", error ? [error] : at === -1 && result.length === expected.length ? [] : [`line ${at + 1} of the result: ${result.slice(at, at + 3).join(" ")}`, `esbuild: ${expected.slice(at, at + 3).join(" ")}`]);
 }
 
 const text = ({ line, message }) => `${line} ${message}`;

@@ -1819,6 +1819,127 @@ export const cases = {
 			export { join, go };`), []);
 	},
 
+	async "loading: files that import each other, and the ones that can't be loaded"({ Lilact, root, settle, equal }) {
+		globalThis.loaded = [];
+		const app = Lilact.require("./files/app.jsx");
+		Lilact.render(Lilact.createElement(app.default, {}), root);
+		await settle();
+		equal([root.textContent, app.isSame, loaded, getComputedStyle(root.firstChild).color], ["app 1", true, ["count"], "rgb(1, 2, 3)"]);
+		equal(Lilact.require("./files/app.jsx")===app, true, "it is loaded once");
+
+		const messageOf = path => { try { Lilact.require(path); } catch(e) { return e.message; } };
+		equal(messageOf("./files/none.jsx"), "Unable to load ./files/none.jsx: HTTP 404");
+		equal(messageOf("#none"), "Required element not found (#none)");
+		equal(Boolean(messageOf("./files/broken.jsx")), true);
+	},
+
+	async "loading: a complete address, and what is beside it"({ run, equal }) {
+		const at = new URL("./files/app.jsx", location.href).href;
+		globalThis.loaded = [];
+		const { app, same } = run(`import * as app from "${at}"; import { add } from "${at.replace("app.jsx", "parts/count.jsx")}"; export { app }; export const same = add === app.add;`, "deep/in/page.jsx");
+		equal([typeof app.default, same, loaded], ["function", true, ["count"]]);
+	},
+
+	"loading: the paths"({ Lilact, equal }) {
+		equal([
+			["app.jsx", "./b.jsx"], ["a/app.jsx", "../b.jsx"], ["app.jsx", "../b.jsx"], ["../app.jsx", "../b.jsx"], ["a/app.jsx", "../../c/./b.jsx"], ["a/", "b.jsx"],
+			["/a/app.jsx", "./b.jsx"], ["/a/app.jsx", "../../b.jsx"], ["a/app.jsx", "/b.jsx"], ["a/app.jsx", "https://x.dev/b.jsx"], ["https://x.dev/a/app.jsx", "../b.jsx?v=1"], ["//x.dev/a.jsx", "./b.jsx"]
+		].map(x => Lilact.joinPaths(...x)), [
+			"b.jsx", "b.jsx", "../b.jsx", "../../b.jsx", "../c/b.jsx", "a/b.jsx",
+			"/a/b.jsx", "/b.jsx", "/b.jsx", "https://x.dev/b.jsx", "https://x.dev/b.jsx?v=1", "//x.dev/b.jsx"
+		]);
+	},
+
+	async "loading: lazy files"({ mount, root, settle, equal }) {
+		const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+		globalThis.loaded = [];
+		await mount(`import { ErrorBoundary, Suspense, lazy } from "lilact";
+			const [A, B, C] = ["./files/app.jsx", "./files/app.jsx", "./files/none.jsx"].map(path => lazy(() => require(path)));
+			const Failed = ({ error }) => <i>{error.message.split("\\n")[0]}</i>;
+			export default () => <><Suspense fallback="wait" minDelay={0} minShowTime={0}><A label="a"/><B label="b"/></Suspense>
+				<ErrorBoundary Fallback={Failed}><Suspense fallback="wait"><C/></Suspense></ErrorBoundary></>;`);
+		await pause(500); await settle();
+		equal([root.innerText.replace(/\s+/g, " ").trim(), loaded], ["a 1 b 1 Unable to load files/none.jsx: HTTP 404", ["count"]]);
+	},
+
+	async "loading: the scripts of a page"({ equal }) {
+		const frame = document.createElement("iframe");
+		frame.src = `files/scripts.html?lib=${encodeURIComponent(new URL(new URLSearchParams(location.search).get("lib") || "../dist/lilact.js", location.href))}`;
+		document.body.append(frame);
+		for(let i = 0; i < 100 && !(frame.contentWindow.list?.length > 3 && frame.contentDocument.querySelector("div")?.textContent); i++) await new Promise(resolve => setTimeout(resolve, 50));
+		equal([frame.contentWindow.list, frame.contentWindow.loaded, frame.contentDocument.querySelector("div")?.textContent], [["jsx", "tag", true, "tsx 5"], ["count"], "inline 1"]);
+		frame.remove();
+	},
+
+	async "errors: a boundary without a Fallback gives the error to the next one"({ mount, root, equal }) {
+		await mount(`import { ErrorBoundary } from "lilact"; const Crash = () => { throw new Error("mine"); }; const Failed = ({ error }) => <i>{error.message}</i>;
+			export default () => <ErrorBoundary Fallback={Failed}><ErrorBoundary><Crash/></ErrorBoundary></ErrorBoundary>;`);
+		equal(root.textContent.startsWith("mine"), true);
+	},
+
+	async "transitions: switching, also before the last one is finished"({ mount, root, settle, equal }) {
+		const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+		for(const [mode, keys, calls] of [
+			["out-in", "b", "exit exited enter entered"], ["out-in", "bc", "exit exited enter entered"], ["out-in", "ba", "exit enter entered"],
+			["in-out", "b", "enter entered exit exited"], ["in-out", "ba", "enter exit exited"]
+		]) {
+			globalThis.log = [];
+			await mount(`import { SwitchTransition, useState } from "lilact"; const add = x => () => log.push(x);
+				export default () => { const [active, setActive] = useState("a"); globalThis.setActive = setActive;
+					return <SwitchTransition key="${mode}${keys}" activeKey={active} mode="${mode}" timeout={80} classNames="s" onEnter={add("enter")} onEntered={add("entered")} onExit={add("exit")} onExited={add("exited")}>
+						{["a", "b", "c"].map(x => <b key={x}>{x}</b>)}</SwitchTransition>; };`);
+			for(const key of keys) { setActive(key); await pause(30); }
+			await pause(400); await settle();
+			equal([log.join(" "), [...root.querySelectorAll("b")].filter(x => x.parentElement.className==="s-enter-done").map(x => x.textContent)], [calls, [keys.at(-1)]], `${mode} ${keys}`);
+		}
+	},
+
+	"helpers: Children finds what is in the children"({ Lilact, equal }) {
+		const { Children, createElement: h } = Lilact;
+		const [a, b] = [h("a", { id: 1 }), h("b", { id: 2 })];
+		const list = [a, null, [b, "text"], false];
+		const seen = [];
+		Children.forEach(list, (x, i) => seen.push([x.entity ?? x, i]));
+		equal(seen.length, 3);
+		equal([Children.first(list)===a, Children.last([a, b])===b, Children.last([]), Children.find(list, x => x.entity==="b")===b, Children.find(list, () => false)], [true, true, undefined, true, undefined]);
+		equal([Children.pickOne(list, x => x.entity==="a")===a, Children.count(list)], [true, 3]);
+		for(const test of [() => false, () => true]) {
+			let error;
+			try { Children.pickOne(list, test); } catch(e) { error = e; }
+			equal(error instanceof Error, true);
+		}
+	},
+
+	async "fields: what a select, a reset and the attributes do"({ mount, root, settle, equal }) {
+		await mount(`import { useState } from "lilact";
+			export default () => { const [value, setValue] = useState(2); globalThis.setValue = setValue; const [text, setText] = useState("typed");
+				return <form><select id="number" value={value}>{[1, 2, 3].map(x => <option key={x} value={x}>{\`no. \${x}\`}</option>)}</select>
+					<select id="group" defaultValue="b"><option>a</option><optgroup label="g"><option>b</option><option>c</option></optgroup></select>
+					<select id="many" multiple defaultValue={["a", "c"]}><option>a</option><option>b</option><option>c</option></select>
+					<input id="free" defaultValue="d"/><textarea id="area" defaultValue="t"/><input id="box" type="checkbox" defaultChecked/><input id="own" value={text} onChange={e => setText(e.target.value)}/>
+					<iframe allowFullScreen/><p id="off" spellCheck={false} draggable={false} contentEditable={false} data-a={false}/><a id="file" download={true}/></form>; };`);
+		const at = id => root.querySelector("#" + id);
+		const chosen = id => [...at(id).selectedOptions].map(x => x.value).join();
+		const values = () => [chosen("number"), chosen("group"), chosen("many"), at("free").value, at("area").value, at("box").checked, at("own").value];
+		const first = ["2", "b", "a,c", "d", "t", true, "typed"];
+		equal(values(), first);
+		for(const id of ["group", "many"]) at(id).options[1].selected = true;
+		at("free").value = "x"; at("area").value = "y"; at("box").checked = false; at("group").value = "a";
+		root.firstChild.reset(); equal(values(), ["1", ...first.slice(1)], "after a reset. As in React, only the component knows the value of the first one");
+		setValue(3); await settle(); equal(chosen("number"), "3");
+		setValue("1"); await settle(); equal(chosen("number"), "1");
+		equal(["spellcheck", "draggable", "contenteditable", "data-a"].map(x => at("off").getAttribute(x)), ["false", "false", "false", "false"]);
+		equal([root.querySelector("iframe").allowFullscreen, at("file").getAttribute("download")], [true, ""]);
+	},
+
+	async "state: null changes nothing, but calls the callback"({ mount, settle, equal }) {
+		globalThis.log = [];
+		await mount(`import { Component } from "lilact"; export default class extends Component { state = { n: 1 }; render() { globalThis.self = this; log.push(this.state.n); return this.state.n; } }`);
+		self.setState(null); self.setState(() => null); self.setState(() => undefined, () => log.push("called")); await settle();
+		equal(log, [1, "called"]);
+		self.setState({}); await settle(); equal(log, [1, "called", 1]);
+	},
+
 	"helpers: Children, shallowEqual and deepEqual"({ Lilact, equal }) {
 		const { Children, createElement: h, shallowEqual, deepEqual } = Lilact;
 		const props = h("p", {}, "a", 1, null, true, [h("b", {}), ["c"]], false).props;

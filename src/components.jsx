@@ -350,17 +350,19 @@ export class Component
 	}
 
 	/** @ignore */
-	scheduleUpdate(callback)
+	scheduleUpdate(callback, is_changed = true)
 	{
 		const core = this[CORE];
 		if(core.is_unmounted) return;
 
 		NATIVE_TIMERS.clearTimeout(Lilact.update_timeout);
 
-		core.is_updated = true;
-		if(core.container) markPath(core.parent, core.container);
+		if(is_changed) {
+			core.is_updated = true;
+			if(core.container) markPath(core.parent, core.container);
 
-		Lilact.update_set.add(core.container || core);
+			Lilact.update_set.add(core.container || core);
+		}
 		if(callback) Lilact.update_cbs.add(callback.bind(this));
 		Lilact.update_timeout = NATIVE_TIMERS.setTimeout( doUpdates,  Lilact.update_interval_margin );
 	}
@@ -388,7 +390,8 @@ export class Component
 		}
 		if(next_state) core.next_state = { ...core.next_state, ...next_state };
 
-		this.scheduleUpdate(callback);
+		// as in React, nothing is changed by null, but the callback is called
+		if(next_state || callback) this.scheduleUpdate(callback, Boolean(next_state));
 	}
 
 	/* User Functions

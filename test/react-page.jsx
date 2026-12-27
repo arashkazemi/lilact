@@ -8,9 +8,9 @@ import { rules } from "./react-rules.jsx";
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const all = { ...cases, ...rules, ...libraries };
 
-// The differences that are not seen by the user: how the values of the fields and the empty attributes are written.
+// The differences that are not seen by the user: the type of the text fields, the empty attributes, and how React stops the forms.
 const htmlOf = root => root.innerHTML
-	.replace(/ (value|type|checked|selected)="[^"]*"/g, "").replace(/ (class|style)=""/g, "").replace(/ action="javascript:[^"]*"/g, "").replace(/(<textarea[^>]*>)[^<]*/g, "$1")
+	.replace(/ type="text"/g, "").replace(/ (class|style)=""/g, "").replace(/ action="javascript:[^"]*"/g, "")
 	.replace(/<\w+((?: [\w:-]+="[^"]*")+)/g, (tag, list) => tag.slice(0, -list.length) + list.match(/ [\w:-]+="[^"]*"/g).sort().join(""));
 
 window.run = async name => {

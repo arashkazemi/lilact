@@ -31,7 +31,7 @@ import Lilact from './lilact.jsx';
 
 //import { setTimeout, clearTimeout } from "./timers.jsx"
 import { Children, isKeyed, keyOf } from "./misc.jsx"
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "./hooks.jsx"
+import { useEffect, useMemo, useState } from "./hooks.jsx"
 
 import { CORE, COMPONENT, CHILD_CLASS_ADDENDUM } from "./symbols.jsx"
 import { forElements } from "./core.jsx"
@@ -299,6 +299,8 @@ export function SwitchTransition({
 }) {
   const childArray = useMemo(() => Children.toArray(children), [children]);
 
+  const [incomingKey, setIncomingKey] = useState(activeKey);
+
   // Outgoing key (the one that should exit) and phase flags
   const [exitingKey, setExitingKey] = useState(null);
   const [exitStarted, setExitStarted] = useState(false);
@@ -306,66 +308,39 @@ export function SwitchTransition({
   // Controls whether the incoming (activeKey) is currently "in"
   const [enterAllowed, setEnterAllowed] = useState(true);
 
-  // Refs to avoid stale closures in callbacks
-  const prevKeyRef = useRef(activeKey);
-  const activeKeyRef = useRef(activeKey);
-  const exitingKeyRef = useRef(exitingKey);
-
-  useLayoutEffect(() => {
-    activeKeyRef.current = activeKey;
-  }, [activeKey]);
-
-  useLayoutEffect(() => {
-    exitingKeyRef.current = exitingKey;
-  }, [exitingKey]);
-
-  useLayoutEffect(() => {
-    const prevKey = prevKeyRef.current;
-    if (prevKey === activeKey) return;
-
-    prevKeyRef.current = activeKey;
-
-    // Start a new switch
-    setExitingKey(prevKey);
+  // It is changed while it is rendered, so the incoming one doesn't begin before its turn.
+  if (incomingKey !== activeKey) {
+    const isReturning = activeKey === exitingKey;
+    setIncomingKey(activeKey);
 
     if (mode === "out-in") {
-      // Incoming blocked; outgoing should exit immediately.
-      setEnterAllowed(false);
-      setExitStarted(true); // outgoing in: true -> false => triggers exit
+      // Outgoing should exit immediately, and the incoming waits for it. If something is still exiting, it waits for that one.
+      if (isReturning) setExitingKey(null);
+      else if (enterAllowed) setExitingKey(incomingKey);
+
+      setEnterAllowed(isReturning);
+      setExitStarted(!isReturning);
     } else {
-      // Incoming allowed immediately; outgoing should exit only after incoming has entered.
-      setEnterAllowed(true);
-      setExitStarted(false); // outgoing stays in:true until we flip it later
+      // Incoming enters immediately, and the outgoing exits after that. What hasn't begun to exit is already there.
+      setExitingKey(incomingKey);
+      setExitStarted(isReturning && !exitStarted);
     }
-  }, [activeKey, mode]);
+  }
 
-  const handleExited = (key) => (node, isAppearing) => {
-    if (typeof onExited === "function") onExited(node, isAppearing);
+  const handleExited = key => (...args) => {
+    onExited?.(...args);
+    if (key !== exitingKey) return;
 
-    if (key === exitingKeyRef.current) {
-      setExitingKey(null);
-
-      // out-in: once outgoing is fully exited, allow incoming to start
-      if (mode === "out-in") {
-        setExitStarted(false);
-        setEnterAllowed(true);
-      }
-      // in-out: incoming already entered; just clean up outgoing
-      if (mode === "in-out") {
-        setExitStarted(false);
-      }
-    }
+    setExitingKey(null);
+    setExitStarted(false);
+    setEnterAllowed(true);
   };
 
-  const handleEntered = (key) => (node, isAppearing) => {
-    if (typeof onEntered === "function") onEntered(node, isAppearing);
+  const handleEntered = key => (...args) => {
+    onEntered?.(...args);
 
-    if (mode === "in-out") {
-      // Only start outgoing exit when the CURRENT incoming (activeKey) finishes entering.
-      if (key === activeKeyRef.current && exitingKeyRef.current != null) {
-        setExitStarted(true); // outgoing in:true -> false => triggers exit
-      }
-    }
+    // Only the current one lets the outgoing one exit
+    if (mode === "in-out" && key === activeKey && exitingKey !== null) setExitStarted(true);
   };
 
   return (

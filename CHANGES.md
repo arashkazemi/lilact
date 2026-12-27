@@ -1,5 +1,26 @@
 # Changes
 
+## 1.4.3
+
+- **Forms are the same as in React.** The tests now compare random forms with React too, and these are what they have found:
+  - `defaultValue` works for `select`. It did nothing before this.
+  - The `value` of a `select` can be a number, and its options can be in an `optgroup`, or have no `value` of their own.
+  - When a form is reset, its fields go back to their `defaultValue` and `defaultChecked`, instead of becoming empty.
+- **Attributes:** `spellCheck`, `draggable` and `contentEditable` can be `false`. `allowFullScreen` works, and `download={true}` doesn't
+  name the file "true" anymore.
+- **Loading files:**
+  - A file can import another one by its complete address, like `https://…`, and the files that are beside that one.
+  - `../` works in the files that are beside the page, and a file with an address like `/lib/a.jsx` finds what is beside it. Both were
+    wrong if the page wasn't in the root of the site.
+- **`SwitchTransition`:** with `out-in`, the new child waits for its turn. It began to enter for a moment, and called `onEnter` twice.
+- **`setState(null)`,** or a function that returns `null`, doesn't draw the component again. Its callback is still called.
+- **An `ErrorBoundary` without a `Fallback`** gives the original error to the next one, instead of an error about itself.
+
+### Check these when you upgrade
+
+- As in React, the `value` attribute of a field follows its value. It matters only if your styles or your code look for `[value]`.
+- `Lilact.resolver` receives `/lib/b.jsx`, and not `lib/b.jsx`, for a file that is imported by `/lib/a.jsx`.
+
 ## 1.4.2
 
 - **It is much faster.** Compared with 1.4.1, creating 1000 rows takes half of the time, removing them a quarter, and selecting one of

@@ -130,6 +130,7 @@ export class ErrorBoundary extends Component {
 
 	render() {
 		const { Fallback, children } = this.props;
+		if (this.state.hasError && !Fallback) throw this.state.error; // it can't be shown here, but another one may catch it
 		if (this.state.hasError) return <Fallback error={this.state.error} reset={this.reset} />;
 		return children;
 	}

@@ -50,6 +50,68 @@ function makeRandom(seed)
 	return { random, shuffle };
 }
 
+// Makes a form of random fields and attributes. The user changes them, and some of the changes are refused by the component.
+function makeRandomForm(seed)
+{
+	const { random } = makeRandom(seed);
+	const one = (...list) => list[random(list.length)];
+	const attributes = () => Object.fromEntries([
+		["disabled", [true, false, undefined]], ["readOnly", [true, false]], ["required", [true, false, null]], ["title", ["", "a", 0, undefined, null]],
+		["spellCheck", [true, false, "false", undefined]], ["draggable", [true, false, undefined]], ["contentEditable", [false, undefined]], ["hidden", [true, false]],
+		["tabIndex", [0, -1, undefined]], ["autoComplete", ["off", undefined]], ["aria-label", ["x", false, true, undefined]], ["data-x", [1, false, true, null]],
+		["inert", [true, false]], ["maxLength", [20, undefined]], ["className", ["a b", undefined]], ["id", ["i", undefined]]
+	].filter(() => !random(5)).map(([name, values]) => [name, one(...values)]));
+
+	const Option = ({ value }) => <option value={value}>{value}</option>;
+	const options = shape => {
+		const list = [1, 2, "3", "d", "e"].filter(() => random(5)).map(x => one(<option key={x} value={x}>{`v${x}`}</option>, <option key={x}>{x}</option>, <Option key={x} value={x}/>, <option key={x} value={x} disabled>{x}</option>));
+		const at = random(list.length + 1);
+		return [list, [...list.slice(0, at), <optgroup key="group" label="g">{list.slice(at)}</optgroup>], <>{list}</>][shape];
+	};
+	const choice = () => one(1, 2, "2", "3", "d", "e", "none");
+	const text = () => one("", "a", "b", "long text", "5", "1.5");
+
+	// what a field is doesn't change, only its props
+	const kinds = Array.from({ length: 5 }, () => [one("text", "number", "area", "checkbox", "one", "many"), random(2), random(3)]);
+	const fixed = kinds.map(([, , shape]) => options(shape)); // if nobody controls a select, the browser decides what follows a removed option
+	const Field = ({ kind, isControlled, props }) => {
+		const { value, is_refused, ...others } = props;
+		const [own, setOwn] = useState();
+		const given = own ?? value;
+		const onChange = isControlled ? e => { if (!is_refused) setOwn(kind === "checkbox" ? e.target.checked : kind === "many" ? [...e.target.selectedOptions].map(x => x.value) : e.target.value); } : undefined;
+		if (kind === "checkbox") return <input type="checkbox" {...others} {...{ [isControlled ? "checked" : "defaultChecked"]: Boolean(given) }} onChange={onChange}/>;
+
+		const all = { ...others, [isControlled ? "value" : "defaultValue"]: given, onChange };
+		if (kind === "one" || kind === "many") return <select {...all} multiple={kind === "many"}/>;
+		return kind === "area" ? <textarea {...all}/> : <input type={kind} {...all}/>;
+	};
+
+	const draw = () => <form>{kinds.map(([kind, isControlled, shape], i) => {
+		const props = { ...attributes(), is_refused: !random(3) };
+		if (kind === "one" || kind === "many") Object.assign(props, { value: kind === "one" ? choice() : [choice(), choice()], children: isControlled || kind === "many" ? options(shape) : fixed[i] });
+		else props.value = kind === "number" ? one("", 0, 1, 2.5, "3") : text();
+		return <Field key={i} {...{ kind, isControlled, props }}/>;
+	})}</form>;
+
+	const change = form => {
+		const field = form.elements[random(form.elements.length)];
+		const events = ["input"];
+		if (!random(6)) return form.reset();
+		if (field.disabled) return;
+		if (field.type === "checkbox") return field.click();
+		if (field.tagName === "SELECT") {
+			const list = [...field.options].filter(x => !x.disabled && !x.parentNode.disabled);
+			for (const x of field.multiple ? list : list.slice(random(list.length || 1)).slice(0, 1)) x.selected = field.multiple ? Boolean(random(2)) : true;
+			events.push("change");
+		}
+		else Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value").set.call(field, String(one(7, 8.5, 12)));
+		for (const type of events) field.dispatchEvent(new Event(type, { bubbles: true }));
+	};
+
+	const valuesOf = form => [...form.elements].map(x => x.options ? [...x.options].map(o => `${o.value}${o.selected ? "+" : ""}`).join(",") : [x.value, x.defaultValue, x.checked, x.defaultChecked].join("|")).join("  ");
+	return { draw, change, valuesOf, random };
+}
+
 // Makes an app of random components, that are changed in random ways: by drawing other ones, or by setting their states.
 function makeRandomApp(seed, log)
 {
@@ -541,6 +603,18 @@ export const cases = {
 			const { step, setters } = makeRandomApp(seed, log);
 			for (let i = 0; i < 12; i++) { const element = step(i); if (element) await draw(element); else await wait(); log.push(log.take().sort().join()); }
 			await draw(null); log.take(); setters.clear();
+		}
+	}])),
+
+	...Object.fromEntries([1, 2, 3].map(part => [`random forms ${part}`, async ({ draw, log, wait, root }) => {
+		for (let seed = part * 10; seed < part * 10 + 8; seed++) {
+			const form = makeRandomForm(seed);
+			for (let i = 0; i < 9; i++) {
+				if (!i || !form.random(3)) await draw(form.draw());
+				else { form.change(root.firstChild); await wait(); }
+				log(seed, i, form.valuesOf(root.firstChild));
+			}
+			await draw(null);
 		}
 	}])),
 

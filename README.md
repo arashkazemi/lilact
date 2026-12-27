@@ -25,7 +25,7 @@ If you find Lilact useful, please consider sponsoring. Your support funds ongoin
 
 ## Overview
 
-`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `176kb` minified and around `63.5kb` gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The [bundled projects](#without-the-transpiler) can leave out the last two, and use a version that is around `106kb` minified and `38kb` gzipped. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
+`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `177kb` minified and around `64kb` gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The [bundled projects](#without-the-transpiler) can leave out the last two, and use a version that is around `107kb` minified and `39kb` gzipped. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
 
 Its speed is close to the speed of React, see [Speed](#speed).
 
@@ -459,9 +459,11 @@ The tests draw the same components with React 19 and with `Lilact`, and compare 
 - The effects of what is hidden by `Suspense` or `Activity` aren't stopped.
 - When components that are independent of each other are updated together, the ones that are less deep in the tree are rendered first. In React, it is the order of the page.
 - `StrictMode` and `Profiler` only draw their children.
+- In the page, `lazy` loads a file by `require`, like `lazy(() => require("./page.jsx"))`. `import()` is for the code that is bundled.
 
 **Events and forms**
 
+- A text field without a `type` gets `type="text"`.
 - Events propagate in the DOM tree, also from a portal.
 - The function in the `action` of a form receives the submit event, not the `FormData`. The one that `useActionState` returns is only for the `action` of a form, and gives the `FormData` to your function.
 
@@ -595,7 +597,8 @@ The first run of the tests needs `npx playwright install chromium`. They have th
 | | |
 | --- | --- |
 | `test/cases.js` | `Lilact` itself, in the page. To check any other browser, serve the root of the repository, and open `test/` in it. |
-| `test/react-cases.jsx` | Components that should give the same result with React, in `Lilact` and in `lilact/react`. Some of them are random apps, that are changed in random ways. |
+| `test/react-cases.jsx` | Components that should give the same result with React, in `Lilact` and in `lilact/react`. Some of them are random apps and forms, that are changed in random ways. |
+| `test/files/` | The files that the tests load over the network, and the syntax of TypeScript, that is compared with `esbuild`. |
 | `test/react-rules.jsx`, `test/react-libraries.jsx`, `test/react-kits.jsx` | The same for `lilact/react`: its own rules, the libraries, and the collections of components, that are used by the mouse and the keyboard. |
 | `test/runtime.js` | The version without the transpiler. Open `test/runtime.html` to run it. |
 | `test/bundler.mjs` | `lilact-bundler`, and the files of `dist`. |

@@ -5193,14 +5193,18 @@ function typeErrorHandler(errors) {
 
 // .tmp/src/run.jsx
 function joinPaths(basePath, relativePath) {
-  const absolute = relativePath.startsWith("/");
-  const parts = (absolute ? "" : basePath).split("/").filter(Boolean);
-  if (!absolute && !basePath.endsWith("/")) {
+  if (/^(\w[\w+.-]*:|\/\/)/.test(relativePath)) return relativePath;
+  if (/^\w[\w+.-]*:\/\//.test(basePath)) return new URL(relativePath, basePath).href;
+  if (basePath.startsWith("//")) return new URL(relativePath, `https:${basePath}`).href.slice(6);
+  const base = relativePath.startsWith("/") ? "/" : basePath;
+  const absolute = base.startsWith("/");
+  const parts = base.split("/").filter(Boolean);
+  if (!base.endsWith("/")) {
     parts.pop();
   }
   for (const part of relativePath.split("/")) {
     if (!part || part === ".") continue;
-    if (part === "..") {
+    if (part === ".." && (absolute || parts.length && parts.at(-1) !== "..")) {
       parts.pop();
     } else {
       parts.push(part);
@@ -6030,13 +6034,15 @@ var Component = class {
     this.scheduleUpdate(callback);
   }
   /** @ignore */
-  scheduleUpdate(callback) {
+  scheduleUpdate(callback, is_changed = true) {
     const core = this[CORE];
     if (core.is_unmounted) return;
     NATIVE_TIMERS.clearTimeout(lilact_default.update_timeout);
-    core.is_updated = true;
-    if (core.container) markPath(core.parent, core.container);
-    lilact_default.update_set.add(core.container || core);
+    if (is_changed) {
+      core.is_updated = true;
+      if (core.container) markPath(core.parent, core.container);
+      lilact_default.update_set.add(core.container || core);
+    }
     if (callback) lilact_default.update_cbs.add(callback.bind(this));
     lilact_default.update_timeout = NATIVE_TIMERS.setTimeout(doUpdates, lilact_default.update_interval_margin);
   }
@@ -6057,7 +6063,7 @@ var Component = class {
       throw new Error("Component.setState only accepts objects or functions as new state.");
     }
     if (next_state) core.next_state = { ...core.next_state, ...next_state };
-    this.scheduleUpdate(callback);
+    if (next_state || callback) this.scheduleUpdate(callback, Boolean(next_state));
   }
   /* User Functions
   	
@@ -6676,8 +6682,6 @@ var ComponentCore = class _ComponentCore {
           } else {
             this.element = document.createElement(this.entity);
           }
-          if (next_props?.defaultValue) this.element.value = String(next_props.defaultValue).slice(0, next_props?.maxLength);
-          if (next_props?.defaultChecked) this.element.checked = next_props.defaultChecked;
           this.element[COMPONENT] = this.component;
         }
         this.change(updateProps, next_props);
@@ -6954,16 +6958,6 @@ ${componentStackLog}` : error2.componentStack;
       if (patch.type !== element2.type) {
         element2.type = patch.type;
       }
-    } else if (this.entity === "select") {
-      if (typeof patch.value === "string" && patch.value !== element2.value) {
-        element2.value = patch.value;
-      }
-    } else if (this.entity === "option") {
-      if (this.container?.props?.value?.constructor?.name === "Array") {
-        patch.selected = this.container.props.value.indexOf(patch.value) !== -1;
-      } else if (typeof this.container?.props?.value === "string") {
-        patch.selected = this.container.props.value === patch.value;
-      }
     }
     const update = (a) => {
       const al = lowerCase(a);
@@ -6972,7 +6966,7 @@ ${componentStackLog}` : error2.componentStack;
     };
     for (const a in previous) if (!(a in patch)) update(a);
     for (const a in patch) update(a);
-    this.writeValue(patch);
+    if (this.entity === "input" || this.entity === "textarea") this.writeField(patch, previous);
     if (this.entity === "form") {
       const { action } = patch;
       element2.onsubmit = typeof action === "function" ? (event) => {
@@ -6982,20 +6976,48 @@ ${componentStackLog}` : error2.componentStack;
     this.updateElementClass(patch);
     this.applied_props = patch;
   }
+  // Writes the value of a field, after its other attributes. As in React, what is written the last is also its default value, that
+  // is what the field shows after its form is reset.
+  writeField({ value, defaultValue, checked, defaultChecked, maxLength }, previous) {
+    const { element: element2 } = this;
+    const given = value ?? defaultValue;
+    const is_new = !previous;
+    this.writeValue({ value: is_new ? given : value, maxLength });
+    if (isGiven(given)) {
+      const text = String(given).slice(0, maxLength);
+      const is_typed = element2.type === "number" && element2.matches(":focus");
+      if ((is_new || element2.defaultValue !== text) && !is_typed) element2.defaultValue = text;
+    } else if (isGiven(previous?.value ?? previous?.defaultValue)) {
+      element2.defaultValue = "";
+      element2.removeAttribute("value");
+    }
+    const is_checked = checked ?? defaultChecked;
+    if (isGiven(is_checked)) {
+      if (is_new || isGiven(checked)) element2.checked = toBool(is_checked);
+      if (is_new || !isGiven(checked)) element2.defaultChecked = toBool(is_checked);
+    }
+  }
   writeValue({ value, maxLength }) {
-    const { element: element2, entity } = this;
-    if (value === void 0 || value === null || entity !== "input" && entity !== "textarea") return;
+    const { element: element2 } = this;
+    if (!isGiven(value)) return;
     const text = String(value).slice(0, maxLength);
     if (element2.type === "number" && text !== "" && element2.value !== "" && Number(text) === Number(element2.value)) return;
     if (text !== element2.value) element2.value = text;
+  }
+  // Selects the options of a select. It is called when they are all in it. The default value is used only once.
+  writeSelect() {
+    const { value, defaultValue } = this.applied_props;
+    const is_default = !isGiven(value);
+    if (!is_default || isGiven(defaultValue) && !this.has_default) selectOptions(this.element, value ?? defaultValue, is_default);
+    this.has_default = true;
   }
   // After the user changes a field, it shows what is given to it again. So it only changes if the component accepts it.
   restoreField() {
     const { element: element2, entity, applied_props = {} } = this;
     const { value, checked } = applied_props;
     if (isHeld(this)) return;
-    if (entity === "select" && value !== void 0 && value !== null) {
-      for (const x of element2.options) x.selected = Array.isArray(value) ? value.map(String).includes(x.value) : String(value) === x.value;
+    if (entity === "select") {
+      if (isGiven(value)) selectOptions(element2, value);
     } else if (["checkbox", "radio"].includes(element2.type)) {
       const fields = element2.type === "radio" && element2.name ? element2.getRootNode().querySelectorAll("input[type=radio]") : [element2];
       for (const x of fields) {
@@ -7067,7 +7089,7 @@ ${componentStackLog}` : error2.componentStack;
         if (typeof previous === "string") element2.style = "";
         this.updateElementStyle(value, typeof previous === "object" ? previous : {});
       }
-    } else if (boolean_html_attributes_set.has(a)) {
+    } else if (boolean_html_attributes_set.has(a) && a in element2) {
       const v = toBool(value);
       if (v !== element2[a]) {
         element2[a] = v;
@@ -7076,8 +7098,10 @@ ${componentStackLog}` : error2.componentStack;
       if (!this.is_react) element2["autofocus"] = toBool(value);
     } else if (al !== "value" || ["input", "textarea", "select"].indexOf(this.entity) === -1) {
       const name = attribute_names[a] ?? a;
-      if (is_empty || value === false && !a.startsWith("data-") && !a.startsWith("aria-")) {
+      if (is_empty || value === false && !a.startsWith("data-") && !a.startsWith("aria-") && !true_or_false_attributes.has(al)) {
         element2.removeAttribute(name);
+      } else if (value === true && empty_attributes.has(al)) {
+        element2.setAttribute(name, "");
       } else {
         if (name.startsWith("xlink:")) element2.setAttributeNS(XLINK_NS, name, value);
         else element2.setAttribute(name, value);
@@ -7198,6 +7222,20 @@ var ElementListener = class {
   }
 };
 var bubbling_events = { onfocus: "onfocusin", onfocuscapture: "onfocusin", onblur: "onfocusout", onblurcapture: "onfocusout" };
+var isGiven = (x) => x !== void 0 && x !== null;
+function selectOptions(select, value, is_default) {
+  const values = new Set((Array.isArray(value) ? value : [value]).map(String));
+  const options = [...select.options];
+  if (select.multiple) {
+    for (const x of options) if (x.selected !== values.has(x.value)) x.selected = !x.selected;
+  } else {
+    const option = options.find((x) => values.has(x.value)) ?? options.find((x) => !x.disabled);
+    if (option) option.selected = true;
+  }
+  if (is_default) {
+    for (const x of options) if (x.selected && values.has(x.value)) x.defaultSelected = true;
+  }
+}
 var lower_cases = /* @__PURE__ */ new Map();
 function lowerCase(name) {
   let result = lower_cases.get(name);
@@ -7236,7 +7274,11 @@ function withDefaults(props, defaults) {
   return props;
 }
 var updateProps = (core, props) => core.updateElementProps(props);
-var arrange = (core) => core.arrangeOutlet();
+var arrange = (core) => {
+  core.arrangeOutlet();
+  if (core.entity === "select") core.writeSelect();
+  else if (core.entity === "optgroup" && core.container.entity === "select" && isGiven(core.container.applied_props?.value)) core.container.writeSelect();
+};
 var dropCore = (parent, core) => {
   if (core instanceof ComponentCore) core.cleanup();
   else if (core.element) removeElement(core.element);
@@ -7523,8 +7565,27 @@ var boolean_html_attributes_set = /* @__PURE__ */ new Set([
   "loop",
   "muted",
   "controls",
-  "playsInline",
-  "allowFullScreen"
+  "playsInline"
+]);
+var true_or_false_attributes = /* @__PURE__ */ new Set(["contenteditable", "draggable", "spellcheck", "autoreverse", "externalresourcesrequired", "focusable", "preservealpha"]);
+var empty_attributes = /* @__PURE__ */ new Set([
+  "allowfullscreen",
+  "async",
+  "autoplay",
+  "capture",
+  "default",
+  "defer",
+  "disablepictureinpicture",
+  "disableremoteplayback",
+  "download",
+  "formnovalidate",
+  "inert",
+  "itemscope",
+  "nomodule",
+  "novalidate",
+  "reversed",
+  ...[...boolean_html_attributes_set].map((x) => x.toLowerCase())
+  // for the elements that don't have such a property
 ]);
 var attribute_names = {
   htmlFor: "for",
@@ -7888,51 +7949,33 @@ function SwitchTransition({
   ...csstProps
 }) {
   const childArray = useMemo(() => Children.toArray(children), [children]);
+  const [incomingKey, setIncomingKey] = useState(activeKey);
   const [exitingKey, setExitingKey] = useState(null);
   const [exitStarted, setExitStarted] = useState(false);
   const [enterAllowed, setEnterAllowed] = useState(true);
-  const prevKeyRef = useRef(activeKey);
-  const activeKeyRef = useRef(activeKey);
-  const exitingKeyRef = useRef(exitingKey);
-  useLayoutEffect(() => {
-    activeKeyRef.current = activeKey;
-  }, [activeKey]);
-  useLayoutEffect(() => {
-    exitingKeyRef.current = exitingKey;
-  }, [exitingKey]);
-  useLayoutEffect(() => {
-    const prevKey = prevKeyRef.current;
-    if (prevKey === activeKey) return;
-    prevKeyRef.current = activeKey;
-    setExitingKey(prevKey);
+  if (incomingKey !== activeKey) {
+    const isReturning = activeKey === exitingKey;
+    setIncomingKey(activeKey);
     if (mode === "out-in") {
-      setEnterAllowed(false);
-      setExitStarted(true);
+      if (isReturning) setExitingKey(null);
+      else if (enterAllowed) setExitingKey(incomingKey);
+      setEnterAllowed(isReturning);
+      setExitStarted(!isReturning);
     } else {
-      setEnterAllowed(true);
-      setExitStarted(false);
+      setExitingKey(incomingKey);
+      setExitStarted(isReturning && !exitStarted);
     }
-  }, [activeKey, mode]);
-  const handleExited = (key) => (node2, isAppearing) => {
-    if (typeof onExited === "function") onExited(node2, isAppearing);
-    if (key === exitingKeyRef.current) {
-      setExitingKey(null);
-      if (mode === "out-in") {
-        setExitStarted(false);
-        setEnterAllowed(true);
-      }
-      if (mode === "in-out") {
-        setExitStarted(false);
-      }
-    }
+  }
+  const handleExited = (key) => (...args) => {
+    onExited?.(...args);
+    if (key !== exitingKey) return;
+    setExitingKey(null);
+    setExitStarted(false);
+    setEnterAllowed(true);
   };
-  const handleEntered = (key) => (node2, isAppearing) => {
-    if (typeof onEntered === "function") onEntered(node2, isAppearing);
-    if (mode === "in-out") {
-      if (key === activeKeyRef.current && exitingKeyRef.current != null) {
-        setExitStarted(true);
-      }
-    }
+  const handleEntered = (key) => (...args) => {
+    onEntered?.(...args);
+    if (mode === "in-out" && key === activeKey && exitingKey !== null) setExitStarted(true);
   };
   return createComponent("div", { "style": { position: "relative" } }, childArray.map((child, index) => {
     const key = isKeyed(child) ? keyOf(child) : index;
@@ -8497,6 +8540,7 @@ var ErrorBoundary = class extends Component {
   reset = () => this.setState({ hasError: false, error: null });
   render() {
     const { Fallback, children } = this.props;
+    if (this.state.hasError && !Fallback) throw this.state.error;
     if (this.state.hasError) return createComponent(Fallback, { "error": this.state.error, "reset": this.reset });
     return children;
   }
@@ -10011,7 +10055,7 @@ function hasCode(piece) {
 
 // .tmp/src/lilact.jsx
 var Lilact2 = {
-  VERSION: "1.4.2",
+  VERSION: "1.4.3",
   // it is replaced by the one of package.json, see build.mjs,
   // Configuration
   // Shows the errors that are not caught in a dialog, and checks the PropTypes and the types of TypeScript. It can be changed at any time. It is on
