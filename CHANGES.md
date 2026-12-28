@@ -1,5 +1,16 @@
 # Changes
 
+## 1.4.4
+
+- **Formulas:** `<math>` and what is in it are drawn as formulas, not as plain text. A root and a portal can also be in an `svg`.
+- **Custom elements** receive objects, lists and functions as they are, if they have a property with that name, and can have their own
+  events, like `<my-list items={items} onselected={select}/>`. As in React 19, the function receives the event of the browser.
+- **`memo`:** when only the `ref` is changed, the new one receives the element.
+- **Updates that never end,** like a `useLayoutEffect` that always sets a state, are stopped with an error after 50 times in a row, as in
+  React. An error boundary can catch it.
+- **`onInvalid`** of a form receives the ones of its fields.
+- **`lilact` can be imported in Node.** It crashed, as there is no `document`. Drawing still needs a page.
+
 ## 1.4.3
 
 - **Forms are the same as in React.** The tests now compare random forms with React too, and these are what they have found:

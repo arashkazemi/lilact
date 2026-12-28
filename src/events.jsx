@@ -105,7 +105,7 @@ const urgent_events = new Map;
 export function addUrgentEvents(types, update) {
 	for (const type of types) {
 		urgent_events.set(type, update);
-		window.addEventListener(type, update);
+		globalThis.window?.addEventListener(type, update);
 	}
 }
 

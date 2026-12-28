@@ -96,6 +96,7 @@ async function build(outfile, { entry = "lilact.jsx", isMinified = true, isRunti
   await esbuild.build({
     entryPoints: [`.tmp/src/${entry}`],
     external: ["lilact"], // lilact/react imports it
+    inject: [".tmp/src/document.js"], // for importing it where there is no page
     bundle: true,
     format: "esm",
     platform: "browser",

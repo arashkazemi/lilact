@@ -40,7 +40,8 @@ import { changeListener, wrapListener } from "./events.jsx";
 import { Component, HTMLComponent, RootComponent } from './components.jsx';
 import { PropTypes } from './proptypes.jsx';
 
-const SVG_NS = "http://www.w3.org/2000/svg";
+// the elements that are not HTML, and neither is what is in them, except in foreignObject
+const namespaces = { svg: "http://www.w3.org/2000/svg", math: "http://www.w3.org/1998/Math/MathML" };
 const XLINK_NS = "http://www.w3.org/1999/xlink";
 
 /** @ignore */
@@ -291,7 +292,7 @@ export class ComponentCore
 	is_crashed;
 	is_unmounted;
 
-	// The others are only added when they are needed, like hooks, context, portal, listeners and is_svg.
+	// The others are only added when they are needed, like hooks, context, portal, listeners and namespace.
 
 	constructor(comp, props)
 	{
@@ -447,15 +448,12 @@ export class ComponentCore
 			else if( typeof(this.entity)==='string' ) {
 				checkInnerHTML(next_props);
 
-				if(!(this.element instanceof Element)) {
+				if(!this.element) {
 
-					if(this.is_svg || this.container.is_svg && this.container.entity!=='foreignObject') {
-						this.is_svg = true;
-						this.element = document.createElementNS(SVG_NS, this.entity);
-					}
-					else {
-						this.element = document.createElement(this.entity);
-					}
+					const namespace = namespaceIn(this.container) ?? namespaces[this.entity];
+
+					this.element = namespace? document.createElementNS(namespace, this.entity) : document.createElement(this.entity);
+					if(namespace && this.entity!=='foreignObject') this.namespace = namespace; // of what is in it
 					this.element[COMPONENT] = this.component;
 				}
 
@@ -542,7 +540,10 @@ export class ComponentCore
 	isMemoized(next_props)
 	{
 		const memoized = this[MEMOIZED];
-		return memoized && (memoized.isEqual ?? isSameProps)(this.props, next_props);
+		if(!memoized || this.props.ref!==next_props.ref) return false;
+		if(this.is_react && (this.given_ref ?? null)!==(this.applied_ref ?? null)) return false; // see propsOf
+
+		return (memoized.isEqual ?? isSameProps)(this.props, next_props);
 	}
 
 	// It isn't rendered, but something in it is.
@@ -965,6 +966,25 @@ export class ComponentCore
 		for(const core of this.status_readers ?? []) if(!core.is_unmounted) core.component.forceUpdate();
 	}
 
+	// As in React, a custom element receives the values as they are, and can have its own events. Returns false for the attributes.
+	updateCustomProp(a, al, value)
+	{
+		const { element, custom_listeners } = this;
+
+		if(al.startsWith('on') && (typeof(value)==='function' || custom_listeners?.[a])) {
+			const is_capture = al.endsWith('capture');
+			const type = a.slice(2, is_capture? -7 : undefined);
+
+			element.removeEventListener(type, custom_listeners?.[a], is_capture);
+			(this.custom_listeners ??= {})[a] = value;
+			element.addEventListener(type, value, is_capture);
+		}
+		else if(a in element && element instanceof HTMLElement && !(a in HTMLElement.prototype)) element[a] = value;
+		else return false;
+
+		return true;
+	}
+
 	updateElementProp(a, al, value, previous)
 	{
 		const element = this.element;
@@ -993,7 +1013,7 @@ export class ComponentCore
 				if(current) current.listener = listener;
 				else {
 					const types = event==='onchange'? ["input", "change"] : [(bubbling || event).substring(2)];
-					this.listeners[al] = new ElementListener(element, types, event!==al, listener);
+					this.listeners[al] = new ElementListener(element, types, event!==al || event==='oninvalid', listener); // it doesn't bubble
 				}
 			}
 			else if(current) {
@@ -1001,6 +1021,7 @@ export class ComponentCore
 				delete this.listeners[al];
 			}
 		}
+		else if(this.entity.includes('-') && this.updateCustomProp(a, al, value)) {}
 		else if(a==='dangerouslySetInnerHTML') {
 			if(value?.__html!==previous?.__html) element.innerHTML = value?.__html ?? '';
 		}
@@ -1290,6 +1311,13 @@ function withDefaults(props, defaults)
 }
 
 // What is done to the document after a render. See ComponentCore.change.
+
+// The one that is written in a tag is kept. A root or a portal may be given an element that is already in an svg.
+function namespaceIn({ entity, namespace, element })
+{
+	if(typeof(entity)==='string' && entity!==ROOT_ENTITY) return namespace;
+	if(element.localName!=='foreignObject' && Object.values(namespaces).includes(element.namespaceURI)) return element.namespaceURI;
+}
 
 const updateProps = (core, props)=>core.updateElementProps(props);
 

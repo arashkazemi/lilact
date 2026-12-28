@@ -41,6 +41,24 @@ import { shallowEqual, isSameProps } from "./misc.jsx"
 
 
 
+// The updates that are requested while the previous ones are being made, like by a layout effect, are made right after them.
+// They are counted, as they may never end.
+const MAX_NESTED = 50;
+let nested_count = 0;
+let is_updating = false;
+let is_nested = false;
+let is_requested = false; // by something else
+
+function countNested()
+{
+	if(!is_updating) is_requested = true;
+	else if(nested_count<MAX_NESTED) is_nested = true;
+	else {
+		nested_count = 0; // the component that catches the error should be able to update
+		throw new Error("Too many updates. An effect or componentDidUpdate changes the state every time that it is called.");
+	}
+}
+
 function doUpdates()
 {
 	/*
@@ -67,6 +85,12 @@ function doUpdates()
 	Lilact.update_set = new Set;
 	Lilact.update_cbs = new Set;
 
+	nested_count = is_nested && !is_requested? nested_count+1 : 0;
+	is_nested = is_requested = false;
+
+	const was_updating = is_updating; // flushSync can be called in an effect
+	is_updating = true;
+
 	const errors = renderCores(_update_set);
 
 	for(const cb of _update_cbs) {
@@ -75,7 +99,8 @@ function doUpdates()
 	_update_set.clear();
 	_update_cbs.clear();
 
-	processEffects();
+	try { processEffects(); }
+	finally { is_updating = was_updating; }
 
 	throwAll(errors);
 }
@@ -345,8 +370,8 @@ export class Component
 	*/
 	forceUpdate(callback)
 	{
+		this.scheduleUpdate(callback); // it may refuse
 		this[CORE].must_render = true;
-		this.scheduleUpdate(callback);
 	}
 
 	/** @ignore */
@@ -354,6 +379,7 @@ export class Component
 	{
 		const core = this[CORE];
 		if(core.is_unmounted) return;
+		if(is_changed) countNested();
 
 		NATIVE_TIMERS.clearTimeout(Lilact.update_timeout);
 
@@ -456,9 +482,6 @@ export class HTMLComponent extends Component
 	{
 		super(props);
 		this[CORE].entity = entity;
-		if(entity==='svg') {
-			this[CORE].is_svg = true;
-		}
 	}
 
 	render()

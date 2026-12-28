@@ -60,6 +60,28 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
+// .tmp/src/document.js
+var page = {
+  head: { insertBefore() {
+  } },
+  querySelectorAll: () => [],
+  addEventListener() {
+  },
+  createTextNode: () => {
+  },
+  createElement(name) {
+    if (name !== "style") return this.querySelector();
+    return { setAttribute() {
+    }, appendChild() {
+    }, sheet: { cssRules: [], insertRule() {
+    } } };
+  },
+  querySelector() {
+    throw new Error("Lilact can only draw in a page, and there is no document here.");
+  }
+};
+var { document = page } = globalThis;
+
 // node_modules/redux/dist/redux.mjs
 var redux_exports = {};
 __export(redux_exports, {
@@ -5844,12 +5866,29 @@ __export(components_exports, {
   update_set: () => update_set,
   update_timeout: () => update_timeout
 });
+var MAX_NESTED = 50;
+var nested_count = 0;
+var is_updating = false;
+var is_nested = false;
+var is_requested = false;
+function countNested() {
+  if (!is_updating) is_requested = true;
+  else if (nested_count < MAX_NESTED) is_nested = true;
+  else {
+    nested_count = 0;
+    throw new Error("Too many updates. An effect or componentDidUpdate changes the state every time that it is called.");
+  }
+}
 function doUpdates() {
   runPassiveEffects();
   const _update_set = lilact_default.update_set;
   const _update_cbs = lilact_default.update_cbs;
   lilact_default.update_set = /* @__PURE__ */ new Set();
   lilact_default.update_cbs = /* @__PURE__ */ new Set();
+  nested_count = is_nested && !is_requested ? nested_count + 1 : 0;
+  is_nested = is_requested = false;
+  const was_updating = is_updating;
+  is_updating = true;
   const errors = renderCores(_update_set);
   for (const cb of _update_cbs) {
     try {
@@ -5860,7 +5899,11 @@ function doUpdates() {
   }
   _update_set.clear();
   _update_cbs.clear();
-  processEffects();
+  try {
+    processEffects();
+  } finally {
+    is_updating = was_updating;
+  }
   throwAll(errors);
 }
 function flushUpdates() {
@@ -6030,13 +6073,14 @@ var Component = class {
   * @returns {void}
   */
   forceUpdate(callback) {
-    this[CORE].must_render = true;
     this.scheduleUpdate(callback);
+    this[CORE].must_render = true;
   }
   /** @ignore */
   scheduleUpdate(callback, is_changed = true) {
     const core = this[CORE];
     if (core.is_unmounted) return;
+    if (is_changed) countNested();
     NATIVE_TIMERS.clearTimeout(lilact_default.update_timeout);
     if (is_changed) {
       core.is_updated = true;
@@ -6095,9 +6139,6 @@ var HTMLComponent = class extends Component {
   constructor(entity, props) {
     super(props);
     this[CORE].entity = entity;
-    if (entity === "svg") {
-      this[CORE].is_svg = true;
-    }
   }
   render() {
     return this[CORE].props.children;
@@ -6272,7 +6313,7 @@ var urgent_events = /* @__PURE__ */ new Map();
 function addUrgentEvents(types, update) {
   for (const type of types) {
     urgent_events.set(type, update);
-    window.addEventListener(type, update);
+    globalThis.window?.addEventListener(type, update);
   }
 }
 function endChange(event) {
@@ -6408,7 +6449,7 @@ function createPropTypes() {
 var PropTypes = createPropTypes();
 
 // .tmp/src/core.jsx
-var SVG_NS = "http://www.w3.org/2000/svg";
+var namespaces = { svg: "http://www.w3.org/2000/svg", math: "http://www.w3.org/1998/Math/MathML" };
 var XLINK_NS = "http://www.w3.org/1999/xlink";
 var ROOT_ENTITY = ":root:";
 var root_cores = /* @__PURE__ */ new WeakMap();
@@ -6567,7 +6608,7 @@ var ComponentCore = class _ComponentCore {
   is_refreshing;
   is_crashed;
   is_unmounted;
-  // The others are only added when they are needed, like hooks, context, portal, listeners and is_svg.
+  // The others are only added when they are needed, like hooks, context, portal, listeners and namespace.
   constructor(comp, props) {
     this.component = comp;
     this.props = props || {};
@@ -6675,13 +6716,10 @@ var ComponentCore = class _ComponentCore {
         if (root_cores.get(this.element) !== this) this.change(() => this.takeElement());
       } else if (typeof this.entity === "string") {
         checkInnerHTML(next_props);
-        if (!(this.element instanceof Element)) {
-          if (this.is_svg || this.container.is_svg && this.container.entity !== "foreignObject") {
-            this.is_svg = true;
-            this.element = document.createElementNS(SVG_NS, this.entity);
-          } else {
-            this.element = document.createElement(this.entity);
-          }
+        if (!this.element) {
+          const namespace = namespaceIn(this.container) ?? namespaces[this.entity];
+          this.element = namespace ? document.createElementNS(namespace, this.entity) : document.createElement(this.entity);
+          if (namespace && this.entity !== "foreignObject") this.namespace = namespace;
           this.element[COMPONENT] = this.component;
         }
         this.change(updateProps, next_props);
@@ -6743,7 +6781,9 @@ var ComponentCore = class _ComponentCore {
   }
   isMemoized(next_props) {
     const memoized = this[MEMOIZED];
-    return memoized && (memoized.isEqual ?? isSameProps)(this.props, next_props);
+    if (!memoized || this.props.ref !== next_props.ref) return false;
+    if (this.is_react && (this.given_ref ?? null) !== (this.applied_ref ?? null)) return false;
+    return (memoized.isEqual ?? isSameProps)(this.props, next_props);
   }
   // It isn't rendered, but something in it is.
   passOn() {
@@ -7050,6 +7090,19 @@ ${componentStackLog}` : error2.componentStack;
     this.form_status = status;
     for (const core of this.status_readers ?? []) if (!core.is_unmounted) core.component.forceUpdate();
   }
+  // As in React, a custom element receives the values as they are, and can have its own events. Returns false for the attributes.
+  updateCustomProp(a, al, value) {
+    const { element: element2, custom_listeners } = this;
+    if (al.startsWith("on") && (typeof value === "function" || custom_listeners?.[a])) {
+      const is_capture = al.endsWith("capture");
+      const type = a.slice(2, is_capture ? -7 : void 0);
+      element2.removeEventListener(type, custom_listeners?.[a], is_capture);
+      (this.custom_listeners ??= {})[a] = value;
+      element2.addEventListener(type, value, is_capture);
+    } else if (a in element2 && element2 instanceof HTMLElement && !(a in HTMLElement.prototype)) element2[a] = value;
+    else return false;
+    return true;
+  }
   updateElementProp(a, al, value, previous) {
     const element2 = this.element;
     if (al === "ondoubleclick") al = "ondblclick";
@@ -7072,12 +7125,13 @@ ${componentStackLog}` : error2.componentStack;
         if (current) current.listener = listener;
         else {
           const types = event === "onchange" ? ["input", "change"] : [(bubbling || event).substring(2)];
-          this.listeners[al] = new ElementListener(element2, types, event !== al, listener);
+          this.listeners[al] = new ElementListener(element2, types, event !== al || event === "oninvalid", listener);
         }
       } else if (current) {
         current.removeFrom(element2);
         delete this.listeners[al];
       }
+    } else if (this.entity.includes("-") && this.updateCustomProp(a, al, value)) {
     } else if (a === "dangerouslySetInnerHTML") {
       if (value?.__html !== previous?.__html) element2.innerHTML = value?.__html ?? "";
     } else if (a === "style") {
@@ -7272,6 +7326,10 @@ function withDefaults(props, defaults) {
   props = { ...props };
   for (const x in defaults) if (props[x] === void 0) props[x] = defaults[x];
   return props;
+}
+function namespaceIn({ entity, namespace, element: element2 }) {
+  if (typeof entity === "string" && entity !== ROOT_ENTITY) return namespace;
+  if (element2.localName !== "foreignObject" && Object.values(namespaces).includes(element2.namespaceURI)) return element2.namespaceURI;
 }
 var updateProps = (core, props) => core.updateElementProps(props);
 var arrange = (core) => {
@@ -10055,7 +10113,7 @@ function hasCode(piece) {
 
 // .tmp/src/lilact.jsx
 var Lilact2 = {
-  VERSION: "1.4.3",
+  VERSION: "1.4.4",
   // it is replaced by the one of package.json, see build.mjs,
   // Configuration
   // Shows the errors that are not caught in a dialog, and checks the PropTypes and the types of TypeScript. It can be changed at any time. It is on
@@ -10112,7 +10170,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 });
 for (const type of ["error", "unhandledrejection"]) {
-  window.addEventListener(type, (e) => {
+  globalThis.window?.addEventListener(type, (e) => {
     if (Lilact2.debug) Lilact2.globalErrorHandler(e);
   });
 }

@@ -618,6 +618,47 @@ export const cases = {
 		}
 	}])),
 
+	async "elements that are not HTML"({ draw, log, root }) {
+		const Icon = ({ to }) => createPortal(<g><circle r="1"/><foreignObject><p/><svg/></foreignObject></g>, to);
+		await draw(<main><math display="block"><mi>x</mi><mfrac><mn>1</mn><mn>2</mn></mfrac></math><svg><title>a</title><foreignObject><div><math/></div></foreignObject></svg><a/></main>);
+		const svg = root.querySelector("svg");
+		await draw(<main><math display="inline"><mi>y</mi><msqrt/></math><svg><path/></svg><a><Icon to={svg}/></a></main>);
+		for (const x of root.querySelectorAll("*")) log(x.localName, x.namespaceURI);
+	},
+
+	async "custom elements"({ draw, log, root }) {
+		if (!customElements.get("x-item")) customElements.define("x-item", class extends HTMLElement {
+			set data(value) { this.own = value; log("data", typeof value, value?.a); }
+			get data() { return this.own; }
+		});
+		const handler = name => event => log(name, event.type, event.detail, event instanceof CustomEvent);
+		const Item = props => <x-item {...props}><b/></x-item>;
+		const send = () => { for (const type of ["ping", "myEvent", "click"]) root.firstChild.dispatchEvent(new CustomEvent(type, { detail: 5, bubbles: true })); };
+		const data = { a: 1 };
+		await draw(<Item data={data} other={3} style={{ color: "red" }} onping={handler("ping")} onmyEvent={handler("own")} onmyEventCapture={handler("capture")} onClick={e => log("click", e.type)}/>); send();
+		await draw(<Item data={data} other="4" className="d" off={false} onping={handler("second")}/>); send();
+		await draw(<Item data={{ a: 2 }} className="e" other={null} onping={null}/>); send();
+		await draw(<x-unknown data-a="1" value="2" list={[1, 2]}/>);
+	},
+
+	async "memo: only the ref is changed"({ draw, log }) {
+		class Klass extends Component { render() { return this.props.x; } }
+		const same = (a, b) => a.x === b.x;
+		const kinds = [memo(forwardRef(({ x }, ref) => <b ref={ref}>{x}</b>), same), memo(forwardRef(({ x }, ref) => <b ref={ref}>{x}</b>)), memo(Klass, same)];
+		const refs = [createRef(), createRef()];
+		const show = () => log(refs.map(x => x.current && (x.current.tagName ?? "component")));
+		for (const Kind of kinds) {
+			for (const ref of [refs[0], refs[1], refs[1], undefined, refs[0]]) { await draw(<Kind x="1" ref={ref}/>); show(); }
+			await draw(null); show();
+		}
+	},
+
+	async "forms: onInvalid also receives the ones of the fields"({ draw, log, root }) {
+		const show = name => event => { event.preventDefault(); log(name, event.type, event.target.name); };
+		await draw(<form onInvalid={show("form")}><fieldset><input name="a" required/><input name="b" required onInvalid={show("own")}/></fieldset></form>);
+		root.firstChild.checkValidity(); log(log.take().sort());
+	},
+
 	async "classes: a condition that is false"({ draw, wait }) {
 		const App = ({ on }) => <p className={on && "on"}><b className={!on && "off"}>a</b></p>;
 		for (const on of [false, true, false]) {

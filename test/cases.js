@@ -2236,6 +2236,30 @@ export const cases = {
 		equal([h(App, {}).type === App, h(Theme, { value: 1 }).type === Theme, h(Kept, {}).type === Kept, h("p", { key: 5 }).key, h("p", {}).key, Lilact.cloneElement(h("p", { key: "a" }), { key: "b" }).key], [true, true, true, 5, null, "b"]);
 	},
 
+	async "effects that always change the state"({ mount, root, settle, equal }) {
+		const errors = [];
+		const keep = event => { event.preventDefault(); event.stopImmediatePropagation(); errors.push(event.reason.message.slice(0, 16)); };
+		window.addEventListener("unhandledrejection", keep, true);
+		await mount(`import { Component, useLayoutEffect, useState } from "lilact";
+			class Quiet extends Component { static getDerivedStateFromError() { return { failed: true }; } render() { return this.state?.failed ? <i>caught</i> : this.props.children; } }
+			const Endless = () => { const [n, setN] = useState(0); useLayoutEffect(() => setN(n + 1)); return <p>{n}</p>; };
+			class Old extends Component { state = { n: 0 }; componentDidUpdate() { this.setState({ n: this.state.n + 1 }); } render() { return <p>{this.state.n}</p>; } }
+			const Long = () => { const [n, setN] = useState(0); useLayoutEffect(() => { if (n % 40) setN(n + 1); }); return <button onClick={() => setN(n + 1)}>{n}</button>; };
+			export default () => <><Quiet><Endless/></Quiet><Quiet><Old/></Quiet><section><Endless/></section><Long/></>;`);
+		const until = async check => { for (let i = 0; i < 300 && !check(); i++) await new Promise(resolve => setTimeout(resolve, 20)); await settle(); };
+		await until(() => errors.length);
+		window.removeEventListener("unhandledrejection", keep, true);
+		equal([root.querySelectorAll("i").length, errors], [2, ["Too many updates"]]);
+
+		// the ones that end are not stopped, and what is stopped doesn't affect the others
+		const text = root.querySelector("section").textContent;
+		for (const n of [40, 80, 120]) {
+			root.querySelector("button").click();
+			await until(() => root.querySelector("button").textContent === String(n));
+			equal([root.querySelector("button").textContent, root.querySelector("section").textContent], [String(n), text]);
+		}
+	},
+
 	async "memo: the texts in it"({ mount, root, settle, equal }) {
 		globalThis.count = 0;
 		await mount(`import { memo, useState } from "lilact"; const Label = memo(({ children }) => { count++; return <b>{children}</b>; });

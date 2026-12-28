@@ -315,9 +315,8 @@ function matchPath(pattern, pathname) {
  * Route configuration component that maps a URL path to a rendered element.
  *
  * @param props - Component props.
- * @param props.path - The path pattern this route should match (e.g., "/users/:id").
+ * @param props.path - The complete path that this route should match (e.g., "/users/:id"), as the routes can't be in each other.
  * @param [props.element=null] - The React element to render when the route matches.
- * @param [props.children] - Optional nested route definitions or additional content under this route.
  */
 export function Route({ path, element = null, children }) {
 	// Route is used as a descriptor only inside <Routes>

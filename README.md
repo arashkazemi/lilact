@@ -25,7 +25,7 @@ If you find Lilact useful, please consider sponsoring. Your support funds ongoin
 
 ## Overview
 
-`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `177kb` minified and around `64kb` gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The [bundled projects](#without-the-transpiler) can leave out the last two, and use a version that is around `107kb` minified and `39kb` gzipped. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
+`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `178kb` minified and around `65kb` gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The [bundled projects](#without-the-transpiler) can leave out the last two, and use a version that is around `107kb` minified and `39kb` gzipped. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
 
 Its speed is close to the speed of React, see [Speed](#speed).
 
@@ -240,6 +240,8 @@ function App() {
 
 render(<App/>, document.body);
 ```
+
+`lilact` can also be imported where there is no page, like in the tests that run in Node. The functions, the transpiler and the classes of `@emotion/css` work there, but drawing something gives an error.
 
 ### Outside Node.js (e.g., PHP / Python integration)
 
@@ -459,12 +461,14 @@ The tests draw the same components with React 19 and with `Lilact`, and compare 
 - The effects of what is hidden by `Suspense` or `Activity` aren't stopped.
 - When components that are independent of each other are updated together, the ones that are less deep in the tree are rendered first. In React, it is the order of the page.
 - `StrictMode` and `Profiler` only draw their children.
+- A page can be 400 components deep, each in the other. In a much deeper one, the browser runs out of stack.
 - In the page, `lazy` loads a file by `require`, like `lazy(() => require("./page.jsx"))`. `import()` is for the code that is bundled.
 
 **Events and forms**
 
 - A text field without a `type` gets `type="text"`.
-- Events propagate in the DOM tree, also from a portal.
+- Events propagate in the DOM tree, also from a portal. The ones that don't propagate in the browser, like `load`, `toggle` and `close`, only reach their own element. `onInvalid` of a form receives the ones of its fields.
+- `Route`s can't be in each other. Give the complete path to each of them.
 - The function in the `action` of a form receives the submit event, not the `FormData`. The one that `useActionState` returns is only for the `action` of a form, and gives the `FormData` to your function.
 
 **Classes and hooks**

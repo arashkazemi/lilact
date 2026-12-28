@@ -57,5 +57,12 @@ for (const [older, name] of [["lilact.development.js", "lilact.js"], ["lilact.de
 const exportsOf = file => [...read(`../../dist/${file}`).match(/export\s*\{([^}]*)\};?\s*\/\/# source/)[1].matchAll(/(\w+)\s*(?:,|$)/g)].map(x => x[1]).sort().join();
 check("dist: lilact.runtime.min.js exports the same names", exportsOf("lilact.runtime.min.js") === exportsOf("lilact.min.js"));
 
+// Where there is no page, it can be imported, and gives an error when something is drawn.
+fs.writeFileSync(path.join(out, "node.mjs"), `import Lilact, { emotion } from "../../dist/lilact.min.js"; import "../../dist/lilact.runtime.min.js";
+	let message; try { Lilact.render(Lilact.createElement("p"), "#app"); } catch (e) { message = e.message; }
+	console.log(JSON.stringify([typeof document, emotion.css({ color: "red" }) === emotion.css("color:red;"), Lilact.transpileJSX("<p/>").includes("createComponent"), message]));`);
+const inNode = spawnSync(process.execPath, [path.join(out, "node.mjs")], { cwd: project, encoding: "utf8" });
+check("dist: it can be imported in Node", inNode.stdout.trim() === `["undefined",true,true,"Lilact can only draw in a page, and there is no document here."]`, inNode.stderr.slice(-300));
+
 const { version } = JSON.parse(fs.readFileSync(path.join(project, "package.json"), "utf8"));
 check("dist: the version is the one of package.json", ["lilact.js", "lilact.min.js", "lilact.runtime.min.js"].every(x => read(`../../dist/${x}`).includes(`VERSION:${x === "lilact.js" ? " " : ""}"${version}"`)));

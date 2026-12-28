@@ -169,7 +169,7 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 for(const type of ["error", "unhandledrejection"]) {
-	window.addEventListener(type, (e) => {
+	globalThis.window?.addEventListener(type, (e) => {
 		if(Lilact.debug) Lilact.globalErrorHandler(e);
 	});
 }
