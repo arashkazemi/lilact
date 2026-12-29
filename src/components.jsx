@@ -243,13 +243,18 @@ function prepareChildren(children)
 }
 
 // The elements that have no key are matched by their type and their place. Their keys begin with two colons.
-const tag_keys = Object.create(null);
+const tag_keys = new Map;
+const function_keys = new Map;
 
 function generateComponentKey(entity)
 {
-	if(typeof(entity)==='string') return tag_keys[entity] ??= '::'+entity;
-	if(entity?.[MEMOIZED]) entity = entity.component;
-	return ':::'+(entity?.name ?? '');
+	const is_tag = typeof(entity)==='string';
+	const name = is_tag? entity : (entity?.[MEMOIZED]? entity.component : entity)?.name ?? '';
+
+	const keys = is_tag? tag_keys : function_keys;
+	let key = keys.get(name);
+	if(key===undefined) keys.set(name, key = `${is_tag? '::' : ':::'}${name}`);
+	return key;
 }
 
 
@@ -534,6 +539,9 @@ export class HTMLComponent extends Component
 
 export class RootComponent extends HTMLComponent
 {
+	/** @ignore */
+	static get [CORE]() { return ComponentCore; }
+
 	displayName = "Root";
 
 	constructor(element, props)
@@ -570,6 +578,7 @@ export class RootComponent extends HTMLComponent
 export function createComponent(entity, props, ...children)
 {
 	const type = entity;
+	if(typeof(entity)==='symbol') entity = foreign.types[entity.description]; // from lilact/react
 	if(entity?.own_provider) entity = entity.own_provider; // a context
 	if (typeof(entity)!=='string' && typeof(entity)!=='function' )
 	{
@@ -823,6 +832,9 @@ export function memo(component, isEqual)
 	return { component, isEqual, [MEMOIZED]: true, [CORE]: null };
 }
 
+
+/** @ignore What is added by lilact/react: the components that are symbols, and a function for the elements that are made by others. */
+export const foreign = { types: {}, adopt: undefined };
 
 /** @ignore For the classes of lilact/react. See react.js. */
 export const createCore = (component, props)=>new ComponentCore(component, props);

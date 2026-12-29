@@ -9,16 +9,16 @@
 	<script type="module" src="https://unpkg.com/lilact/dist/lilact.min.js"></script>
 
 	<style>
-		body { margin: 0; background: #121314; color: #efe9dc; font: 17px/1.5 ui-serif, Georgia, serif }
+		body { margin: 0; background: #121314; color: #f5f5f5; font: 17px/1.5 ui-serif, Georgia, serif }
 		main { display: grid; grid-template-rows: 1fr auto; height: 100dvh }
 		svg { width: 100%; height: 100%; min-height: 0 }
 		form { display: grid; grid-template-columns: 1fr auto; gap: 14px 20px; align-items: center; width: min(420px, 100% - 48px); margin: 0 auto 32px }
 		label { grid-column: 1 / -1; text-align: center; text-wrap: balance }
-		output { color: #f4d675; font-variant-numeric: tabular-nums }
-		input { width: 100%; margin: 0; accent-color: #c7a2ea }
-		button { width: 84px; padding: 7px 0; border: 1px solid #c7a2ea; border-radius: 99px; background: none; color: inherit; font: inherit; cursor: pointer }
-		button:hover { background: #c7a2ea; color: #12241b }
-		:focus-visible { outline: 2px solid #f4d675; outline-offset: 3px }
+		output { color: #c4b0f0; font-variant-numeric: tabular-nums }
+		input { width: 100%; margin: 0; accent-color: #c4b0f0 }
+		button { width: 84px; padding: 7px 0; border: 1px solid #c4b0f057; border-radius: 99px; background: repeating-linear-gradient(-45deg, #c4b0f030 0 1px, #c4b0f012 1px 5px); color: inherit; font: inherit; cursor: pointer }
+		button:hover { border-color: #c4b0f0 }
+		:focus-visible { outline: 2px solid #c4b0f0; outline-offset: 3px }
 	</style>
 </head>
 <body>
@@ -27,16 +27,21 @@
 
 	type FlowerProps = { index: number; angle: number; age: number };
 
-	const COUNT = 420;
+	const COUNT = 300;
+
+	// The petals of the icon of Lilact. One of them has stripes.
+	const PETAL = "M0 -0.9L2.97 -3.87A4.2 4.2 0 1 0 -2.97 -3.87Z";
+	const STRIPES = "M-2.8 -4.1V-9.9M-1.4 -2.4V-10.7M0 -1V-11M1.4 -2.4V-10.7M2.8 -4.1V-9.9";
+
 	const isStill = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 	function Flower({ index, angle, age }: FlowerProps) {
 		const place = index / COUNT;                              // from the center to the edge
 		const size = Math.min(1, Math.max(0, age * 2.4 - place * 5)); // they open one after the other
-		const color = `oklch(${0.88 - 0.36 * place} ${0.06 + 0.12 * place} ${312 - 14 * place})`;
+		const color = `oklch(${0.66 + 0.32 * place} ${0.09 - 0.09 * place} 300)`; // the last ones are in front, and the whitest
 
 		return <use href="#flower" color={color}
-			transform={`rotate(${index * angle}) translate(${Math.sqrt(place) * 92}) scale(${size * (0.35 + 0.75 * place)})`}/>;
+			transform={`rotate(${index * angle}) translate(${Math.sqrt(place) * 92}) scale(${size * (0.22 + 0.5 * place)})`}/>;
 	}
 
 	function App() {
@@ -65,8 +70,8 @@
 				<svg viewBox="-108 -108 216 216" role="img" aria-label="A lilac of small flowers in spirals">
 					<defs>
 						<g id="flower">
-							{[0, 90, 180, 270].map(turn => <path d="M0 0C-5 -3 -4 -9 0 -8C4 -9 5 -3 0 0" fill="currentColor" transform={`rotate(${turn})`}/>)}
-							<circle r="1.3" fill="#f4d675"/>
+							{[45, 135, 225, 315].map(turn => <path d={PETAL} fill={turn === 45 ? "#121314" : "currentColor"} stroke="#121314" strokeWidth="0.7" transform={`rotate(${turn})`}/>)}
+							<path d={STRIPES} stroke="#c4b0f0" strokeWidth="0.7" transform="rotate(45)"/>
 						</g>
 					</defs>
 					{Array.from({ length: COUNT }, (_, i) => <Flower key={i} index={i} angle={angle} age={age}/>)}

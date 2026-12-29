@@ -1,6 +1,6 @@
 name: Libraries
 
-# The comparison with about 80 libraries of React. It is large, so it isn't done for every push.
+# The comparison with the libraries of React. It is large, so it isn't done for every push.
 on:
   workflow_dispatch:
   schedule:

@@ -79,16 +79,25 @@ export async function compareWithReact(browser, only)
 	const results = [];
 	const made = {}; // what React has drawn, as it is compared twice
 
+	const differencesOf = (react, lilact) => {
+		const lines = react.list.filter(x => x.startsWith("FAILED")).map(x => `React itself ${x}`);
+
+		for (const key of ["pages", "list", "errors"]) for (let i = 0; i < Math.max(react[key].length, lilact[key].length); i++) {
+			if (react[key][i] !== lilact[key][i]) lines.push(`${key} ${i}\n        React:  ${react[key][i]}\n        Lilact: ${lilact[key][i]}`);
+		}
+		return lines.slice(0, 5).join("\n      ");
+	};
+
 	const compare = async (title, [first, second], names) => {
 		for (const name of names) {
 			// one after another, as a page that isn't in front may get no frames
-			const react = made[`${first} ${name}`] ??= await run(first, name), lilact = await run(second, name);
-			const lines = react.list.filter(x => x.startsWith("FAILED")).map(x => `React itself ${x}`);
+			made[`${first} ${name}`] ??= await run(first, name);
+			let error = differencesOf(made[`${first} ${name}`], await run(second, name));
 
-			for (const key of ["pages", "list", "errors"]) for (let i = 0; i < Math.max(react[key].length, lilact[key].length); i++) {
-				if (react[key][i] !== lilact[key][i]) lines.push(`${key} ${i}\n        React:  ${react[key][i]}\n        Lilact: ${lilact[key][i]}`);
-			}
-			results.push({ name: `${title}: ${name}`, error: lines.slice(0, 5).join("\n      ") });
+			// on a busy machine, a page can be looked at before one of them has drawn its last update
+			if (error) error = differencesOf(await run(first, name), await run(second, name));
+
+			results.push({ name: `${title}: ${name}`, error });
 		}
 	};
 

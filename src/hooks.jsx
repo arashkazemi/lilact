@@ -38,6 +38,14 @@ import { CORE, FORWARDED } from "./symbols.jsx"
 /** @ignore It is thrown when the code of a component is replaced, and its hooks aren't the same anymore. See core.jsx. */
 export const HOOKS_CHANGED = new Error("The hooks are changed.");
 
+// The component that is being rendered. Some libraries expect an error if there is none, to know where they are called.
+function currentCore()
+{
+	const core = Lilact.current_component[0];
+	if(!core) throw new Error("A hook can only be called while a function component is rendered, not in its events and effects.");
+	return core;
+}
+
 /**
  * Hook wrapper/primitive used to implement custom hooks.
  * Can be used by the user, but not encouraged. Only use after you
@@ -48,7 +56,7 @@ export const HOOKS_CHANGED = new Error("The hooks are changed.");
  */
 export function useHook(kind)
 {
-	const core = Lilact.current_component[0];
+	const core = currentCore();
 	const index = core.hook_index++;
 	const is_new = core.hooks[index]===undefined;
 
@@ -209,7 +217,7 @@ export function createContext(defaultValue)
  */
 export function useContext(context)
 {
-	return readContext(context, Lilact.current_component[0]);
+	return readContext(context, currentCore());
 }
 
 /** @ignore Reads the context in a component, that is rendered again when the value changes. */

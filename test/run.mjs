@@ -45,7 +45,7 @@ async function openExample()
 
 	try {
 		await page.goto(`http://127.0.0.1:${server.address().port}/examples/cdn.html`);
-		await page.waitForFunction(() => document.querySelectorAll("svg use").length === 420);
+		await page.waitForFunction(() => document.querySelectorAll("svg use").length === 300);
 		await page.locator("#angle").fill("130");
 		await page.waitForFunction(() => document.querySelector("output").textContent === "130.00°");
 	}

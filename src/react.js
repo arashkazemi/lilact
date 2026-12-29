@@ -37,15 +37,11 @@
 
 import * as Lilact from "lilact";
 
-export {
-	Activity, Profiler, StrictMode, act, createRef, findDOMNode, flushSync, startTransition, use, useCallback, useContext, useDeferredValue, useEffect,
-	useEffectEvent, useFormStatus, useId, useImperativeHandle, useInsertionEffect, useLayoutEffect, useMemo, useOptimistic, useReducer,
-	useState, useSyncExternalStore, useTransition
-} from "lilact";
+export { act, createRef, findDOMNode, flushSync, startTransition, useFormStatus } from "lilact";
 
-const { COMPONENT, CORE, MEMOIZED, shallowEqual, useCallback, useInsertionEffect, useState, useTransition } = Lilact;
+const { COMPONENT, CORE, MEMOIZED, shallowEqual } = Lilact;
 
-export const version = "19.2.0"; // the one that it follows. the libraries look at it.
+export const version = "19.3.0"; // the one that it follows. the libraries look at it.
 
 // React makes the updates of all of these before the next event, with their effects
 function update()
@@ -73,21 +69,35 @@ Lilact.addUrgentEvents(["input", "change"], event=>{
 const [ELEMENT, PORTAL, FRAGMENT, FORWARD_REF, MEMO, LAZY, CONTEXT] =
 	["transitional.element", "portal", "fragment", "forward_ref", "memo", "lazy", "context"].map(x=>Symbol.for(`react.${x}`));
 
-export const Fragment = FRAGMENT;
-export const ViewTransition = Lilact.Profiler;
+// The components that are symbols in React. The other renderers, and some libraries, look for them.
+const { types } = Lilact.foreign;
 
-export class Suspense extends Lilact.Suspense
+function makeType(name, entity)
 {
-	static defaultProps = { minDelay: 0, minShowTime: 0 };
+	const type = Symbol.for(`react.${name}`);
+	types[type.description] = entity;
+	return type;
 }
+
+export const Fragment = makeType("fragment", Lilact.Fragment);
+export const StrictMode = makeType("strict_mode", Lilact.StrictMode);
+export const Profiler = makeType("profiler", Lilact.Profiler);
+export const Activity = makeType("activity", Lilact.Activity);
+export const ViewTransition = makeType("view_transition", Lilact.Profiler);
+export const Suspense = makeType("suspense", class Suspense extends Lilact.Suspense {
+	static defaultProps = { minDelay: 0, minShowTime: 0 };
+});
 
 function makeElement(type, key, props, $$typeof = ELEMENT)
 {
 	if(type===Lilact.Fragment) type = FRAGMENT;
-	const entity = type===FRAGMENT? Lilact.Fragment : type?.own_provider ?? type;
+	const entity = typeof(type)==='symbol'? types[type.description] : type?.own_provider ?? type;
 
 	return { $$typeof, type, key, props, entity, [CORE]: null };
 }
+
+// Some libraries don't use createElement, and make the same objects as React by themselves
+Lilact.foreign.adopt = element=>element.$$typeof===ELEMENT? makeElement(element.type, element.key, element.props) : undefined;
 
 const keyFrom = key=>key===undefined || key===null? null : String(key);
 
@@ -181,6 +191,25 @@ export function Component(props, context)
 	this[CORE].is_react = true;
 }
 
+// What the libraries read from the inner parts of React, to give the contexts of the page to the components of another renderer.
+const fiberOf = core=>core && (core.fiber ??= {
+	get type() { return core.entity?.context ?? core.entity; },
+	get stateNode() { return core.element ?? core.component; },
+	get memoizedState() { return core.hooks?.reduceRight((next, { id })=>({ memoizedState: id, next }), null); },
+	get return() { return fiberOf(core.parent); },
+	get child() {
+		if(core.outlet) return fiberOf(core.outlet[0]);
+		const [current] = Lilact.default.current_component; // it is being rendered, and is not in its parent yet
+		return current===core? undefined : fiberOf(current);
+	},
+	get sibling() {
+		const list = core.parent?.outlet;
+		return fiberOf(list?.[list.indexOf(core)+1]);
+	}
+});
+
+const own = name=>function(value) { Object.defineProperty(this, name, { value, writable: true, configurable: true }); };
+
 const member = name=>({ configurable: true, get() { return this[CORE][name]; }, set(value) { this[CORE][name] = value; } });
 
 Object.defineProperties(Component.prototype, {
@@ -188,13 +217,24 @@ Object.defineProperties(Component.prototype, {
 	state: member("state"),
 	context: member("context"),
 	isReactComponent: { value: {} },
-	displayName: { configurable: true, get() { return this.constructor.displayName || this.constructor.name || "Component"; }, set(value) {
-		Object.defineProperty(this, "displayName", { value, writable: true, configurable: true });
-	} }
+	displayName: { configurable: true, get() { return this.constructor.displayName || this.constructor.name || "Component"; }, set: own("displayName") },
+	_reactInternals: { configurable: true, get() { return fiberOf(this[CORE]); }, set: own("_reactInternals") }
 });
 
 const { setState, forceUpdate, scheduleUpdate } = Lilact.Component.prototype;
-Object.assign(Component.prototype, { setState, forceUpdate, scheduleUpdate });
+Object.assign(Component.prototype, {
+	scheduleUpdate,
+
+	// the other renderers give their own updater
+	setState(state, callback) {
+		if(this.updater) this.updater.enqueueSetState(this, state, callback, "setState");
+		else setState.call(this, state, callback);
+	},
+	forceUpdate(callback) {
+		if(this.updater) this.updater.enqueueForceUpdate(this, callback, "forceUpdate");
+		else forceUpdate.call(this, callback);
+	}
+});
 
 export function PureComponent(props, context)
 {
@@ -227,7 +267,7 @@ export function lazy(load)
 
 	const Lazy = props=>{
 		request ??= load();
-		const loaded = Lilact.use(request);
+		const loaded = use(request);
 		return createElement(loaded?.default ?? loaded, props);
 	};
 	return Object.assign(Lazy, { $$typeof: LAZY });
@@ -235,17 +275,43 @@ export function lazy(load)
 
 export function createContext(value)
 {
-	return Object.assign(Lilact.createContext(value), { $$typeof: CONTEXT });
+	const context = Lilact.createContext(value);
+	context.own_provider.context = context;
+	return Object.assign(context, {
+		$$typeof: CONTEXT,
+		Provider: context,
+		Consumer: ({ children })=>children(useContext(context)),
+		_currentValue: value, // these are for the other renderers
+		_currentValue2: value
+	});
 }
 
 
-// Hooks that are different
+// Hooks
 
-export const useRef = value=>Lilact.useRef(value);
+// The renderers that are made with react-reconciler, like react-konva and react-three-fiber, put their own hooks in H.
+const internals = { H: null, A: null, T: null, S: null };
+export { internals as __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE };
 
-export const useDebugValue = ()=>{};
+const isOther = ()=>internals.H && !Lilact.default.current_component[0];
 
-export function useActionState(action, initial)
+const makeHook = (name, own = Lilact[name])=>(...args)=>isOther()? internals.H[name](...args) : own(...args);
+
+const hooks = {
+	useActionState: makeHook("useActionState", useOwnActionState), useDebugValue: makeHook("useDebugValue", ()=>{}),
+	useRef: makeHook("useRef", value=>Lilact.useRef(value))
+};
+for(const name of [
+	"use", "useCallback", "useContext", "useDeferredValue", "useEffect", "useEffectEvent", "useId", "useImperativeHandle", "useInsertionEffect",
+	"useLayoutEffect", "useMemo", "useOptimistic", "useReducer", "useState", "useSyncExternalStore", "useTransition"
+]) hooks[name] = makeHook(name);
+
+export const {
+	use, useActionState, useCallback, useContext, useDebugValue, useDeferredValue, useEffect, useEffectEvent, useId, useImperativeHandle,
+	useInsertionEffect, useLayoutEffect, useMemo, useOptimistic, useReducer, useRef, useState, useSyncExternalStore, useTransition
+} = hooks;
+
+function useOwnActionState(action, initial)
 {
 	const [state, setState] = useState(()=>initial);
 	const [is_pending, start] = useTransition();
@@ -270,6 +336,8 @@ export { useActionState as useFormState }; // its older name, in react-dom
 /** For what is made by the compiler of React, that imports it from react/compiler-runtime. */
 export function c(size)
 {
+	if(isOther()) return internals.H.useMemoCache(size);
+
 	const values = useRef(null);
 	return values.current ??= Array(size).fill(Symbol.for("react.memo_cache_sentinel"));
 }
@@ -387,18 +455,13 @@ export const requestFormReset = form=>{ form.reset(); };
 const ignore = ()=>{};
 export { ignore as addTransitionType, ignore as preconnect, ignore as prefetchDNS, ignore as preinit, ignore as preinitModule, ignore as preload, ignore as preloadModule };
 
-const React = {
-	version, Children, Component, Fragment, PureComponent, Suspense, ViewTransition, addTransitionType: ignore, cache, cacheSignal,
-	captureOwnerStack, cloneElement, createContext, createElement, createPortal, createRoot, forwardRef, hydrateRoot, isValidElement, jsx,
-	jsxs: jsx, jsxDEV: jsx, lazy, memo, preconnect: ignore, prefetchDNS: ignore, preinit: ignore, preinitModule: ignore, preload: ignore,
-	preloadModule: ignore, requestFormReset, unstable_batchedUpdates, useActionState, useDebugValue, useFormState: useActionState, useRef
+const { act, createRef, findDOMNode, flushSync, startTransition, useFormStatus } = Lilact;
+
+export default {
+	...hooks, version, Activity, Children, Component, Fragment, Profiler, PureComponent, StrictMode, Suspense, ViewTransition, act,
+	addTransitionType: ignore, cache, cacheSignal, captureOwnerStack, cloneElement, createContext, createElement, createPortal, createRef,
+	createRoot, findDOMNode, flushSync, forwardRef, hydrateRoot, isValidElement, jsx, jsxs: jsx, jsxDEV: jsx, lazy, memo, preconnect: ignore,
+	prefetchDNS: ignore, preinit: ignore, preinitModule: ignore, preload: ignore, preloadModule: ignore, requestFormReset, startTransition,
+	unstable_batchedUpdates, useFormState: useActionState, useFormStatus,
+	__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: internals
 };
-
-// the ones that are the same in Lilact
-for(const name of [
-	"Activity", "Profiler", "StrictMode", "act", "createRef", "findDOMNode", "flushSync", "startTransition", "use", "useCallback", "useContext",
-	"useDeferredValue", "useEffect", "useEffectEvent", "useFormStatus", "useId", "useImperativeHandle", "useInsertionEffect", "useLayoutEffect",
-	"useMemo", "useOptimistic", "useReducer", "useState", "useSyncExternalStore", "useTransition"
-]) React[name] = Lilact[name];
-
-export default React;

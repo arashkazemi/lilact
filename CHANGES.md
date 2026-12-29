@@ -1,5 +1,36 @@
 # Changes
 
+## 1.4.7
+
+The 100 UI libraries that are used the most were tested with React and with Lilact. In 1.4.6, 92 of them were the same. Now all of them are.
+
+**Libraries of React**
+
+- **`react-three-fiber` and `react-konva` work.** They have renderers of their own, that are made with `react-reconciler`. Their components can
+  use the hooks of React, and the contexts of the page.
+- The elements that a library makes by itself, without `createElement`, are drawn. `markdown-to-jsx` needs this.
+- `Suspense`, `StrictMode`, `Profiler` and `Activity` of `lilact/react` are symbols, as in React.
+- What a library adds to an element stays in its place, and the new elements are put after it, as in React.
+  `AG Grid`, `react-map-gl` and `Recharts` had them in another order.
+
+**Speed**
+
+- **Reordering a list moves the fewest possible elements.** Swapping two of 1,000 rows takes 3 ms instead of 23. React needs 25.
+- The scripts of a large tree take about 20% less time to update it, and 15% less to draw it. The hot reload doesn't keep a list of all the
+  components anymore.
+
+**The same as in React**
+
+- If a component waits for a promise and there is no `Suspense` above it, the page stays as it is until it is ready. It was an error.
+- Calling a hook in an event or an effect gives a clear error. `useContext` and `use` gave the default value of the context there.
+- `selected`, `checked`, `multiple` and `muted` aren't written in the elements that don't have them. In `lilact/react`, this is also the case for
+  every attribute that isn't known and is `true`.
+
+**Tests and examples**
+
+- `npm run test:libraries` has 132 pages, that use more than 180 packages. There are new tests for all of the above.
+- The flowers of [`examples/cdn.html`](examples/cdn.html) have the petals of the icon of Lilact.
+
 ## 1.4.6
 
 This version is only about quality. The API is the same, and it follows React in many more details.

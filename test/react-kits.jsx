@@ -2,7 +2,7 @@
 	Large collections of components that are made for React, used by the mouse and the keyboard. See react.mjs. Each one has a
 	component, and what is done with it.
 */
-import React, { useState } from "react";
+import React, { Component, Suspense, createContext, use, useContext, useEffect, useReducer, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Menu from "@radix-ui/react-dropdown-menu";
@@ -17,9 +17,30 @@ import { Link, MemoryRouter, Route, Routes, useParams } from "react-router";
 import Select from "react-select";
 import { AnimatePresence, motion } from "framer-motion";
 import { CSSTransition, TransitionGroup } from "react-transition-group";
+import { FiberProvider } from "its-fine";
+import { Layer, Rect, Stage, Text } from "react-konva";
 
 const fruits = ["Apple", "Banana", "Cherry"];
 const options = fruits.map(x => ({ value: x, label: x }));
+
+const Color = createContext("none");
+
+const Counter = ({ n }) => {
+	const [count, add] = useReducer(x => x + 1, 0);
+	const [is_ready, setReady] = useState(false);
+	const color = useContext(Color);
+	useEffect(() => { setReady(true); return () => {}; }, []);
+	return <><Rect width={10} height={10} onClick={add}/><Text text={`${n} ${count} ${is_ready}`} fill={color}/></>;
+};
+
+class OldText extends Component {
+	state = { count: 0 };
+	componentDidMount() { this.setState({ count: 1 }); }
+	render() { return <Text text={`class ${this.state.count} ${this.props.n}`}/>; }
+}
+
+const loading = new Promise(resolve => setTimeout(resolve, 50, "loaded"));
+const Loaded = () => <Text text={use(loading)}/>;
 
 const kits = {
 	"Radix: a dialog": [() => (
@@ -60,6 +81,22 @@ const kits = {
 		const Page = () => <Markdown>{`# Page *${useParams().id}*\n\n- a\n- b`}</Markdown>;
 		return <MemoryRouter><Link to="/page/5">go</Link><Routes><Route path="/" element="home"/><Route path="/page/:id" element={<Page/>}/></Routes></MemoryRouter>;
 	}, [["click", "text=go"]]],
+
+	// It has a renderer of its own, that is made with react-reconciler. What it draws in the canvas is written in the page.
+	"react-konva: the components of another renderer": [() => {
+		const [n, setN] = useState(1);
+		const [drawn, setDrawn] = useState("");
+		const stage = useRef(null);
+		const show = () => setDrawn(stage.current.find("Text").map(x => `${x.text()} ${x.fill()}`).join(", "));
+		return <Color.Provider value={n % 2 ? "red" : "blue"}>
+			<button id="next" onClick={() => setN(n + 1)}>{n}</button><button id="show" onClick={show}>{drawn}</button>
+			<button id="press" onClick={() => stage.current.findOne("Rect").fire("click")}>press</button>
+			<FiberProvider><Stage ref={stage} width={100} height={50}><Layer>
+				<Counter n={n}/><OldText n={n}/>{n < 3 && <Text text="first"/>}
+				<Suspense fallback={<Text text="wait"/>}><Loaded/></Suspense>
+			</Layer></Stage></FiberProvider>
+		</Color.Provider>;
+	}, [["click", "#show"], ["click", "#press"], ["click", "#show"], ["click", "#next"], ["click", "#show"], ["click", "#next"], ["click", "#show"]]],
 
 	"framer-motion and react-transition-group": [() => {
 		const [list, setList] = useState(fruits);

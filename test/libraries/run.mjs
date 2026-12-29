@@ -4,7 +4,7 @@
 		npm run test:libraries                       # all of them
 		node test/libraries/run.mjs grommet cmdk     # the ones that have one of these in their name
 
-	Each file of `cases` has an App, and the steps that are done with it. The packages have a size of about 1.6 GB, so they are not
+	Each file of `cases` has an App, and the steps that are done with it. The packages have a size of about 3 GB, so they are not
 	among the ones of Lilact, and this isn't a part of `npm test`.
 */
 import fs from "node:fs";
@@ -19,10 +19,9 @@ const dist = path.join(folder, "../../dist");
 const only = process.argv.slice(2);
 const names = fs.readdirSync(path.join(folder, "cases")).map(x => x.replace(/\.jsx$/, "")).filter(x => !only.length || only.some(y => x.includes(y)));
 
-// What is different, and why it doesn't matter
-const known = {
-	"recharts": "The portals that are in the elements of its component have another place among them.",
-};
+// The 100 UI libraries that were downloaded the most from npm in the last week of 2026, with their millions of downloads and their
+// file in `cases`. A family of packages is counted once. react-quill is tested by its newer copy, as it doesn't run in React 19.
+const top = JSON.parse(fs.readFileSync(path.join(folder, "top-100.json")));
 
 const throughLilact = {
 	name: "lilact",
@@ -35,12 +34,15 @@ const throughLilact = {
 const bundle = async (name, plugins) => (await esbuild.build({
 	stdin: { contents: `import { createRoot } from "react-dom/client"; import * as test from "./cases/${name}.jsx"; window.test = test; createRoot(document.getElementById("app")).render(<test.App/>);`, loader: "jsx", resolveDir: folder },
 	absWorkingDir: folder, bundle: true, format: "esm", write: false, minify: true, jsx: "automatic", logLevel: "silent",
-	define: { "process.env.NODE_ENV": '"production"' }, loader: { ".css": "empty" }, plugins,
+	define: { "process.env.NODE_ENV": '"production"' }, loader: { ".css": "empty", ".ttf": "empty", ".woff2": "empty" }, plugins,
 })).outputFiles[0].text;
 
 const actions = {
 	click: (page, { click }) => page.click(click, { timeout: 3000 }),
 	send: (page, { send }) => page.dispatchEvent(send, "click"), // for what has no size without its styles
+	doubleClick: (page, { doubleClick }) => page.dblclick(doubleClick, { timeout: 3000 }),
+	rightClick: (page, { rightClick }) => page.click(rightClick, { button: "right", timeout: 3000 }),
+	select: (page, { select, value }) => page.selectOption(select, value, { timeout: 3000 }),
 	fill: (page, { fill, text }) => page.fill(fill, text, { timeout: 3000 }),
 	hover: (page, { hover }) => page.hover(hover, { timeout: 3000 }),
 	focus: (page, { focus }) => page.focus(focus, { timeout: 3000 }),
@@ -69,6 +71,7 @@ function look()
 		const attributes = [...node.attributes].map(({ name, value }) => [
 			name, name === "style" ? node.style.cssText : name === "class" ? [...new Set(value.split(/ +/))].sort().join(" ") : value
 		]).filter(([name, value]) => value || name !== "style" && name !== "class");
+		if (node.tagName === "CANVAS") attributes.push(["drawn", node.toDataURL().slice(-60)]);
 		const value = /^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName) ? ` with ${node.value}` : "";
 
 		return `<${node.localName}${attributes.map(([name, x]) => ` ${name}=${JSON.stringify(x)}`).sort().join("")}${value}>${[...node.childNodes].map(textOf).join("")}</>`;
@@ -79,6 +82,7 @@ function look()
 // The ids that are made by the libraries
 const withoutIds = text => text
 	.replace(/_r_[0-9a-z]+_|:r\w+:|«r\w+»|N\d+(?![0-9A-Za-z])|(?<=_)n\d+\b/g, "ID")
+	.replace(/(data-message-id|_echarts_instance_)="[^"]*"/g, "$1").replace(/"[\w-]{21}-/g, '"ID-')
 	.replace(/(ID|react-aria-?)\d+/g, "$1")
 	.replace(/(mantine|radix|floating-ui|downshift|headlessui|rc_unique|recharts|DndDescribedBy|DndLiveRegion|sc)-[\w:-]+/g, "$1-ID");
 
@@ -133,17 +137,18 @@ await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const browser = await playwright.chromium.launch();
 
 const waiting = [...names];
-let failed = 0;
+const failed = new Set;
 
 await Promise.all(Array.from({ length: 4 }, async () => {
 	for (let name; name = waiting.shift(); ) {
 		const difference = await compare(name) && await compare(name); // some of the animations depend on how busy the machine is
-		if (difference && !known[name]) failed++;
-		console.log(!difference ? `pass  ${name}` : known[name] ? `known ${name}: ${known[name]}` : `FAIL  ${name}\n      ${difference}`);
+		if (difference) failed.add(name);
+		console.log(difference ? `FAIL  ${name}\n      ${difference}` : `pass  ${name}`);
 	}
 }));
 
-console.log(`\n${names.length - failed} passed, ${failed} failed`);
+console.log(`\n${names.length - failed.size} passed, ${failed.size} failed`);
+if (!only.length) console.log(`${top.filter(([, , name]) => !failed.has(name)).length} of the ${top.length} most used UI libraries work as they do in React`);
 await browser.close();
 server.close();
-process.exitCode = failed ? 1 : 0;
+process.exitCode = failed.size ? 1 : 0;

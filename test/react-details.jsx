@@ -120,6 +120,25 @@ export const details = {
 		pages.keep(0);
 	},
 
+	async "Suspense: without one, the page stays as it is until it is ready"({ draw, log, wait, root }) {
+		const { Part } = makeParts(log);
+		const loaded = [];
+		let setPage;
+		const Page = () => {
+			const [page, set] = useState(0);
+			setPage = set;
+			return <Part name="page" value={page}>{page ? use(loaded[page] ??= page < 3 ? later(`page ${page}`, 60) : Promise.reject(new Error("refused"))) : "none"}</Part>;
+		};
+		await draw(<main><Part name="before"/><Page/></main>);
+		for (const page of [1, 2, 3]) {
+			setPage(page); await wait(20);
+			log("|", page, root.textContent);
+			await wait(150);
+			log(root.textContent);
+			if (page === 2) await draw(<Boundary><Page/></Boundary>);
+		}
+	},
+
 	async "effects: the children are first, also when they are updated separately"({ draw, log, wait }) {
 		const setters = [];
 		const Node = ({ name, children }) => {
@@ -284,6 +303,45 @@ export const details = {
 			<button onClick={() => log("button")}/>
 		</div>;
 		for (const stop of [false, true]) { log("|", stop); await draw(<App stop={stop}/>); root.querySelector("button").click(); }
+	},
+
+	async "places: what others add to an element stays in its place"({ draw, root }) {
+		const App = ({ list, children }) => <><ul>{[...list].map(x => <li key={x}>{x}</li>)}{children}</ul></>;
+		await draw(<App list=""/>);
+		const add = () => { const node = document.createElement("u"); root.querySelector("ul").append(node); };
+		add();
+		for (const list of ["ab", "abc", "xabc", "xaybc", "c", "", "ab"]) { await draw(<App list={list}/>); if (list === "abc" || list === "c") add(); }
+		await draw(<App list="b">text</App>); add(); await draw(<App list="b">other text</App>);
+		await draw(<App list="">{createPortal(<b/>, root.querySelector("ul"))}<i/></App>);
+		await draw(<App list="a">{createPortal(<b/>, root.querySelector("ul"))}<i/></App>);
+	},
+
+	async "places: a list in any order"({ draw, root }) {
+		const Pair = ({ x }) => <>{x}<i>{x}</i></>;
+		const App = ({ list }) => <ul>{[...list].map((x, i) => x === "b" || x === "e" ? <Pair key={x} x={x}/> : x === "-" ? "text" : <li key={x}><input defaultValue={x}/></li>)}</ul>;
+		let seed = 7;
+		const random = n => (seed = seed * 16807 % 2147483647) % n;
+		for (let i = 0; i < 40; i++) {
+			const list = [..."abcdefgh-"].sort(() => random(3) - 1).slice(0, 2 + random(8)).join("");
+			await draw(<App list={list}/>);
+		}
+		await draw(<App list="abcdefgh"/>);
+		root.querySelectorAll("input")[2].focus();
+		await draw(<App list="hgfedcba"/>);
+	},
+
+	async "hooks: they can't be called in an event or an effect"({ draw, log, click }) {
+		const Theme = createContext("a");
+		const calls = { useState, useContext: () => useContext(Theme), use: () => use(Theme), useEffect: () => useEffect(() => {}) };
+		const attempt = where => { for (const [name, call] of Object.entries(calls)) try { call(); log(where, name); } catch { log(where, name, "error"); } };
+		const App = () => { useEffect(() => attempt("effect"), []); return <button onClick={() => attempt("event")}/>; };
+		await draw(<App/>);
+		await click("button");
+	},
+
+	async "elements: flags that the browser doesn't know, or that belong to other elements"({ draw }) {
+		await draw(<><p hidden download draggable selected checked multiple muted data-a aria-hidden contentEditable/><option selected/><video muted loop/></>);
+		await draw(<><p hidden={false} download={false} draggable={false} data-a={false} aria-hidden={false}/><option selected={false}/><video muted={false} loop={false}/></>);
 	},
 
 	async "elements: cloneElement with what isn't given"({ draw, log }) {

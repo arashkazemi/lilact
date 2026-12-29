@@ -25,7 +25,7 @@ If you find Lilact useful, please consider sponsoring. Your support funds ongoin
 
 ## Overview
 
-`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `186kb` minified and around `68kb` gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The [bundled projects](#without-the-transpiler) can leave out the last two, and use a version that is around `116kb` minified and `42kb` gzipped. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
+`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `189kb` minified and around `69kb` gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The [bundled projects](#without-the-transpiler) can leave out the last two, and use a version that is around `119kb` minified and `43kb` gzipped. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
 
 Its speed is close to the speed of React, see [Speed](#speed).
 
@@ -482,7 +482,7 @@ The tests draw the same components with React 19 and with `Lilact`, and compare 
 
 - The dependencies of the hooks can also be an object.
 
-**Not available:** concurrent rendering, the rendering on the server, and the renderers that use the inner parts of React, like `react-konva`.
+**Not available:** concurrent rendering, and the rendering on the server.
 
 Most of these don't matter for your own components, but the libraries that are made for React depend on some of them. So there is a separate entry for them:
 
@@ -490,7 +490,7 @@ Most of these don't matter for your own components, but the libraries that are m
 
 ## Libraries of React
 
-`lilact/react` takes the place of `react` and `react-dom`, for the libraries that are made for React. It is only `5kb` gzipped, as it uses the same `Lilact` with the elements, `children`, keys, refs, classes, forms and events of React.
+`lilact/react` takes the place of `react` and `react-dom`, for the libraries that are made for React. It is only `6kb` gzipped, as it uses the same `Lilact` with the elements, `children`, keys, refs, classes, forms and events of React.
 
 With `lilact-bundler`, add `--react`:
 
@@ -549,16 +549,18 @@ An import map can do the same in the page. This is for the libraries that only h
 These are in the tests, and are compared with React 19 after every step:
 
 - `zustand`, `jotai`, `@tanstack/react-query`, `react-hook-form`, `react-redux`, `mobx-react-lite`, `swr`, `react-error-boundary`
-- `MUI`, `Radix UI`, `Headless UI`, `react-select`, `react-router`, `react-markdown`, `framer-motion`, `react-transition-group`
+- `MUI`, `Radix UI`, `Headless UI`, `react-select`, `react-router`, `react-markdown`, `framer-motion`, `react-transition-group`, `react-konva`
 
-`npm run test:libraries` does the same with about 80 packages, and GitHub runs it every week. They are listed in [`test/libraries/package.json`](https://github.com/arashkazemi/lilact/blob/HEAD/test/libraries/package.json):
+`npm run test:libraries` does the same with more than 180 packages, and GitHub runs it every week. The [100 UI libraries](https://github.com/arashkazemi/lilact/blob/HEAD/test/libraries/top-100.json) that are downloaded the most from npm are among them, and all of them draw the same pages with both. Each one is only used in its main ways, so please report what doesn't work.
 
-- **Components:** `antd`, `Mantine`, `Chakra UI`, `Fluent UI`, `React Aria`, `Ariakit`, `Base UI`, `Radix Themes`, `Blueprint`, `Grommet`, `PrimeReact`, `react-bootstrap`, `cmdk`, `vaul`, `sonner`, and others for dates, sliders, carousels and tooltips
-- **Data and forms:** `@tanstack/react-table`, `@tanstack/react-virtual`, `@tanstack/react-form`, `@tanstack/react-router`, `Apollo`, `urql`, `formik`, `react-final-form`, `xstate`, `effector`, `valtio`, `nanostores`
-- **Editors, charts and movement:** `Lexical`, `Slate`, `Tiptap`, `Recharts`, `Victory`, `nivo`, `React Flow`, `dnd-kit`, `react-dnd`, `motion`, `react-spring`
-- **Others:** `styled-components`, `emotion`, `react-i18next`, `react-helmet-async`
+- **Components:** `Radix UI`, `MUI` and `MUI X`, `antd`, `Mantine`, `Chakra UI`, `Fluent UI`, `React Aria`, `Ariakit`, `Base UI`, `Blueprint`, `Grommet`, `PrimeReact`, `Sanity UI`, `react-bootstrap`, `cmdk`, `vaul`, `sonner`, and others for dates, sliders, carousels, uploads and tooltips
+- **Tables, data and forms:** `@tanstack/react-table`, `@tanstack/react-virtual`, `@tanstack/react-form`, `@tanstack/react-router`, `AG Grid`, `react-virtuoso`, `Apollo`, `urql`, `formik`, `react-final-form`, `xstate`, `effector`, `valtio`, `nanostores`
+- **Editors:** `Lexical`, `Slate`, `Tiptap`, `Monaco`, `CodeMirror`, `Quill`, `Excalidraw`
+- **Charts, maps and drawings:** `Recharts`, `Victory`, `nivo`, `visx`, `ECharts`, `Chart.js`, `React Flow`, `Leaflet`, `MapLibre`, `react-konva`, `react-three-fiber`
+- **Movement:** `motion`, `react-spring`, `dnd-kit`, `react-dnd`, `@hello-pangea/dnd`, `@use-gesture/react`, `lottie-react`, `Remotion`
+- **Others:** `styled-components`, `emotion`, `react-i18next`, `react-helmet-async`, and the sets of icons
 
-They draw the same pages with both, except that in `Recharts` the tooltip is after the chart and not before it.
+The renderers that are made with `react-reconciler`, like the ones of `react-konva` and `react-three-fiber`, use the hooks and the contexts of the page as they do in React.
 
 The known differences are:
 
@@ -572,21 +574,22 @@ The known differences are:
 
 `npm run benchmark` does the same things with React 19 and with `Lilact`, in Chromium. These are the medians in milliseconds, with the layout of the page, on a server with a 2.3 GHz processor. A usual computer is faster, but the ratios are similar.
 
-| | React 19.3 | Lilact 1.4.6 |
+| | React 19.3 | Lilact 1.4.7 |
 | --- | --- | --- |
-| Create 1,000 rows | 22 | 24 |
-| Replace all of them | 28 | 30 |
-| Add 1,000 rows | 25 | 27 |
-| Change every 10th row | 7.0 | 7.2 |
-| Select a row | 0.4 | 0.6 |
-| Swap two rows, or reverse all of them | 22 | 19 |
-| Remove a row | 2.4 | 2.7 |
-| Remove all of them | 8.1 | 8.2 |
-| Draw a tree of 1,800 components with hooks | 10 | 14 |
-| Update all of them | 8.4 | 12 |
+| Create 1,000 rows | 26 | 28 |
+| Replace all of them | 32 | 34 |
+| Add 1,000 rows | 29 | 31 |
+| Change every 10th row | 7.3 | 7.4 |
+| Select a row | 0.4 | 0.5 |
+| Swap two rows | 26 | 3.4 |
+| Reverse the rows | 26 | 25 |
+| Remove a row | 2.3 | 2.6 |
+| Remove all of them | 9.8 | 8.8 |
+| Draw a tree of 1,800 components with hooks | 14 | 16 |
+| Update all of them | 11 | 12 |
 | Memory of 10,000 rows, in MB | 16 | 23 |
 
-They can change by 10% from one run to another. So the lists are about as fast as in React, and the large trees of components take about 40% longer. Use `memo` for the items of long lists, as in React.
+They can change by 10% from one run to another. So the lists are about as fast as in React, and faster when they are reordered. The large trees of components take up to a third longer. Use `memo` for the items of long lists, as in React.
 
 ---
 
@@ -604,7 +607,7 @@ npm run build:dist    # makes the files of dist
 npm test              # builds it, and runs the tests in Chromium
 npm run build         # makes them, the examples and the docs
 npm run benchmark     # compares the speed with React
-npm run test:libraries # compares about 80 libraries. It installs them first, and they need 1.6 GB.
+npm run test:libraries # compares the libraries. It installs them first, and they need 3 GB.
 ```
 
 To see the examples, run `npm run build` and `npm run examples`. The page of the examples is in `examples/app`, and each example is a file in `examples/demos`. To add one, put it there and in the list of `examples/app/demos.jsx`.

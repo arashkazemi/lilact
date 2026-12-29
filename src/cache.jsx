@@ -57,39 +57,22 @@ export function resolveHotEntity(entity) {
 	return typeof entity === "function" ? hotEntityTokens.get(entity)?.latest ?? entity : entity;
 }
 
-const componentInstances = new Map();
+/** The roots that are in use. The components that should be replaced are looked for in them. */
+export const mounted_roots = new Set();
 
-export function registerComponentCore(core) {
-	const entity = getComponentEntity(core.entity);
+// The cores of each of the entities, that are in the page now
+function findInstances(entities) {
+	const instances = new Map([...entities].map(entity => [entity, []]));
 
-	if (typeof entity !== "function") return;
-
-	let instances = componentInstances.get(entity);
-
-	if (!instances) {
-		instances = new Set();
-		componentInstances.set(entity, instances);
-	}
-
-	instances.add(core);
-	core.registered_entity = entity;
-}
-
-export function unregisterComponentCore(core) {
-	const entity = core.registered_entity;
-	if (!entity) return;
-
-	const instances = componentInstances.get(entity);
-
-	if (instances) {
-		instances.delete(core);
-
-		if (instances.size === 0) {
-			componentInstances.delete(entity);
+	const visit = cores => {
+		for (const core of cores) {
+			instances.get(getComponentEntity(core.entity))?.push(core);
+			if (core.outlet) visit(core.outlet);
 		}
-	}
+	};
+	visit(mounted_roots);
 
-	core.registered_entity = undefined;
+	return instances;
 }
 
 // The elements of a component are matched with the ones of its newer code.
@@ -135,9 +118,7 @@ function replaceComponentEntity(componentCore, nextEntity) {
 		component.render = newEntity.bind(component);
 	}
 
-	unregisterComponentCore(componentCore);
 	componentCore.entity = newEntity;
-	registerComponentCore(componentCore);
 	componentCore.must_render = true;
 	componentCore.is_refreshing = true;
 
@@ -148,6 +129,7 @@ function replaceComponentEntity(componentCore, nextEntity) {
 export function replaceAllComponentInstances(replacements)
 {
 	const updated = new Set();
+	const instances = findInstances([...replacements].map(([oldEntity]) => getComponentEntity(oldEntity)));
 	let count = 0;
 
 	for (let [oldEntity, newEntity] of replacements) {
@@ -164,7 +146,7 @@ export function replaceAllComponentInstances(replacements)
 
 		shareToken(oldEntity, newEntity, true);
 
-		for (const core of [...componentInstances.get(oldEntity) ?? []]) {
+		for (const core of instances.get(oldEntity)) {
 			// what doesn't have an element of its own is arranged by its container
 			updated.add(core.container || core);
 
@@ -196,20 +178,25 @@ let round_num = 0;
 const NOTHING = [];
 
 /** Finds the cores of what is in a component again, when it is rendered. */
-export class CorePicker
+class CorePicker
 {
 	owner;
 	cores;           // the ones of the previous render, in their order
-	picked = NOTHING; // the ones of this render
-	round = ++round_num;
-	position = 0;    // the one that is expected next, when the order isn't changed
+	count;           // how many of them are picked in the same order, from the first one
+	picked;          // all the ones of this render. it is only made when they are not the same as before.
+	round;
+	position;        // the one that is expected next, when the order isn't changed
 	places;          // where the ones with the same key are. it is only made when the order is changed.
 	has_twins;       // whether some of them have the same key, by mistake
 
-	constructor(owner, cores)
+	begin(owner, cores)
 	{
 		this.owner = owner;
 		this.cores = cores;
+		this.round = ++round_num;
+		this.count = this.position = 0;
+		this.picked = this.places = this.has_twins = undefined;
+		return this;
 	}
 
 	/**
@@ -226,30 +213,42 @@ export class CorePicker
 	 */
 	pick(key, is_keyed, list, index, entity, is_reloading, make, element)
 	{
-		const { cores, round } = this;
+		const { cores, round, position } = this;
 		const is_ordered = is_keyed || is_reloading;
 
 		entity = resolveHotEntity(entity);
 
-		let place = this.position;
-		let core = cores[place];
+		let core = cores[position];
 
 		const is_expected = core && core.round!==round && core.item_key===key && core.item_list===list && (is_ordered || core.item_index===index);
 
+		// usually nothing is changed
+		if (is_expected && core.entity===entity && !is_reloading && !this.has_twins && core.is_keyed===is_keyed) {
+			core.round = round;
+			if (core.item_index!==index) core.item_index = index;
+			this.position++;
+			this.add(core);
+			return core;
+		}
+
 		// the ones that are matched by their order may be before it
 		if (cores.length && (!is_expected || is_reloading || this.has_twins)) {
-			place = this.placesOf(key, is_keyed, list).find(i => {
+			const place = this.placesOf(key, is_keyed, list).find(i => {
 				const core = cores[i];
 				return core.round!==round && (is_ordered || core.item_index===index && core.item_list===list);
 			});
 			core = cores[place];
+			if (core) this.position = place;
 		}
 
 		if (core && (core.entity===entity || isCompatible(getComponentEntity(core.entity), entity, is_reloading))) {
-			this.position = place+1;
+			this.position++;
 			if (entity && core.entity!==entity) replaceComponentEntity(core, entity);
 		}
-		else core = make(element, this.owner);
+		else {
+			this.position = position;
+			core = make(element, this.owner);
+		}
 
 		core.item_key = key;
 		core.item_list = list;
@@ -258,10 +257,26 @@ export class CorePicker
 		core.round = round;
 		core.parent ??= this.owner;
 
-		if (this.picked===NOTHING) this.picked = [core]; // there is usually only one
-		else this.picked.push(core);
-
+		this.add(core);
 		return core;
+	}
+
+	add(core)
+	{
+		if (this.picked) this.picked.push(core);
+		else if (core===this.cores[this.count]) this.count++;
+		else this.picked = this.count? [...this.cores.slice(0, this.count), core] : [core];
+	}
+
+	/** The cores of this render, in their order. It is the same list if nothing is changed. */
+	end()
+	{
+		const { cores, count, picked } = this;
+		this.owner = this.cores = this.picked = this.places = undefined;
+		free_pickers.push(this); // there is one for every component that is rendered, so they are used again
+
+		if (picked) return picked.length>1? picked.slice() : picked; // an array that grows keeps some empty space
+		return count===cores.length? cores : cores.slice(0, count);
 	}
 
 	placesOf(key, is_keyed, list)
@@ -283,13 +298,6 @@ export class CorePicker
 		const places = this.places.get(placeKey(key, is_keyed, list)) ?? NOTHING;
 		return typeof(places)==='number'? [places] : places;
 	}
-
-	/** Whether the ones of this render are not the same, or are in another order. */
-	isChanged()
-	{
-		const { cores, picked } = this;
-		return picked.length!==cores.length || picked.some((x, i) => x!==cores[i]);
-	}
 }
 
 // The lists that are beside each other can have the same keys
@@ -297,3 +305,7 @@ function placeKey(key, is_keyed, list)
 {
 	return is_keyed && list && typeof(key)!=='object'? `${list}/${String(key)}` : key;
 }
+
+const free_pickers = [];
+
+export const takePicker = (owner, cores) => (free_pickers.pop() ?? new CorePicker).begin(owner, cores);
