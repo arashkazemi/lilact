@@ -12,7 +12,13 @@ export const jsxDEV: typeof jsx;
 export function cache<T extends Function>(callback: T): T;
 export function useActionState<S, P = FormData>(action: (state: S, payload: P) => S | Promise<S>, initial: S): [S, (payload: P) => void, boolean];
 export function requestFormReset(form: HTMLFormElement): void;
-export function hydrateRoot(container: Element | Document, element: Node): Root;
+export interface RootOptions {
+	onCaughtError?(error: unknown, info: { componentStack?: string; errorBoundary?: any }): void;
+	onUncaughtError?(error: unknown, info: { componentStack?: string }): void;
+	[option: string]: unknown; // the other ones of React are ignored
+}
+export function createRoot(container: Element | DocumentFragment | string, options?: RootOptions): Root;
+export function hydrateRoot(container: Element | Document, element: Node, options?: RootOptions): Root;
 export function unstable_batchedUpdates<T>(callback: (...args: any[]) => T, ...args: any[]): T;
 
 declare const React: typeof import("./react");

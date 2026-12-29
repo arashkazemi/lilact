@@ -3,7 +3,6 @@
 	Lilact
 	Copyright (C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>
 	All rights reserved.
-
 	BSD-2-Clause
 
 	Redistribution and use in source and binary forms, with or without
@@ -28,10 +27,7 @@
 
 */
 
-import Lilact from './lilact.jsx';
-
-
-import { CORE, COMPONENT, TEXT, MEMOIZED, FORWARDED } from "./symbols.jsx"
+import { CORE, COMPONENT, TEXT, FORWARDED } from "./symbols.jsx"
 
 
 const typeOf = (input) => {
@@ -45,7 +41,6 @@ const typeOf = (input) => {
 const isPlain = x => typeof x === "object" && x !== null && Object.getPrototypeOf(x) === Object.prototype && !(Symbol.toStringTag in x);
 
 
-
 // React API
 
 /**
@@ -55,10 +50,10 @@ const isPlain = x => typeof x === "object" && x !== null && Object.getPrototypeO
  * @returns {boolean}
  */
 export const isValidComponent = value => {
-  return Boolean(
-    value &&
-    value[CORE] !== undefined
-  );
+	return Boolean(
+		value &&
+		value[CORE] !== undefined
+	);
 };
 
 /**
@@ -78,13 +73,13 @@ export const isValidElement = isValidComponent
 export const findDOMNode = (component)=>{
 
 	/*
-	When a component renders to null or false, findDOMNode returns null. 
-	When a component renders to a string, findDOMNode returns a text DOM node containing that value. 
+	When a component renders to null or false, findDOMNode returns null.
+	When a component renders to a string, findDOMNode returns a text DOM node containing that value.
 
 	Note:
 
-	findDOMNode only works on mounted components (that is, components that have been placed in the DOM). 
-	If you try to call this on a component that has not been mounted yet (like calling findDOMNode() in 
+	findDOMNode only works on mounted components (that is, components that have been placed in the DOM).
+	If you try to call this on a component that has not been mounted yet (like calling findDOMNode() in
 	render() on a component that has yet to be created) an exception will be thrown.
 
 	Unlike React, in Lilact findDOMNode can also be used on function components.
@@ -98,10 +93,10 @@ export const findDOMNode = (component)=>{
  *
  * @param children - The nodes to group without adding an extra DOM element.
  */
-export function Fragment({children}) 
+export function Fragment({children})
 {
 	return children;
-};
+}
 Fragment.displayName = "Fragment";
 
 /**
@@ -170,12 +165,12 @@ export function createRef()
  * @param {Element} props.view - The DOM element that receives the children.
  * @param {any} props.children - What is put in it.
  */
-export function Portal({children, view}) 
+export function Portal({children, view})
 {
 	this[CORE].portal = view;
 
 	return children;
-};
+}
 Portal.displayName = "Portal";
 
 /**
@@ -186,162 +181,162 @@ Portal.displayName = "Portal";
  * - The texts and the numbers are given as they are.
  */
 export const Children = {
-  /**
-   * @param {any} x
-   * @returns {boolean}
-   */
-  _isNil(x) {
-    return x === null || x === undefined || typeof x === "boolean";
-  },
+	/**
+	 * @param {any} x
+	 * @returns {boolean}
+	 */
+	_isNil(x) {
+		return x === null || x === undefined || typeof x === "boolean";
+	},
 
-  /**
-   * Recursively flattens nested arrays into `out`, omitting what draws nothing.
-   * @param {Array<any>} out
-   * @param {any} input
-   */
-  _flattenInto(out, input) {
-    if (this._isNil(input)) return;
+	/**
+	 * Recursively flattens nested arrays into `out`, omitting what draws nothing.
+	 * @param {Array<any>} out
+	 * @param {any} input
+	 */
+	_flattenInto(out, input) {
+		if (this._isNil(input)) return;
 
-    if (typeof input !== "string" && input[Symbol.iterator]) {
-      for (const v of input) this._flattenInto(out, v);
-      return;
-    }
+		if (typeof input !== "string" && input[Symbol.iterator]) {
+			for (const v of input) this._flattenInto(out, v);
+			return;
+		}
 
-    out.push(input[TEXT] ?? input);
-  },
+		out.push(input[TEXT] ?? input);
+	},
 
-  /**
-   * Converts an iterable children collection into a flat array,
-   * omitting what draws nothing.
-   *
-   * @param {Iterable<any>} children
-   * @returns {Array<any>}
-   */
-  toArray(children) {
-    const out = [];
-    this._flattenInto(out, children);
-    return out;
-  },
+	/**
+	 * Converts an iterable children collection into a flat array,
+	 * omitting what draws nothing.
+	 *
+	 * @param {Iterable<any>} children
+	 * @returns {Array<any>}
+	 */
+	toArray(children) {
+		const out = [];
+		this._flattenInto(out, children);
+		return out;
+	},
 
-  /**
-   * Returns the number of the children that draw something (after flattening).
-   * @param {Iterable<any>} children
-   * @returns {number}
-   */
-  count(children) {
-    return this.toArray(children).length;
-  },
+	/**
+	 * Returns the number of the children that draw something (after flattening).
+	 * @param {Iterable<any>} children
+	 * @returns {number}
+	 */
+	count(children) {
+		return this.toArray(children).length;
+	},
 
-  /**
-   * Returns the single child from a children collection (after flattening & omitting nil),
-   * or throws if the remaining count is not exactly 1.
-   *
-   * @param {Iterable<any>} children
-   * @returns {any}
-   */
-  only(children) {
-    const arr = this.toArray(children);
-    if (arr.length !== 1) {
-      throw new Error(
-        arr.length === 0
-          ? "Expected exactly one child, but received none."
-          : "Expected exactly one child, but received more than one."
-      );
-    }
-    return arr[0];
-  },
+	/**
+	 * Returns the single child from a children collection (after flattening & omitting nil),
+	 * or throws if the remaining count is not exactly 1.
+	 *
+	 * @param {Iterable<any>} children
+	 * @returns {any}
+	 */
+	only(children) {
+		const arr = this.toArray(children);
+		if (arr.length !== 1) {
+			throw new Error(
+				arr.length === 0
+					? "Expected exactly one child, but received none."
+					: "Expected exactly one child, but received more than one."
+			);
+		}
+		return arr[0];
+	},
 
-  /**
-   * Maps over children (after flattening & omitting nil).
-   *
-   * @param {Iterable<any>} children
-   * @param {(child:any, index:number)=>any} fn
-   * @returns {Array<any>}
-   */
-  map(children, fn) {
-    const arr = this.toArray(children);
-    const out = [];
-    for (let i = 0; i < arr.length; i++) out.push(fn(arr[i], i));
-    return out;
-  },
+	/**
+	 * Maps over children (after flattening & omitting nil).
+	 *
+	 * @param {Iterable<any>} children
+	 * @param {(child:any, index:number)=>any} fn
+	 * @returns {Array<any>}
+	 */
+	map(children, fn) {
+		const arr = this.toArray(children);
+		const out = [];
+		for (let i = 0; i < arr.length; i++) out.push(fn(arr[i], i));
+		return out;
+	},
 
-  /**
-   * Iterates over children (after flattening & omitting nil).
-   * @param {Iterable<any>} children
-   * @param {(child:any, index:number)=>void} fn
-   */
-  forEach(children, fn) {
-    const arr = this.toArray(children);
-    for (let i = 0; i < arr.length; i++) fn(arr[i], i);
-  },
+	/**
+	 * Iterates over children (after flattening & omitting nil).
+	 * @param {Iterable<any>} children
+	 * @param {(child:any, index:number)=>void} fn
+	 */
+	forEach(children, fn) {
+		const arr = this.toArray(children);
+		for (let i = 0; i < arr.length; i++) fn(arr[i], i);
+	},
 
-  /**
-   * Finds the first child for which predicate returns true.
-   *
-   * @param {Iterable<any>} children
-   * @param {(child:any, index:number)=>boolean} predicate
-   * @returns {any|undefined}
-   */
-  find(children, predicate) {
-    const arr = this.toArray(children);
-    for (let i = 0; i < arr.length; i++) {
-      if (predicate(arr[i], i)) return arr[i];
-    }
-    return undefined;
-  },
+	/**
+	 * Finds the first child for which predicate returns true.
+	 *
+	 * @param {Iterable<any>} children
+	 * @param {(child:any, index:number)=>boolean} predicate
+	 * @returns {any|undefined}
+	 */
+	find(children, predicate) {
+		const arr = this.toArray(children);
+		for (let i = 0; i < arr.length; i++) {
+			if (predicate(arr[i], i)) return arr[i];
+		}
+		return undefined;
+	},
 
-  /**
-   * Finds exactly one matching child.
-   * Throws if matched count is not exactly 1.
-   *
-   * @param {Iterable<any>} children
-   * @param {(child:any, index:number)=>boolean} predicate
-   * @returns {any}
-   */
-  pickOne(children, predicate) {
-    const arr = this.toArray(children);
+	/**
+	 * Finds exactly one matching child.
+	 * Throws if matched count is not exactly 1.
+	 *
+	 * @param {Iterable<any>} children
+	 * @param {(child:any, index:number)=>boolean} predicate
+	 * @returns {any}
+	 */
+	pickOne(children, predicate) {
+		const arr = this.toArray(children);
 
-    let found;
-    let matches = 0;
+		let found;
+		let matches = 0;
 
-    for (let i = 0; i < arr.length; i++) {
-      if (predicate(arr[i], i)) {
-        matches++;
-        found = arr[i];
-        if (matches > 1) break;
-      }
-    }
+		for (let i = 0; i < arr.length; i++) {
+			if (predicate(arr[i], i)) {
+				matches++;
+				found = arr[i];
+				if (matches > 1) break;
+			}
+		}
 
-    if (matches !== 1) {
-      throw new Error(
-        matches === 0
-          ? "pickOne expected exactly one matching child, but matched none."
-          : "pickOne expected exactly one matching child, but matched multiple."
-      );
-    }
+		if (matches !== 1) {
+			throw new Error(
+				matches === 0
+					? "pickOne expected exactly one matching child, but matched none."
+					: "pickOne expected exactly one matching child, but matched multiple."
+			);
+		}
 
-    return found;
-  },
+		return found;
+	},
 
-  /**
-   * Returns the first non-nil child (after flattening), or undefined.
-   * @param {Iterable<any>} children
-   * @returns {any|undefined}
-   */
-  first(children) {
-    const arr = this.toArray(children);
-    return arr[0];
-  },
+	/**
+	 * Returns the first non-nil child (after flattening), or undefined.
+	 * @param {Iterable<any>} children
+	 * @returns {any|undefined}
+	 */
+	first(children) {
+		const arr = this.toArray(children);
+		return arr[0];
+	},
 
-  /**
-   * Returns the last non-nil child (after flattening), or undefined.
-   * @param {Iterable<any>} children
-   * @returns {any|undefined}
-   */
-  last(children) {
-    const arr = this.toArray(children);
-    return arr.length ? arr[arr.length - 1] : undefined;
-  }
+	/**
+	 * Returns the last non-nil child (after flattening), or undefined.
+	 * @param {Iterable<any>} children
+	 * @returns {any|undefined}
+	 */
+	last(children) {
+		const arr = this.toArray(children);
+		return arr.length ? arr[arr.length - 1] : undefined;
+	}
 };
 
 
@@ -384,40 +379,40 @@ export const forwardRef = (render)=>
  */
 export function getComponentUnderPointer()
 {
-  let resolve_func;
+	let resolve_func;
 
-  const pr = new Promise( (res, rej)=> {
-    resolve_func = res;
-  });
+	const pr = new Promise( (res, rej)=> {
+		resolve_func = res;
+	});
 
-  const overlay = document.createElement('div');
-  overlay.style.cssText =
-    'position:fixed;inset:0;z-index:2147483647;cursor:crosshair;background:transparent;';
+	const overlay = document.createElement('div');
+	overlay.style.cssText =
+		'position:fixed;inset:0;z-index:2147483647;cursor:crosshair;background:transparent;';
 
-  function click_handler(event) {
+	function click_handler(event) {
 
-    event.stopImmediatePropagation();
-    window.removeEventListener('click', click_handler, true);
+		event.stopImmediatePropagation();
+		window.removeEventListener('click', click_handler, true);
 
-    overlay.style.display = 'none';
-    let t = document.elementFromPoint(event.clientX, event.clientY);
-    overlay.remove();
+		overlay.style.display = 'none';
+		let t = document.elementFromPoint(event.clientX, event.clientY);
+		overlay.remove();
 
-    while( !t[COMPONENT] && t.parentNode ) {
-      t = t.parentNode;
-    }
+		while( !t[COMPONENT] && t.parentNode ) {
+			t = t.parentNode;
+		}
 
-    resolve_func( t[COMPONENT] );
+		resolve_func( t[COMPONENT] );
 
-    return false;
-  }
+		return false;
+	}
 
-  setTimeout( ()=>{
-    document.body.appendChild(overlay);
-    window.addEventListener('click', click_handler, true);
-  }, 50);
+	setTimeout( ()=>{
+		document.body.appendChild(overlay);
+		window.addEventListener('click', click_handler, true);
+	}, 50);
 
-  return pr;
+	return pr;
 }
 
 
@@ -451,45 +446,45 @@ const isSameChildren = (list, next_list)=>
  * @returns True if shallowly equal; otherwise false.
  */
 export const shallowEqual = (source, target, ignore) => {
-  if (Object.is(source, target)) {
-    return true;
-  }
+	if (Object.is(source, target)) {
+		return true;
+	}
 
-  const type = typeOf(source);
+	const type = typeOf(source);
 
-  if (type !== typeOf(target)) {
-    return false;
-  }
+	if (type !== typeOf(target)) {
+		return false;
+	}
 
-  if (type === "array") {
-    if (source.length !== target.length) {
-      return false;
-    }
+	if (type === "array") {
+		if (source.length !== target.length) {
+			return false;
+		}
 
-    return source.every(
-      (value, index) =>
-        index === ignore || Object.is(value, target[index])
-    );
-  }
+		return source.every(
+			(value, index) =>
+				index === ignore || Object.is(value, target[index])
+		);
+	}
 
-  if (type === "object") {
-    let count = 0;
+	if (type === "object") {
+		let count = 0;
 
-    for (const key of Object.keys(source)) {
-      if (key === ignore) continue;
-      if (!Object.is(source[key], target[key]) || !Object.hasOwn(target, key)) return false;
-      count++;
-    }
-    for (const key of Object.keys(target)) if (key !== ignore) count--;
+		for (const key of Object.keys(source)) {
+			if (key === ignore) continue;
+			if (!Object.is(source[key], target[key]) || !Object.hasOwn(target, key)) return false;
+			count++;
+		}
+		for (const key of Object.keys(target)) if (key !== ignore) count--;
 
-    return count === 0;
-  }
+		return count === 0;
+	}
 
-  if (type === "date") {
-    return source.getTime() === target.getTime();
-  }
+	if (type === "date") {
+		return source.getTime() === target.getTime();
+	}
 
-  return Object.is(source, target);
+	return Object.is(source, target);
 };
 
 
@@ -518,7 +513,6 @@ export function deepEqual(source, target) {
 	}
 	return source === target;
 }
-
 
 
 /**
@@ -562,7 +556,7 @@ export function isThenable(value) {
  * @param value - Value to inspect.
  * @returns True if thenable; otherwise false.
  */
-export function isError(value) {  
+export function isError(value) {
 	return value instanceof Error || Object.prototype.toString.call(value) === '[object Error]';
 }
 
@@ -601,7 +595,4 @@ export function isKeyed(element) {
 /** @ignore */
 export let id_num = Math.floor(Math.random()*10000);
 /** @ignore */
-export let eval_num = 0;//Math.floor(Math.random()*10000);
-
-
-// todo =improve these stacks
+export let eval_num = 0;

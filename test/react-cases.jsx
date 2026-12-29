@@ -659,6 +659,161 @@ export const cases = {
 		root.firstChild.checkValidity(); log(log.take().sort());
 	},
 
+	async "styles: numbers, for every property"({ draw, log, root }) {
+		const names = [...`inset insetInlineStart rowGap borderSpacing outlineOffset strokeWidth strokeDashoffset fillOpacity flexBasis flexGrow scrollMarginTop textUnderlineOffset
+			marginInline paddingBlockStart blockSize maxInlineSize perspective columnWidth columnRuleWidth borderInlineStartWidth borderEndEndRadius backgroundPositionX gridAutoRows
+			gridTemplateColumns objectPosition WebkitTextStrokeWidth WebkitLineClamp textDecorationThickness verticalAlign wordSpacing translate rotate orphans shapeMargin offsetDistance
+			zoom gridColumnStart gridArea borderImageSlice flex order zIndex opacity lineHeight fontWeight tabSize columnCount aspectRatio animationIterationCount scale width --own`.split(/\s+/)];
+		for (const value of [7, 0, "", null]) {
+			await draw(<main>{names.map(x => <p key={x} style={{ [x]: value }}/>)}</main>);
+			names.forEach((x, i) => log(x, value, root.firstChild.children[i].style.cssText));
+		}
+	},
+
+	async "keys: a field that is moved keeps the focus"({ draw, log, root }) {
+		const List = ({ items }) => <ul onFocus={() => log("focus")} onBlur={() => log("blur")}>{[...items].map(x => <li key={x}><input id={x} defaultValue="hello"/></li>)}</ul>;
+		await draw(<List items="abcd"/>);
+		const field = root.querySelector("#b");
+		field.focus(); field.setSelectionRange(1, 3);
+		for (const items of ["bacd", "acdb", "dbac", "xb", "bxyz"]) {
+			await draw(<List items={items}/>);
+			log(document.activeElement === field, field.selectionStart, field.selectionEnd);
+		}
+		await draw(<List items="x"/>);
+		log(document.activeElement.tagName);
+	},
+
+	async "events: a disabled button"({ draw, log, root }) {
+		const show = name => e => log(name, e.type);
+		const Page = ({ disabled }) => <div onClick={show("parent")} onMouseDown={show("parent")}><button disabled={disabled} onClick={show("button")} onMouseDown={show("button")} onKeyDown={show("button")}><i/></button></div>;
+		for (const disabled of [true, false]) {
+			await draw(<Page disabled={disabled}/>);
+			for (const event of [new MouseEvent("click", { bubbles: true }), new MouseEvent("mousedown", { bubbles: true }), new KeyboardEvent("keydown", { bubbles: true })]) root.querySelector("i").dispatchEvent(event);
+		}
+	},
+
+	async "useDeferredValue: an initial value, functions, and quick changes"({ draw, log, wait }) {
+		const App = ({ value }) => { const shown = useDeferredValue(value, "first"); useEffect(() => { log(typeof shown === "function" ? shown() : shown); }, [shown]); return null; };
+		for (const value of ["a", "b", () => "from a function", undefined, "c"]) { await draw(<App value={value}/>); await wait(); }
+	},
+
+	async "hooks: null as the dependencies"({ draw, log }) {
+		const App = ({ n }) => {
+			useEffect(() => { log("effect", n); }, null); useLayoutEffect(() => { log("layout", n); }, null);
+			useMemo(() => log("memo", n), null);
+			return n;
+		};
+		for (const n of [1, 1, 2]) await draw(<App n={n}/>);
+	},
+
+	async "refs: what a function returns to useImperativeHandle"({ draw, log }) {
+		const Field = forwardRef(({ n }, ref) => { useImperativeHandle(ref, () => ({ n }), [n]); return null; });
+		const withCleanup = x => { log("set", x?.n); return () => log("cleaned"); }, without = x => { log("set", x === null ? "null" : x.n); };
+		for (const ref of [withCleanup, without]) {
+			for (const n of [1, 1, 2]) await draw(<Field n={n} ref={ref}/>);
+			await draw(null);
+		}
+	},
+
+	async "Suspense: promises as children"({ draw, wait, pages }) {
+		const [text, element] = [later("text"), later(<b>element</b>)];
+		await draw(<Suspense fallback="wait" {...short}><p>{text}</p>{element}</Suspense>);
+		await wait(600);
+		pages.keep(1);
+	},
+
+	async "texts: they replace the elements, and are replaced by them"({ draw, log, root }) {
+		const kinds = ["a", 0, "", null, <b/>, ["x", "y"], ["z"], [null, "n"], <>f</>];
+		const Page = ({ children }) => <section><p>{children}</p><p><Text>{children}</Text></p></section>;
+		const Text = ({ children }) => children ?? null;
+		await draw(<p>start</p>);
+		const element = root.firstChild;
+		for (const kind of [5, 10n, true, [], [<i key="1"/>]]) await draw(<p>{kind}</p>);
+		log(element === root.firstChild);
+		for (const a of kinds) for (const b of kinds) { await draw(<Page>{a}</Page>); await draw(<Page>{b}</Page>); }
+		await draw(<p dangerouslySetInnerHTML={{ __html: "<u>html</u>" }}/>); await draw(<p>text</p>); await draw(<p dangerouslySetInnerHTML={{ __html: "more" }}/>);
+	},
+
+	async "texts: a render that fails doesn't change them"({ draw, click }) {
+		const Bad = ({ is_bad }) => { if (is_bad) throw new Error("bad"); return "good"; };
+		const App = () => { const [n, setN] = useState(0); return <section onClick={() => setN(n + 1)}><Boundary key={n > 1 ? "b" : "a"}><p>{n}</p><Bad is_bad={n === 1}/></Boundary><i>{n}</i></section>; };
+		await draw(<App/>);
+		for (let i = 0; i < 3; i++) await click("section");
+	},
+
+	async "state: the order of the updates, and values that are the same"({ draw, wait, log }) {
+		let set;
+		const App = () => { const [n, setN] = useState(0); set = setN; useEffect(() => { log(n); }, [n]); return n; };
+		await draw(<App/>);
+		for (const list of [[5, x => x + 1, x => x * 2], [12], [x => x], [NaN], [NaN], [-0], [0]]) { list.forEach(x => set(x)); await wait(); }
+	},
+
+	async "classes: setState, defaults and snapshots"({ draw, wait, log }) {
+		class Box extends Component {
+			static defaultProps = { x: "default", y: null };
+			state = { a: 1, b: 1 };
+			shouldComponentUpdate(props, state) { return state.a !== 3; }
+			render() { return JSON.stringify([this.state, this.props.x, this.props.y]); }
+		}
+		const ref = createRef();
+		await draw(<Box ref={ref} x={undefined}/>); await draw(<Box ref={ref} x={null} y="1"/>); await draw(<Box ref={ref} x="p"/>);
+		ref.current.setState({ a: 2 }); ref.current.setState((state, props) => ({ b: state.a + props.x }), () => log("done", ref.current.state.b)); await wait();
+		ref.current.setState({ a: 3 }, () => log("skipped", ref.current.state.a)); await wait();
+		ref.current.forceUpdate(() => log("forced")); await wait();
+	},
+
+	async "errors: in effects and cleanups, and values that are not errors"({ draw }) {
+		class Any extends Component { state = {}; static getDerivedStateFromError(error) { return { failed: true, error }; } render() { return this.state.failed ? <i>{String(this.state.error?.message ?? this.state.error)}</i> : this.props.children; } }
+		const Item = ({ at }) => {
+			useEffect(() => { if (at === "passive") throw new Error("passive"); }, [at]);
+			useLayoutEffect(() => { if (at === "layout") throw new Error("layout"); return () => { if (at === "cleanup") throw new Error("cleanup"); }; }, [at]);
+			return "fine";
+		};
+		for (const at of ["passive", "layout", "cleanup"]) { await draw(<Any key={at}><Item at={at}/></Any>); await draw(<Any key={at}><Item at="none"/></Any>); }
+		const Bad = ({ value }) => { throw value; };
+		for (const value of ["text", null, 0, { a: 1 }]) await draw(<Any key={String(value)}><Bad value={value}/></Any>);
+	},
+
+	async "elements: iterables, and what a component returns"({ draw }) {
+		function* items() { yield <i key="1">1</i>; yield <i key="2">2</i>; }
+		await draw(<p>{new Map([[1, 2]]).values()}{items()}{new Set(["a", "b"])}</p>);
+		for (const value of [undefined, null, true, 0, "", NaN, 5n, [1, [2, "3"]], new Set([1, 2])]) { const App = () => value; await draw(<App/>); }
+	},
+
+	async "context: the nearest provider, contextType and Consumer"({ draw }) {
+		const Outer = createContext("x"), Inner = createContext("y");
+		class Old extends Component { static contextType = Outer; render() { return <b>{this.context}</b>; } }
+		const App = ({ n }) => <Outer.Provider value={n}><Inner.Provider value="2"><Old/><Outer value={n + 1}><Old/><Inner.Consumer>{x => <i>{x}</i>}</Inner.Consumer></Outer></Inner.Provider><Outer.Consumer>{x => x}</Outer.Consumer></Outer.Provider>;
+		for (const n of [1, 2, 2]) await draw(<App n={n}/>);
+	},
+
+	async "attributes: more of them, and their changes"({ draw }) {
+		await draw(<main>
+			<label htmlFor="q" accessKey="k"/><div aria-label="x" aria-hidden={false} data-n={0} data-u={undefined} data-t hidden={0} inert popover="auto" enterKeyHint="go" lang="de" dir="rtl" slot="s" part="p" itemProp="i" title=""/>
+			<img srcSet="a 1x" sizes="1" crossOrigin="anonymous" loading="lazy" decoding="async" fetchPriority="high" referrerPolicy="origin" alt="" width={5} height="6"/><a href="" target="_blank" rel="x" download/>
+			<video playsInline muted loop autoPlay={false} controls poster="p" preload="none" disablePictureInPicture/><iframe allow="x" sandbox="" srcDoc="" frameBorder={0}/><ol start={3} reversed><li value={4}/></ol>
+			<progress value={0} max={5}/><meter value={0.5} low={0}/><button type="submit" formNoValidate disabled="" value=""/><textarea rows={2} cols={3} wrap="off" readOnly/>
+			<input autoComplete="off" inputMode="numeric" minLength={0} maxLength={5} pattern="a" size={3} step={0.1} list="l"/>
+		</main>);
+		for (const props of [{ id: "a", title: "t", tabIndex: 1, hidden: true, "data-x": "1", className: "c", style: { color: "red" } }, { id: null, title: undefined, hidden: false, "data-x": false, className: null, style: null }, { "data-x": NaN, className: "", unknown: "u" }, {}]) await draw(<div {...props}/>);
+	},
+
+	async "elements that are moved to the head of the page"({ draw, log, root }) {
+		const page = document.createElement("title");
+		page.textContent = "page"; document.head.prepend(page);
+		const heads = () => log(document.title, [...document.head.children].filter(x => x.matches("title, meta[name^=t-], link[rel=canonical]")).map(x => x.outerHTML));
+		const Article = ({ name, two }) => <article>
+			<title>{name}</title><meta name="t-description" content={name}/><meta itemProp="x" content="stays"/><link rel="canonical" href={`https://a.b/${name}`}/>
+			<b>{name}</b>{two && <title>{`${name} two`}</title>}<svg><title>svg</title></svg>
+		</article>;
+		const List = ({ items }) => items.map(x => <meta key={x} name={`t-${x}`} content={x}/>);
+
+		for (const page of [<Article name="1"/>, <Article name="2" two/>, <Article name="3"/>, <div><section><Article key="new" name="4"/></section></div>, <div/>, <List items={["a", "b", "c"]}/>, <List items={["c", "a", "d"]}/>, null]) {
+			await draw(page); heads();
+		}
+		page.remove();
+	},
+
 	async "classes: a condition that is false"({ draw, wait }) {
 		const App = ({ on }) => <p className={on && "on"}><b className={!on && "off"}>a</b></p>;
 		for (const on of [false, true, false]) {

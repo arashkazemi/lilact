@@ -1,6 +1,6 @@
 {
   "name": "lilact",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "description": "A Little React/JSX Runtime Implementation for Browser",
   "repository": "github:arashkazemi/lilact",
   "homepage": "https://lilact.dev",
@@ -33,7 +33,7 @@
     "test": "npm run build:dist && node test/bundler.mjs && node test/types.mjs && node test/run.mjs",
     "benchmark": "node test/benchmark.mjs",
     "build:dist": "node scripts/preprocess.mjs && node scripts/build.mjs",
-    "build:docs": "node scripts/preprocess.mjs && node scripts/copy-dist-to-examples.mjs && npx typedoc --out docs --tsconfig tsconfig.json && node bin/copy-demo.js",
+    "build:docs": "node scripts/preprocess.mjs && typedoc --out docs --tsconfig tsconfig.json && node scripts/copy-examples.mjs",
     "build": "npm run build:dist && npm run build:docs"
   },
   "bin": {

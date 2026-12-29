@@ -1,6 +1,6 @@
 // Uses the API in TypeScript, to check types/lilact.d.ts by tsc: node test/types.mjs
 import Lilact, {
-	Component, CSSTransition, PureComponent, StrictMode, ErrorBoundary, HashRouter, Link, NavLink, Provider, Route, Routes, Spinner, SplitPane, Suspense, Transition, checkTypes, createContext,
+	Component, CSSTransition, PureComponent, StrictMode, ErrorBoundary, HashRouter, Link, NavLink, Outlet, Provider, Route, Routes, Spinner, SplitPane, Suspense, Transition, checkTypes, createContext,
 	Activity, Profiler, act, createRef, createRoot, flushSync, use, useEffectEvent, useFormStatus, useOptimistic, useSyncExternalStore, forwardRef, lazy, memo, pauseUpdates, render, useActionState, useCallback, useContext, useEffect, useImperativeHandle, useLocalStorage,
 	useMemo, useNavigate, useParams, useReducer, useRef, useSelector, useState, useTransition, type FC, type Node, type Ref,
 } from "lilact";
@@ -89,7 +89,7 @@ createRoot("#app").render(
 	<Provider store={store}><Theme.Provider value="light"><HashRouter>
 		<Link to="/a">a</Link><NavLink to="/b" end className={({ isActive }) => isActive ? "on" : ""}>b</NavLink>
 		<ErrorBoundary Fallback={({ error, reset }) => <button onClick={reset}>{error.message}</button>}>
-			<Suspense fallback={<Spinner size={20}/>}><Routes><Route path="/:id" element={<Page title="t"/>}/></Routes></Suspense>
+			<Suspense fallback={<Spinner size={20}/>}><Routes><Route path="/:id" element={<Page title="t"><Outlet/></Page>}><Route index element="first"/></Route></Routes></Suspense>
 		</ErrorBoundary>
 	</HashRouter></Theme.Provider></Provider>
 );

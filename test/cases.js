@@ -1213,6 +1213,20 @@ export const cases = {
 		equal(root.innerHTML, "", "unmounted while paused");
 	},
 
+	async "pause: a component without an element of its own gets another one"({ Lilact, mount, root, settle, equal }) {
+		await mount(`import { useState, forwardRef, Component } from "lilact";
+			class Part extends Component { state = { n: 0 }; render() { const { n } = this.state; return n === 0 ? <b>0</b> : n === 1 ? [<i key="i">1</i>, "text"] : null; } }
+			export default () => <p>before<Part ref={x => { globalThis.part = x; }}/>after</p>;`);
+		for (const [n, html] of [[1, "<p>before<i>1</i>textafter</p>"], [2, "<p>beforeafter</p>"], [0, "<p>before<b>0</b>after</p>"]]) {
+			const last = root.innerHTML;
+			const resume = Lilact.pauseUpdates(part);
+			part.setState({ n }); await settle();
+			equal(root.innerHTML, last, "paused");
+			resume(); await settle();
+			equal(root.innerHTML, html);
+		}
+	},
+
 	async "pause: the timers are paused separately"({ Lilact, mount, root, settle, equal, ok }) {
 		await mount(`import { useState, useEffect } from "lilact";
 			const Clock = () => { const [n, setN] = useState(0); useEffect(() => { const t = Lilact.setInterval(() => setN(n => n + 1), 5); return () => Lilact.clearInterval(t); }, []); return <i>{n}</i>; };
@@ -1355,6 +1369,112 @@ export const cases = {
 			run("const a: number = 1;", "a.ts"); await settle();
 			equal([reports, dialogs().length], [[1, 0], 0], "fixed");
 		} finally { console.error = error; }
+	},
+
+	async "router: going back, replacing, and a base name that is the beginning of another one"({ mount, root, settle, equal }) {
+		location.hash = "#/app/one";
+		const app = await mount(`import { HashRouter, Link, useLocation, useNavigate } from "lilact";
+			const Page = () => { globalThis.go = useNavigate(); const { pathname, search, hash, state } = useLocation(); return <b>{pathname}{search}{hash}{state?.from}</b>; };
+			export default () => <HashRouter basename="/app"><Page/><Link to="/two?a=1#part" state={{ from: "link" }}>two</Link></HashRouter>;`);
+		const page = () => root.querySelector("b").textContent;
+		root.querySelector("a").click(); await settle();
+		equal(page(), "/two?a=1#partlink");
+		go("/three", { replace: true }); await settle();
+		equal(page(), "/three");
+		await go(-1); for (let i = 0; i < 100 && page() !== "/one"; i++) await new Promise(resolve => setTimeout(resolve, 10));
+		equal(page(), "/one");
+		location.hash = "#/application"; await new Promise(resolve => setTimeout(resolve, 50)); await settle();
+		equal(page(), "/application");
+		app.unmount(); await settle();
+		history.replaceState(null, "", location.pathname + location.search);
+	},
+
+	// It was compared with React Router 8
+	async "router: routes in each other, with relative links"({ mount, root, settle, equal }) {
+		location.hash = "#/";
+		const app = await mount(`import { HashRouter, Routes, Route, Outlet, Link, NavLink, useNavigate, useParams, useState } from "lilact";
+			const Part = ({ name }) => { globalThis.go = useNavigate(); const params = useParams(); return <>{name}{Object.keys(params).length ? JSON.stringify(params) : ""}[<Outlet/>]</>; };
+			const Users = () => { const [n, setN] = useState(0); return <main><button onClick={() => setN(n + 1)}>{n}</button><NavLink to="7">7</NavLink><Link to="..">up</Link><Link to="../x?a=1#b">x</Link><Outlet/></main>; };
+			export default () => <HashRouter><Routes>
+				<Route path="/" element={<Part name="root"/>}>
+					<Route index element="home"/>
+					<Route path="users" element={<Users/>}>
+						<Route index element="list"/>
+						<Route path=":id" element={<Part name="user"/>}><Route path="posts/:post" element={<Part name="post"/>}/></Route>
+					</Route>
+					<Route path="files/*" element={<Part name="files"/>}/>
+					<Route path="bare"><Route path="in" element="in"/></Route>
+					<Route element={<Part name="around"/>}><Route path="one" element="1"/><><Route path="/two" element="2"/></></Route>
+					<Route path="*" element="nothing"/>
+				</Route>
+			</Routes></HashRouter>;`);
+		const visit = async to => { await go(to); await settle(); return [location.hash, root.textContent]; };
+
+		for (const [to, text] of [
+			["/", "root[home]"], ["/bare/in", "root[in]"], ["/bare", "root[]"], ["/one", "root[around[1]]"], ["/two", "root[around[2]]"], ["/else/where", 'root{"*":"else/where"}[nothing]'],
+			["/files", 'root{"*":""}[files{"*":""}[]]'], ["/files/a/b%20c", 'root{"*":"a/b c"}[files{"*":"a/b c"}[]]'], ["/files/%", 'root{"*":"%"}[files{"*":"%"}[]]'], ["/users", "root[07upxlist]"],
+		]) equal(await visit(to), [`#${to}`, text]);
+
+		equal([...root.querySelectorAll("a")].map(x => x.getAttribute("href")), ["#/users/7", "#/", "#/x?a=1#b"]);
+
+		// the part that remains keeps its state, and the paths continue from the innermost route
+		root.querySelector("button").click(); await settle();
+		equal(await visit("/users/7"), ["#/users/7", 'root{"id":"7"}[17upxuser{"id":"7"}[]]']);
+		equal(root.querySelector("a.active").textContent, "7");
+		equal(await visit("posts/5"), ["#/users/7/posts/5", 'root{"id":"7","post":"5"}[17upxuser{"id":"7","post":"5"}[post{"id":"7","post":"5"}[]]]']);
+		equal((await visit(".."))[0], "#/users/7");
+		equal((await visit("../8"))[0], "#/users/8");
+		equal((await visit({ pathname: "..", search: "?q=1" }))[0], "#/users?q=1");
+
+		app.unmount(); await settle();
+		history.replaceState(null, "", location.pathname + location.search);
+	},
+
+	async "redux: useDispatch and combineReducers"({ Lilact, mount, root, settle, equal }) {
+		const count = (state = 0, { type }) => type === "add" ? state + 1 : state, name = (state = "a") => state;
+		const both = Lilact.combineReducers({ count, name });
+		const first = both(undefined, {});
+		equal([first, both(first, {}) === first, both(first, { type: "add" })], [{ count: 0, name: "a" }, true, { count: 1, name: "a" }]);
+		let message; try { Lilact.combineReducers({ a: 5 }); } catch (e) { message = e.message; }
+		equal(message.includes('"a"'), true);
+
+		globalThis.store = Lilact.redux.legacy_createStore(both);
+		await mount(`import { Provider, useDispatch, useSelector } from "lilact";
+			const Button = () => { const send = useDispatch(); return <button onClick={() => send({ type: "add" })}>{useSelector(x => x.count)}</button>; };
+			export default () => <Provider store={store}><Button/></Provider>;`);
+		root.querySelector("button").click(); await settle();
+		equal(root.textContent, "1");
+	},
+
+	async "errors: what can't be drawn is described"({ mount, ok, errors }) {
+		for (const [value, message] of [["{ a: 1, b: 2 }", "an object with these members: a, b"], ["{}", "an object with these members: none"], ["new Date(0)", "a Date"], ["Object.create(null)", "an object with these members: none"]]) {
+			const [error] = await errors(() => mount(`export default () => <p>{${value}}</p>;`));
+			ok(error.text.includes(`Only elements, texts and lists of them can be drawn, but this is ${message}.`), error.text);
+		}
+	},
+
+	async "helpers: the component under the pointer"({ Lilact, mount, root, equal }) {
+		await mount(`export default () => <p style={{ position: "fixed", inset: 0, margin: 0, zIndex: 99 }}>a</p>;`);
+		const found = Lilact.getComponentUnderPointer();
+		await new Promise(resolve => setTimeout(resolve, 100));
+		document.body.lastElementChild.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 9, clientY: 9 }));
+		equal(Lilact.findDOMNode(await found) === root.querySelector("p"), true);
+	},
+
+	"helpers: toBool, isError, isAsync and addWrappedEventListener"({ Lilact, equal }) {
+		equal([true, "true", " TRUE ", "false", "a", "", 0, 2, null, {}].map(Lilact.toBool), [true, true, true, false, true, false, false, true, false, true]);
+		equal([new TypeError("a"), {}, "a"].map(Lilact.isError), [true, false, false]);
+		equal([async () => {}, () => {}, null].map(x => Boolean(Lilact.isAsync(x))), [true, false, false]);
+		const target = new EventTarget, types = [];
+		const stop = Lilact.addWrappedEventListener(target, "ping", event => { types.push(event.type, event.nativeEvent instanceof Event); });
+		target.dispatchEvent(new Event("ping")); stop(); target.dispatchEvent(new Event("ping"));
+		equal(types, ["ping", true]);
+	},
+
+	"transpiler: the preprocessor"({ Lilact, equal }) {
+		const compile = code => Lilact.transpileJSX(code, {}).split("//# source")[0].replace(/\s+/g, " ").trim();
+		equal(compile("ʔconst size = 3;\nconst a = ʔsize * 2ʔ;\nʔif (size > 5) {\nlet big;\nʔ}\nlet b = <p>{ʔsizeʔ}</p>;"), 'const a = 6; let b = createComponent( "p", { }, 3 );');
+		equal(compile("ʔfor (let i = 0; i < 3; i++) {\na.push(1);\nʔ}"), "a.push(1); a.push(1); a.push(1);");
 	},
 
 	"api: createRef, StrictMode and the errors of wrong uses"({ Lilact, equal }) {

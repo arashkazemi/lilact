@@ -3,7 +3,6 @@
 	Lilact
 	Copyright (C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>
 	All rights reserved.
-
 	BSD-2-Clause
 
 	Redistribution and use in source and binary forms, with or without
@@ -325,15 +324,16 @@ function sendToParents(event, is_capture)
 	if(parents.length) queueMicrotask(update);
 }
 
-export const createRoot = container=>{
-	const root = Lilact.createRoot(container);
+// The options are onCaughtError and onUncaughtError
+export const createRoot = (container, options)=>{
+	const root = Lilact.createRoot(container, options);
 	return { render: element=>{ root.render(element); }, unmount: root.unmount };
 };
 
 /** It draws the page again, as Lilact doesn't use what the server has drawn. */
-export function hydrateRoot(container, element)
+export function hydrateRoot(container, element, options)
 {
-	const root = createRoot(container);
+	const root = createRoot(container, options);
 	root.render(element);
 	return root;
 }

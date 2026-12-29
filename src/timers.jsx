@@ -3,17 +3,16 @@
 	Lilact
 	Copyright (C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>
 	All rights reserved.
-
 	BSD-2-Clause
 
 	Redistribution and use in source and binary forms, with or without
 	modification, are permitted provided that the following conditions are met:
 
 	* Redistributions of source code must retain the above copyright
-	  notice, this list of conditions and the following disclaimer.
+		notice, this list of conditions and the following disclaimer.
 	* Redistributions in binary form must reproduce the above copyright
-	  notice, this list of conditions and the following disclaimer in the
-	  documentation and/or other materials provided with the distribution.
+		notice, this list of conditions and the following disclaimer in the
+		documentation and/or other materials provided with the distribution.
 
 	THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
 	AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
@@ -27,14 +26,15 @@
 	THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 */
+
 import {
-    IDX,
-    DUE,
-    REPEAT,
-    CLEARED,
-    INTERVAL,
-    CALLBACK,
-    ARGS
+	IDX,
+	DUE,
+	REPEAT,
+	CLEARED,
+	INTERVAL,
+	CALLBACK,
+	ARGS
 } from "./symbols.jsx";
 
 /**
@@ -76,168 +76,168 @@ let all_timers = new Map();
  * @private
  */
 function get_bucket(target) {
-    let left = 0;
-    let right = timer_list.length - 1;
+	let left = 0;
+	let right = timer_list.length - 1;
 
-    while (left <= right) {
-        const mid = Math.floor((left + right) / 2);
-        const mid_value = timer_list[mid][DUE];
+	while (left <= right) {
+		const mid = Math.floor((left + right) / 2);
+		const mid_value = timer_list[mid][DUE];
 
-        if (mid_value === target) {
-            return [mid, timer_list[mid]];
-        }
+		if (mid_value === target) {
+			return [mid, timer_list[mid]];
+		}
 
-        if (mid_value < target) {
-            left = mid + 1;
-        } else {
-            right = mid - 1;
-        }
-    }
+		if (mid_value < target) {
+			left = mid + 1;
+		} else {
+			right = mid - 1;
+		}
+	}
 
-    const bucket = [];
-    bucket[DUE] = target;
+	const bucket = [];
+	bucket[DUE] = target;
 
-    timer_list.splice(left, 0, bucket);
+	timer_list.splice(left, 0, bucket);
 
-    return [left, bucket];
+	return [left, bucket];
 }
 
 function schedule_next_timer() {
-    if (
-        timer_pause_time !== undefined ||
-        timer_list.length === 0
-    ) {
-        return;
-    }
+	if (
+		timer_pause_time !== undefined ||
+		timer_list.length === 0
+	) {
+		return;
+	}
 
-    NATIVE_TIMERS.clearTimeout(timer_timeout);
+	NATIVE_TIMERS.clearTimeout(timer_timeout);
 
-    const delay = Math.max(
-        0,
-        timer_list[0][DUE] - Date.now()
-    );
+	const delay = Math.max(
+		0,
+		timer_list[0][DUE] - Date.now()
+	);
 
-    timer_timeout = NATIVE_TIMERS.setTimeout(run_timer, delay);
+	timer_timeout = NATIVE_TIMERS.setTimeout(run_timer, delay);
 }
 
 function add_timer(timer, is_repeat = false) {
-    const [bucket_index, bucket] = get_bucket(timer[DUE]);
+	const [bucket_index, bucket] = get_bucket(timer[DUE]);
 
-    if (!is_repeat) {
-        current_timer_idx += 1;
+	if (!is_repeat) {
+		current_timer_idx += 1;
 
-        timer[IDX] = current_timer_idx;
-        all_timers.set(timer[IDX], timer);
-    }
+		timer[IDX] = current_timer_idx;
+		all_timers.set(timer[IDX], timer);
+	}
 
-    bucket.push(timer);
+	bucket.push(timer);
 
-    /*
-     * If this timer became the earliest timer, update the dispatcher.
-     * Do not schedule anything while paused.
-     */
-    if (
-        bucket_index === 0 &&
-        timer_pause_time === undefined
-    ) {
-        schedule_next_timer();
-    }
+	/*
+	 * If this timer became the earliest timer, update the dispatcher.
+	 * Do not schedule anything while paused.
+	 */
+	if (
+		bucket_index === 0 &&
+		timer_pause_time === undefined
+	) {
+		schedule_next_timer();
+	}
 
-    return timer[IDX];
+	return timer[IDX];
 }
 
 function run_timer() {
-    /*
-     * The native dispatcher has already fired. Its handle is no longer
-     * pending.
-     */
-    timer_timeout = -1;
+	/*
+	 * The native dispatcher has already fired. Its handle is no longer
+	 * pending.
+	 */
+	timer_timeout = -1;
 
-    const now = Date.now();
-    const due_buckets = [];
+	const now = Date.now();
+	const due_buckets = [];
 
-    /*
-     * Detach all due buckets before executing any callback.
+	/*
+	 * Detach all due buckets before executing any callback.
 
-     * This preserves the bucket design: all timers due at this point are
-     * processed during this dispatcher turn, but callbacks can no longer
-     * mutate the buckets currently being iterated.
-     */
-    while (
-        timer_list.length > 0 &&
-        timer_list[0][DUE] - now <= 0
-    ) {
-        due_buckets.push(timer_list.shift());
-    }
+	 * This preserves the bucket design: all timers due at this point are
+	 * processed during this dispatcher turn, but callbacks can no longer
+	 * mutate the buckets currently being iterated.
+	 */
+	while (
+		timer_list.length > 0 &&
+		timer_list[0][DUE] - now <= 0
+	) {
+		due_buckets.push(timer_list.shift());
+	}
 
-    const due_timers = [];
+	const due_timers = [];
 
-    for (const bucket of due_buckets) {
-        for (const timer of bucket) {
-            due_timers.push(timer);
-        }
-    }
+	for (const bucket of due_buckets) {
+		for (const timer of bucket) {
+			due_timers.push(timer);
+		}
+	}
 
-    const errors = [];
+	const errors = [];
 
-    for (const timer of due_timers) {
-        if (
-            timer[CLEARED] ||
-            all_timers.get(timer[IDX]) !== timer
-        ) {
-            all_timers.delete(timer[IDX]);
-            continue;
-        }
+	for (const timer of due_timers) {
+		if (
+			timer[CLEARED] ||
+			all_timers.get(timer[IDX]) !== timer
+		) {
+			all_timers.delete(timer[IDX]);
+			continue;
+		}
 
-        try {
-            timer[CALLBACK](...timer[ARGS]);
-        } catch (error) {
-            /*
-             * One callback should not prevent the other callbacks from being
-             * processed or prevent the dispatcher from being rescheduled.
-             */
-            errors.push(error);
-        }
+		try {
+			timer[CALLBACK](...timer[ARGS]);
+		} catch (error) {
+			/*
+			 * One callback should not prevent the other callbacks from being
+			 * processed or prevent the dispatcher from being rescheduled.
+			 */
+			errors.push(error);
+		}
 
-        /*
-         * The callback may have called clearTimeout() or clearInterval().
-         * Check again after invoking it.
-         */
-        if (timer[CLEARED]) {
-            all_timers.delete(timer[IDX]);
-            continue;
-        }
+		/*
+		 * The callback may have called clearTimeout() or clearInterval().
+		 * Check again after invoking it.
+		 */
+		if (timer[CLEARED]) {
+			all_timers.delete(timer[IDX]);
+			continue;
+		}
 
-        /*
-         * resetTimers() may have removed this timer from all_timers.
-         * Do not resurrect it.
-         */
-        if (all_timers.get(timer[IDX]) !== timer) {
-            continue;
-        }
+		/*
+		 * resetTimers() may have removed this timer from all_timers.
+		 * Do not resurrect it.
+		 */
+		if (all_timers.get(timer[IDX]) !== timer) {
+			continue;
+		}
 
-        if (timer[REPEAT]) {
-            timer[DUE] = Date.now() + timer[INTERVAL];
-            add_timer(timer, true);
-        } else {
-            all_timers.delete(timer[IDX]);
-        }
-    }
+		if (timer[REPEAT]) {
+			timer[DUE] = Date.now() + timer[INTERVAL];
+			add_timer(timer, true);
+		} else {
+			all_timers.delete(timer[IDX]);
+		}
+	}
 
-    /*
-     * Use a fresh timestamp because callbacks may have taken time to run.
-     */
-    schedule_next_timer();
+	/*
+	 * Use a fresh timestamp because callbacks may have taken time to run.
+	 */
+	schedule_next_timer();
 
-    /*
-     * Report callback errors asynchronously, after timer bookkeeping has
-     * completed.
-     */
-    for (const error of errors) {
-        NATIVE_TIMERS.setTimeout(() => {
-            throw error;
-        }, 0);
-    }
+	/*
+	 * Report callback errors asynchronously, after timer bookkeeping has
+	 * completed.
+	 */
+	for (const error of errors) {
+		NATIVE_TIMERS.setTimeout(() => {
+			throw error;
+		}, 0);
+	}
 }
 
 
@@ -250,17 +250,17 @@ function run_timer() {
  * @returns {void}
  */
 export function resetTimers() {
-    NATIVE_TIMERS.clearTimeout(timer_timeout);
+	NATIVE_TIMERS.clearTimeout(timer_timeout);
 
-    for (const timer of all_timers.values()) {
-        timer[CLEARED] = true;
-    }
+	for (const timer of all_timers.values()) {
+		timer[CLEARED] = true;
+	}
 
-    timer_pause_time = undefined;
-    current_timer_idx = -1;
-    timer_list = [];
-    timer_timeout = -1;
-    all_timers = new Map();
+	timer_pause_time = undefined;
+	current_timer_idx = -1;
+	timer_list = [];
+	timer_timeout = -1;
+	all_timers = new Map();
 }
 
 
@@ -275,13 +275,13 @@ export function resetTimers() {
  * @returns {void}
  */
 export function pauseTimers() {
-    if (timer_pause_time !== undefined) {
-        return;
-    }
+	if (timer_pause_time !== undefined) {
+		return;
+	}
 
-    NATIVE_TIMERS.clearTimeout(timer_timeout);
-    timer_timeout = -1;
-    timer_pause_time = Date.now();
+	NATIVE_TIMERS.clearTimeout(timer_timeout);
+	timer_timeout = -1;
+	timer_pause_time = Date.now();
 }
 
 /**
@@ -293,19 +293,19 @@ export function pauseTimers() {
  * @returns {void}
  */
 export function resumeTimers() {
-    if (timer_pause_time === undefined) {
-        return;
-    }
+	if (timer_pause_time === undefined) {
+		return;
+	}
 
-    const elapsed = Date.now() - timer_pause_time;
+	const elapsed = Date.now() - timer_pause_time;
 
-    for (const bucket of timer_list) {
-        bucket[DUE] += elapsed;
-    }
+	for (const bucket of timer_list) {
+		bucket[DUE] += elapsed;
+	}
 
-    timer_pause_time = undefined;
+	timer_pause_time = undefined;
 
-    schedule_next_timer();
+	schedule_next_timer();
 }
 
 
@@ -321,16 +321,16 @@ export function resumeTimers() {
  * @returns {number} Managed timeout ID.
  */
 export function setTimeout(callback, delay = 0, ...args) {
-    const milliseconds = Math.max(0, Number(delay) || 0);
+	const milliseconds = Math.max(0, Number(delay) || 0);
 
-    return add_timer({
-        [CALLBACK]: callback,
-        [INTERVAL]: milliseconds,
-        [DUE]: Date.now() + milliseconds,
-        [REPEAT]: false,
-        [CLEARED]: false,
-        [ARGS]: args
-    });
+	return add_timer({
+		[CALLBACK]: callback,
+		[INTERVAL]: milliseconds,
+		[DUE]: Date.now() + milliseconds,
+		[REPEAT]: false,
+		[CLEARED]: false,
+		[ARGS]: args
+	});
 }
 
 /**
@@ -345,16 +345,16 @@ export function setTimeout(callback, delay = 0, ...args) {
  * @returns {number} Managed interval ID.
  */
 export function setInterval(callback, interval = 0, ...args) {
-    const milliseconds = Math.max(0, Number(interval) || 0);
+	const milliseconds = Math.max(0, Number(interval) || 0);
 
-    return add_timer({
-        [CALLBACK]: callback,
-        [INTERVAL]: milliseconds,
-        [DUE]: Date.now() + milliseconds,
-        [REPEAT]: true,
-        [CLEARED]: false,
-        [ARGS]: args
-    });
+	return add_timer({
+		[CALLBACK]: callback,
+		[INTERVAL]: milliseconds,
+		[DUE]: Date.now() + milliseconds,
+		[REPEAT]: true,
+		[CLEARED]: false,
+		[ARGS]: args
+	});
 }
 
 /**
@@ -367,13 +367,13 @@ export function setInterval(callback, interval = 0, ...args) {
  * @returns {void}
  */
 export function clearTimeout(id) {
-    const timer = all_timers.get(id);
+	const timer = all_timers.get(id);
 
-    if (timer !== undefined) {
-        timer[CLEARED] = true;
-    } else {
-        NATIVE_TIMERS.clearTimeout(id);
-    }
+	if (timer !== undefined) {
+		timer[CLEARED] = true;
+	} else {
+		NATIVE_TIMERS.clearTimeout(id);
+	}
 }
 
 
@@ -386,15 +386,15 @@ export function clearTimeout(id) {
  * @param {number} id - Interval ID returned by `setInterval`.
  * @returns {void}
  */
-export function clearInterval(id) 
+export function clearInterval(id)
 {
-    const timer = all_timers.get(id);
+	const timer = all_timers.get(id);
 
-    if (timer !== undefined) {
-        timer[CLEARED] = true;
-    } else {
-        NATIVE_TIMERS.clearInterval(id);
-    }
+	if (timer !== undefined) {
+		timer[CLEARED] = true;
+	} else {
+		NATIVE_TIMERS.clearInterval(id);
+	}
 }
 
 
@@ -406,12 +406,12 @@ export function clearInterval(id)
  *
  * @returns {void}
  */
-export function grabTimers() 
+export function grabTimers()
 {
-    globalThis.setTimeout = Lilact.setTimeout;
-    globalThis.setInterval = Lilact.setInterval;
-    globalThis.clearTimeout = Lilact.clearTimeout;
-    globalThis.clearInterval = Lilact.clearInterval;
+	globalThis.setTimeout = Lilact.setTimeout;
+	globalThis.setInterval = Lilact.setInterval;
+	globalThis.clearTimeout = Lilact.clearTimeout;
+	globalThis.clearInterval = Lilact.clearInterval;
 }
 
 /**
@@ -422,12 +422,12 @@ export function grabTimers()
  *
  * @returns {void}
  */
-export function releaseTimers() 
+export function releaseTimers()
 {
-    globalThis.setTimeout = NATIVE_TIMERS.setTimeout;
-    globalThis.setInterval = NATIVE_TIMERS.setInterval;
-    globalThis.clearTimeout = NATIVE_TIMERS.clearTimeout;
-    globalThis.clearInterval = NATIVE_TIMERS.clearInterval;
+	globalThis.setTimeout = NATIVE_TIMERS.setTimeout;
+	globalThis.setInterval = NATIVE_TIMERS.setInterval;
+	globalThis.clearTimeout = NATIVE_TIMERS.clearTimeout;
+	globalThis.clearInterval = NATIVE_TIMERS.clearInterval;
 }
 
 /**
@@ -442,42 +442,42 @@ export function releaseTimers()
  * @param {Object} [timerSource=Lilact] - Object providing timer functions.
  * @returns {Promise} Promise that resolves after the timeout.
  */
-export function timeoutPromise(duration = 0, timerSource = Lilact) 
+export function timeoutPromise(duration = 0, timerSource = Lilact)
 {
-    let id;
-    let resolve_promise;
-    let reject_promise;
+	let id;
+	let resolve_promise;
+	let reject_promise;
 
-    const promise = new Promise((resolve, reject) => {
-        resolve_promise = resolve;
-        reject_promise = reject;
+	const promise = new Promise((resolve, reject) => {
+		resolve_promise = resolve;
+		reject_promise = reject;
 
-        id = timerSource.setTimeout(() => {
-            resolve();
-        }, duration);
-    });
+		id = timerSource.setTimeout(() => {
+			resolve();
+		}, duration);
+	});
 
-    /**
-     * Clears the timer and resolves the Promise immediately.
-     *
-     * @returns {void}
-     */
-    promise.proceed = () => {
-        timerSource.clearTimeout(id);
-        resolve_promise();
-    };
+	/**
+	 * Clears the timer and resolves the Promise immediately.
+	 *
+	 * @returns {void}
+	 */
+	promise.proceed = () => {
+		timerSource.clearTimeout(id);
+		resolve_promise();
+	};
 
-    /**
-     * Clears the timer and rejects the Promise immediately.
-     *
-     * @returns {void}
-     */
-    promise.cancel = () => {
-        timerSource.clearTimeout(id);
-        reject_promise();
-    };
+	/**
+	 * Clears the timer and rejects the Promise immediately.
+	 *
+	 * @returns {void}
+	 */
+	promise.cancel = () => {
+		timerSource.clearTimeout(id);
+		reject_promise();
+	};
 
-    return promise;
+	return promise;
 }
 
 /**
@@ -486,10 +486,9 @@ export function timeoutPromise(duration = 0, timerSource = Lilact)
  * @returns {Promise} Promise resolved when the next animation frame runs.
  */
 export function animationFramePromise() {
-    return new Promise((resolve) => {
-        requestAnimationFrame(() => {
-            resolve();
-        });
-    });
+	return new Promise((resolve) => {
+		requestAnimationFrame(() => {
+			resolve();
+		});
+	});
 }
-

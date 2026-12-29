@@ -3,7 +3,6 @@
 	Lilact
 	Copyright (C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>
 	All rights reserved.
-
 	BSD-2-Clause
 
 	Redistribution and use in source and binary forms, with or without
@@ -33,11 +32,11 @@ import { resolveHotEntity, getHotEntityCacheToken, ComponentCache, registerCompo
 
 import { CORE, COMPONENT, TEXT, CHILD_CLASS_ADDENDUM, MEMOIZED, CLONED_STYLE, SLOTS, FORWARDED } from "./symbols.jsx"
 import { isSameProps, toBool, isClass, isThenable, keyOf } from "./misc.jsx";
-import { findContext, readContext, runTransition, HOOKS_CHANGED } from "./hooks.jsx";
+import { findContext, readContext, runTransition, use, HOOKS_CHANGED } from "./hooks.jsx";
 import { traceError } from "./errors.jsx";
 import { changeListener, wrapListener } from "./events.jsx";
 
-import { Component, HTMLComponent, RootComponent } from './components.jsx';
+import { Component, HTMLComponent } from './components.jsx';
 import { PropTypes } from './proptypes.jsx';
 
 // the elements that are not HTML, and neither is what is in them, except in foreignObject
@@ -54,20 +53,20 @@ export const rootOf = element => root_cores.get(element);
 
 
 /*
-	Rendering is done in passes. A pass renders a component and everything in it, but only collects what should be 
-	changed in the document. The changes are made when all the components are rendered. If a component crashes, 
+	Rendering is done in passes. A pass renders a component and everything in it, but only collects what should be
+	changed in the document. The changes are made when all the components are rendered. If a component crashes,
 	everything that is done after the last save point is forgotten, so the last good page remains as it was.
 */
 
 let pass = null;       // the one that is being rendered
 let committing = null; // the one whose changes are being made
 let is_reloading = false;
-let is_removing = false;
+let is_moving = false;   // the focus may change because of it, so onFocus and onBlur are not called
 let is_hiding_used = false; // the pages that don't hide anything don't look for it
 
 let pass_num = 0;
 
-const beginPass = ()=> ({ 
+const beginPass = ()=> ({
 	id: ++pass_num,
 	undos: [],          // functions that restore the cores
 
@@ -158,7 +157,7 @@ function holdUpdate(core, is_reload)
 	return true;
 }
 
-/** 
+/**
  * Renders the cores, and changes the document. The ones that are already rendered by a parent are not repeated,
  * as they may be rendered with their older props.
  *
@@ -181,12 +180,13 @@ export function renderCores(cores, is_reload = false)
 
 		try {
 			core.apply();
+			if(core.container?.must_arrange) core.container.change(arrange); // a part that was paused may have no element of its own
 			pass = null;
 			errors.push(...commitPass(current));
 			done.add(current.id);
 		}
 		catch(e) {
-			errors.push(e);
+			if(!giveToRoot(core, describeError(core, e), e)) errors.push(e);
 		}
 		finally {
 			pass = outer_pass;
@@ -227,7 +227,25 @@ function describeError(core, e)
 /** Gives an error that has happened in a core after it is rendered to its parents. Returns true if one catches it. */
 export function catchLateError(core, e)
 {
-	return catchError(core.parent, describeError(core, e), e);
+	const error = describeError(core, e);
+	return catchError(core.parent, error, e) || giveToRoot(core, error, e);
+}
+
+const optionsOf = core=>{
+	while(core.parent) core = core.parent;
+	return core.root_options;
+};
+
+const reactStack = error=>`\n${error.componentStackLog}`;
+
+// The roots of lilact/react can have a function for the errors that no component catches.
+function giveToRoot(core, error, e)
+{
+	const onUncaughtError = optionsOf(core)?.onUncaughtError;
+	if(!onUncaughtError || isThenable(e)) return false;
+
+	onUncaughtError(e, { componentStack: reactStack(error) });
+	return true;
 }
 
 // Gives the error to a component that can catch it. The others may be tried too, if it refuses.
@@ -242,10 +260,10 @@ function catchError(core, error, e)
 
 /** ComponentCore - Mostly for internal use. This is where all the component data and methods
 *  used by lilact are kept. The Component class uses it under the hood, so there is a separation
-*  and user can set whatever property they want in the component. Each Lilact.Component 
+*  and user can set whatever property they want in the component. Each Lilact.Component
 *  has a core that is accessible via lilact symbol CORE, i.e. component[CORE]. Note
 *  that you should define a LILACT:CORE symbol.
-* 
+*
 *  ComponentCore methods are not to be called by the user. But it can also be used
 *  to store data more efficiently, and I have used it extensively. But it is
 *  better for the user to work according react paradigms instead if memory
@@ -257,7 +275,7 @@ function catchError(core, error, e)
 */
 
 export class ComponentCore
-{ 
+{
 	// These are used by all of the components. They are declared, as adding them one by one to thousands of cores is slow.
 
 	component;
@@ -273,6 +291,8 @@ export class ComponentCore
 	rendered_entity;
 	element_props;   // what is given to it in its last element, without the defaults
 	applied_props;   // what is written in its element
+	text;            // if there is only a text in the element. See textOf.
+	must_arrange;    // something in the element is added, removed or moved
 
 	// See ComponentCache.pick
 	item_key;
@@ -341,7 +361,6 @@ export class ComponentCore
 		return [...held_updates];
 	}
 
-	// TODO: should componentDidUpdate be called after arranging/appending the outlet or before?
 	apply(next_props = this.next_props ?? this.props, is_same = false, element_props = this.element_props)
 	{
 		if(!pass) {
@@ -455,6 +474,7 @@ export class ComponentCore
 					this.element = namespace? document.createElementNS(namespace, this.entity) : document.createElement(this.entity);
 					if(namespace && this.entity!=='foreignObject') this.namespace = namespace; // of what is in it
 					this.element[COMPONENT] = this.component;
+					this.is_hoisted = !namespace && isHoisted(this.entity, next_props);
 				}
 
 				this.change(updateProps, next_props);
@@ -485,7 +505,7 @@ export class ComponentCore
 				this.scheduled_effects = undefined;
 			}
 
-			if(this.element && (this.outlet.length || this.portal)) this.change(arrange);
+			if(this.element && (this.outlet.length || this.portal)) this.arrangeLater();
 
 			// what the component gives to its parent by useImperativeHandle
 			if(this.handles) {
@@ -550,7 +570,12 @@ export class ComponentCore
 	passOn()
 	{
 		this.outlet = this.renderOutlet(this.rendered);
-		if(this.element) this.change(arrange);
+		if(this.element) this.arrangeLater();
+	}
+
+	arrangeLater()
+	{
+		if(this.must_arrange || this.portal || is_hiding_used || always_arranged.has(this.entity)) this.change(arrange);
 	}
 
 	// Calls one of the older methods of the class components.
@@ -647,6 +672,20 @@ export class ComponentCore
 		this.rendered = outlet;
 		if(this.portal) this.element = this.portal;
 
+		if(typeof(this.entity)==='string' && this.entity!==ROOT_ENTITY) {
+			const { text } = this;
+			const next = this.cache?.cores.length? undefined : textOf(outlet);
+
+			if(text!==next) {
+				onRollBack(()=>{ this.text = text; });
+				this.text = next;
+
+				if(next!==undefined) this.change(writeText, next);
+				else pass.removals.push(this, writeText, '');
+			}
+			if(next!==undefined) return NOTHING;
+		}
+
 		this.cache?.begin();
 
 		// in React, a single child is the same as the first one
@@ -660,10 +699,13 @@ export class ComponentCore
 
 		for(const core of cache.commit()) pass.removals.push(this, dropCore, core);
 
-		return cache.cores;
+		const next = cache.cores;
+		if(next.length!==cores.length || next.some((x, i)=>x!==cores[i])) (this.element? this : this.container).must_arrange = true;
+
+		return next;
 	}
 
-	// Renders what is in the component. The place of an item is its index in a list, and the place of that list. As in react, 
+	// Renders what is in the component. The place of an item is its index in a list, and the place of that list. As in react,
 	// the empty ones have a place too. The index is -1 for what is returned by the component itself.
 	renderItem(item, list, index)
 	{
@@ -681,6 +723,7 @@ export class ComponentCore
 		}
 		else {
 			if(typeof(item)!=='object') item = { [TEXT]: item };
+			else if(!item.entity && isThenable(item)) return this.renderItem(use(item), list, index);
 
 			const core = prepareCore(this, item, list, index);
 
@@ -712,7 +755,7 @@ export class ComponentCore
 
 		const { is_updated } = this;
 		const { componentStackLog } = error;
-		const componentStack = this.is_react? `\n${componentStackLog}` : error.componentStack;
+		const componentStack = this.is_react? reactStack(error) : error.componentStack;
 		this.is_updated = false;
 
 		if(this.is_react) error = e; // the libraries expect what is thrown
@@ -731,6 +774,7 @@ export class ComponentCore
 			if(state) component.setState(state);
 		}
 
+		if(!isThenable(e)) optionsOf(this)?.onCaughtError?.(e, { componentStack, errorBoundary: component });
 		component.componentDidCatch?.(error, this.is_react? { componentStack } : { componentStack, componentStackLog });
 		this.is_recovering = this.is_updated;
 		this.is_updated ||= is_updated;
@@ -800,7 +844,7 @@ export class ComponentCore
 		}
 		else if(children?.cleanup) attempt(work, ()=>children.cleanup());
 
-		if(is_removed && !is_inside) removeElement(this.element);
+		if(is_removed && (!is_inside || this.is_hoisted)) removeElement(this.element);
 	}
 
 	updateRef(ref)
@@ -828,7 +872,7 @@ export class ComponentCore
 		if(ref && typeof(ref)==='object') ref.current = value;
 	}
 
-	updateElementProps(patch, force=false) 
+	updateElementProps(patch, force=false)
 	{
 		// note: string.slice(0,undefined) returns the complete string. that's why
 		// the slices are correct even if maxLength is not set.
@@ -857,8 +901,12 @@ export class ComponentCore
 		if(this.entity==="input" || this.entity==="textarea") this.writeField(patch, previous);
 
 		if(this.entity==='form') {
-			const { action } = patch;
-			element.onsubmit = typeof(action)==='function'? event=>{ this.submit(event, action); } : null;
+			element.onsubmit = event=>{
+				const { submitter } = event;
+				const own = submitter?.[COMPONENT]?.[CORE].applied_props?.formAction ?? submitter?.getAttribute('formaction');
+				const action = own ?? patch.action;
+				if(typeof(action)==='function') this.submit(event, action, own? undefined : submitter); // as in React
+			};
 		}
 
 		this.updateElementClass(patch);
@@ -939,9 +987,9 @@ export class ComponentCore
 	}
 
 	// Calls the function that is given to the action of a form.
-	async submit(event, action)
+	async submit(event, action, submitter)
 	{
-		const { target, submitter } = event;
+		const { target } = event;
 
 		if(this.is_react) {
 			if(event.defaultPrevented) return;
@@ -995,7 +1043,7 @@ export class ComponentCore
 		if(bubbling) {
 			const [handler, type] = [value, al.slice(2).replace('capture', '')];
 			value = event=>{
-				if(is_removing) return; // the element that has the focus is being removed
+				if(is_moving) return;
 				event.type = type;
 				return handler(event);
 			};
@@ -1012,7 +1060,7 @@ export class ComponentCore
 
 				if(current) current.listener = listener;
 				else {
-					const types = event==='onchange'? ["input", "change"] : [(bubbling || event).substring(2)];
+					const types = event==='onchange'? change_events : event_types[bubbling || event] ??= [(bubbling || event).slice(2)];
 					this.listeners[al] = new ElementListener(element, types, event!==al || event==='oninvalid', listener); // it doesn't bubble
 				}
 			}
@@ -1039,7 +1087,7 @@ export class ComponentCore
 		}
 		else if(boolean_html_attributes_set.has(a) && a in element) { // not lower cased(al), as it is set as a js property
 			const v = toBool(value);
-			
+
 			if(v!==element[a]) {
 				element[a] = v;
 			}
@@ -1070,20 +1118,21 @@ export class ComponentCore
 		const update = (x)=>{
 			let value = patch[x] ?? '';
 
-			if(value!=='' && length_css_attributes_set.has(x) && isFinite(value)) value += 'px';
-
 			if(x.startsWith('--')) style.setProperty(x, value);
-			else style[x] = value;
+			else style[x] = isLength(x, value)? value+'px' : value;
 		};
 
 		for(const x in previous) if(!(x in patch)) update(x);
 		for(const x in patch) if(!(x in previous) || !Object.is(patch[x], previous[x])) update(x);
 	}
 
-	updateElementClass(patch=this.props) 
+	updateElementClass(patch=this.props)
 	{
 		const given = patch?.className ?? patch?.class;
-		const text = `${typeof given==='boolean' ? '' : given ?? ''} ${addedClasses(this.parent)}`.trim();
+		const added = addedClasses(this.parent);
+		if(!added && (given===undefined || given==='') && !this.applied_class) return;
+
+		const text = `${typeof given==='boolean' ? '' : given ?? ''} ${added}`.trim();
 		if(text===(this.applied_class ?? '')) return;
 		this.applied_class = text;
 
@@ -1096,12 +1145,20 @@ export class ComponentCore
 
 		const is_new = core.element.parentNode===null;
 
+		if(core.is_hoisted) {
+			if(!is_new) return;
+
+			const { head } = document;
+			head.insertBefore(core.element, core.entity==='title'? head.querySelector('title') : null); // the first title is the one that is shown
+			this.callDidMount(core);
+			return;
+		}
+
 		if(core.element===this.next_node) {
 			this.next_node = core.element.nextSibling;
 		}
-		else {
-			this.element.insertBefore(core.element, this.next_node);						
-		}
+		else if(is_new) this.element.insertBefore(core.element, this.next_node);
+		else moveElement(this.element, core.element, this.next_node);
 
 		this.placed?.add(core.element);
 		if(is_hiding_used) updateVisibility(core);
@@ -1114,7 +1171,7 @@ export class ComponentCore
 		if(core.element && core.props?.autoFocus) core.change(()=>core.element.focus());
 		if(core.component?.componentDidMount) core.change(()=>core.component.componentDidMount());
 	}
-	
+
 	arrangeOutlet()
 	{
 		this.next_node = this.element.firstChild; // the elements are put before it, one after another
@@ -1139,7 +1196,6 @@ export class ComponentCore
 			else {
 				if(core.outlet) this.arrangeCores(core.outlet);
 
-				// todo: is there a way to remove this useless flag?
 				if(!core.mounted) {
 					core.mounted = true;
 					this.callDidMount(core);
@@ -1150,12 +1206,10 @@ export class ComponentCore
 
 	// note: override this to tailor function children like <Transition>{(state)=>{...}}</Transition>
 	childFunctionHandler(func) {
-		return func(this.state); 
+		return func(this.state);
 	}
 
 }
-
-
 
 
 // The hooks that are called in the code of a component, with what they are given to, and the initial states. If it is changed by
@@ -1215,6 +1269,13 @@ function isUnchanged(core, element)
 }
 
 // A listener of an element. Its function is usually a new one in every render, so it is replaced without touching the document.
+// The same lists are used by all the listeners
+const change_events = ["input", "change"];
+const event_types = {};
+
+const mouse_events = new Set(["click", "dblclick", "mousedown", "mousemove", "mouseup", "mouseenter"]);
+const isDisabled = ({ type, currentTarget })=>currentTarget.disabled && mouse_events.has(type) && currentTarget.matches("button,input,select,textarea");
+
 class ElementListener
 {
 	constructor(element, types, is_capture, listener)
@@ -1227,7 +1288,7 @@ class ElementListener
 
 	handleEvent(event)
 	{
-		wrapListener(this.listener).call(event.currentTarget, event);
+		if(!isDisabled(event)) wrapListener(this.listener).call(event.currentTarget, event);
 	}
 
 	removeFrom(element)
@@ -1277,6 +1338,7 @@ function addedClasses(core)
 export function forElements(cores, func)
 {
 	for(const core of cores ?? []) {
+		if(core.is_hoisted) continue;
 		if(core.element && !core.portal) func(core);
 		else forElements(core.outlet, func);
 	}
@@ -1319,9 +1381,42 @@ function namespaceIn({ entity, namespace, element })
 	if(element.localName!=='foreignObject' && Object.values(namespaces).includes(element.namespaceURI)) return element.namespaceURI;
 }
 
+// As in React, these are put in the head of the page, wherever they are drawn.
+function isHoisted(entity, { itemProp, rel, href, onLoad, onError })
+{
+	if(isGiven(itemProp)) return false;
+	return entity==='title' || entity==='meta' || entity==='link' && Boolean(rel && href) && rel!=='stylesheet' && !onLoad && !onError;
+}
+
+const NOTHING = [];
+
+// If there is only a text in an element, it is written in the element itself. So there is no core for it.
+function textOf(outlet)
+{
+	if(Array.isArray(outlet)) {
+		if(outlet.length!==1) return;
+		outlet = outlet[0];
+	}
+	outlet = outlet?.[TEXT] ?? outlet;
+
+	const type = typeof(outlet);
+	if(type==='string' || type==='number' || type==='bigint') return String(outlet);
+}
+
+function writeText({ element }, text)
+{
+	const node = element.firstChild;
+
+	if(node?.nodeType===Node.TEXT_NODE && node===element.lastChild) node.data = text;
+	else element.textContent = text;
+}
+
 const updateProps = (core, props)=>core.updateElementProps(props);
 
+const always_arranged = new Set([ROOT_ENTITY, 'select', 'optgroup']); // the options are selected then
+
 const arrange = core=>{
+	core.must_arrange = false;
 	core.arrangeOutlet();
 
 	if(core.entity==='select') core.writeSelect();
@@ -1336,11 +1431,11 @@ const dropCore = (parent, core)=>{
 // A crash should not leave the rest of a component in the page
 function attempt({ promises, errors }, func)
 {
-	try { 
+	try {
 		const result = func();
 		if(isThenable(result)) promises.push(result);
 	}
-	catch(e) { 
+	catch(e) {
 		errors.push(e);
 	}
 }
@@ -1353,9 +1448,25 @@ async function finishCleanup({ promises, errors })
 
 function removeElement(element)
 {
-	is_removing = true;
+	is_moving = true;
 	element.remove();
-	is_removing = false;
+	is_moving = false;
+}
+
+// The browser takes the focus from what is moved, so it is given back.
+function moveElement(parent, element, next)
+{
+	const focused = document.activeElement;
+
+	if(!element.contains(focused)) return parent.insertBefore(element, next);
+
+	const { selectionStart, selectionEnd, selectionDirection } = focused;
+
+	is_moving = true;
+	parent.insertBefore(element, next);
+	focused.focus({ preventScroll: true });
+	if(isGiven(selectionStart)) focused.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+	is_moving = false;
 }
 
 function checkInnerHTML({ dangerouslySetInnerHTML: value, children })
@@ -1420,6 +1531,12 @@ function prepareCore(parent, element, list, index)
 	return core;
 }
 
+function describe(value)
+{
+	const name = Object.getPrototypeOf(value)?.constructor?.name;
+	return name && name!=='Object'? `a ${name}` : `an object with these members: ${Object.keys(value).join(", ") || "none"}`;
+}
+
 // Makes the component of an element, and returns its core.
 function constructFunc(element, parent) {
 	const { props } = element;
@@ -1429,7 +1546,7 @@ function constructFunc(element, parent) {
 
 	if (typeof entity === "string") {
 		comp = new HTMLComponent(entity, props);
-	} 
+	}
 	else if (isClass(entity)) {
 		comp = new entity(withDefaults(propsOf(element, { entity }), entity.defaultProps), entity.contextType && findContext(entity.contextType, parent));
 
@@ -1450,14 +1567,14 @@ function constructFunc(element, parent) {
 				},
 			});
 		}
-	} 
+	}
 	else if (typeof entity === "function") {
 		comp = new Component(withDefaults(props, entity.defaultProps));
 		comp.render = entity.bind(comp);
 		Object.assign(comp[CORE], { hooks: [], hook_kinds: [], hook_index: 0 });
 	}
 	else {
-		throw new Error(`Error in constructing component (${String(entity)}).`);
+		throw new Error(`Only elements, texts and lists of them can be drawn, but this is ${describe(element)}.`);
 	}
 
 	const core = comp[CORE];
@@ -1491,7 +1608,7 @@ export const events_set = new Set([
 	"onloadeddata","onloadedmetadata","onloadstart","onpause","onplay","onplaying","onprogress","onratechange",
 	"onseeked","onseeking","onstalled","onsuspend","ontimeupdate","onvolumechange","onwaiting",
 	"ontoggle",
-	"onpointerdown", "onpointerup", "onpointermove", "onpointercancel", "onpointerover", "onpointerout", 
+	"onpointerdown", "onpointerup", "onpointermove", "onpointercancel", "onpointerover", "onpointerout",
 	"onpointerenter", "onpointerleave", "ongotpointercapture", "onlostpointercapture",
 	"onmouseenter", "onmouseleave", "onauxclick",
 	"ontouchstart", "ontouchmove", "ontouchend", "ontouchcancel",
@@ -1517,8 +1634,25 @@ export const length_css_attributes_set = new Set([
 	"columnGap","rowGap","gap"
 ]);
 
+// As in React, a number is in pixels, except in these
+const unitless_css_attributes_set = new Set([
+	"animationIterationCount","aspectRatio","borderImageOutset","borderImageSlice","borderImageWidth","columnCount","columns",
+	"flex","flexGrow","flexShrink","gridArea","gridRow","gridRowEnd","gridRowStart","gridColumn","gridColumnEnd","gridColumnStart",
+	"fontWeight","lineClamp","lineHeight","opacity","order","orphans","scale","tabSize","widows","zIndex","zoom",
+	"fillOpacity","floodOpacity","stopOpacity","strokeDasharray","strokeDashoffset","strokeMiterlimit","strokeOpacity","strokeWidth",
+	"boxFlex","boxFlexGroup","boxOrdinalGroup"
+]);
+
+// In the more common ones, a text that is a number is in pixels too.
+function isLength(name, value)
+{
+	if(value==='' || !isFinite(value)) return false;
+	if(length_css_attributes_set.has(name)) return true;
+	return typeof(value)==='number' && !unitless_css_attributes_set.has(name.replace(/^(Webkit|Moz|ms)(.)/, (_, prefix, x)=>x.toLowerCase()));
+}
+
 /** @ignore */
-export const boolean_html_attributes_set = new 
+export const boolean_html_attributes_set = new
 	Set(["disabled", "readOnly", "required", "checked", "multiple", "selected",
 			 "hidden","open","loop","muted","controls","playsInline"]);
 
@@ -1532,7 +1666,7 @@ const empty_attributes = new Set([
 	...[...boolean_html_attributes_set].map(x => x.toLowerCase()) // for the elements that don't have such a property
 ]);
 
-// The names that are not only different in case. The names of svg are case sensitive, and the ones that have 
+// The names that are not only different in case. The names of svg are case sensitive, and the ones that have
 // a dash are written in camel case in JSX.
 const attribute_names = {
 	htmlFor: "for", tabIndex: "tabindex", crossOrigin: "crossorigin", acceptCharset: "accept-charset", httpEquiv: "http-equiv",

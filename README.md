@@ -25,7 +25,7 @@ If you find Lilact useful, please consider sponsoring. Your support funds ongoin
 
 ## Overview
 
-`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `178kb` minified and around `65kb` gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The [bundled projects](#without-the-transpiler) can leave out the last two, and use a version that is around `107kb` minified and `39kb` gzipped. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
+`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `182kb` minified and around `66kb` gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The [bundled projects](#without-the-transpiler) can leave out the last two, and use a version that is around `112kb` minified and `41kb` gzipped. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
 
 Its speed is close to the speed of React, see [Speed](#speed).
 
@@ -188,6 +188,7 @@ An example using it with a Python/SQLite data store is available at:
 ## Installation and Delivery
 
 ### Node.js (npm)
+
 To use `Lilact` in other Node projects, install it from the npm public repository:
 
 ```bash
@@ -195,6 +196,7 @@ npm i lilact
 ```
 
 ### Browser / Static (dist + CDN)
+
 To use `Lilact` in a webpage, first download the source code and extract it. The minified script itself is available in the `/dist` directory, and the documentation can be found in `/docs` and also in the source files.
 
 It is also available via unpkg CDN and can be included in HTML like:
@@ -461,6 +463,10 @@ The tests draw the same components with React 19 and with `Lilact`, and compare 
 - The effects of what is hidden by `Suspense` or `Activity` aren't stopped.
 - When components that are independent of each other are updated together, the ones that are less deep in the tree are rendered first. In React, it is the order of the page.
 - `StrictMode` and `Profiler` only draw their children.
+- If a component crashes and no error boundary catches it, the page stays as it was. React empties the root.
+- An error in an async transition is given to what calls it, and not to the error boundary.
+- A reducer runs when `dispatch` is called, with the props of the last render. In React, it runs in the next render.
+- `<title>`, `<meta>` and `<link>` are moved to the head of the page, but a `<link rel="stylesheet">` or a `<style>` with a `precedence` stays where it is written. A `<script>` with a code in it runs.
 - A page can be 400 components deep, each in the other. In a much deeper one, the browser runs out of stack.
 - In the page, `lazy` loads a file by `require`, like `lazy(() => require("./page.jsx"))`. `import()` is for the code that is bundled.
 
@@ -468,8 +474,10 @@ The tests draw the same components with React 19 and with `Lilact`, and compare 
 
 - A text field without a `type` gets `type="text"`.
 - Events propagate in the DOM tree, also from a portal. The ones that don't propagate in the browser, like `load`, `toggle` and `close`, only reach their own element. `onInvalid` of a form receives the ones of its fields.
-- `Route`s can't be in each other. Give the complete path to each of them.
-- The function in the `action` of a form receives the submit event, not the `FormData`. The one that `useActionState` returns is only for the `action` of a form, and gives the `FormData` to your function.
+- `Routes` draws the first `Route` that matches, and the ones that are in another `Route` come before it. React Router chooses the most exact one, so put `/users/new` before `/users/:id`.
+- The paths of a `Routes` that is in the element of a `Route` are complete ones.
+- In the element of a `Route` that ends with `*` and has other ones in it, the relative links start from that route, not from the whole address.
+- The function in the `action` of a form, or in the `formAction` of a button, receives the submit event, not the `FormData`. The one that `useActionState` returns is only for the `action` of a form, and gives the `FormData` to your function.
 
 **Classes and hooks**
 
@@ -550,6 +558,7 @@ The known differences are:
 - There is no concurrent rendering.
 - The effects of what is hidden by `Suspense` or `Activity` aren't stopped, and run when something in it waits for the first time.
 - `onMouseEnter` and `onMouseLeave` follow the DOM tree, not the components, when there is a portal. The other events reach the parents of the component, as in React.
+- `createRoot` has the options `onCaughtError` and `onUncaughtError`, and ignores the other ones. The page isn't emptied after an uncaught error.
 - `hydrateRoot` draws the page again, instead of using what the server has made.
 
 ---
@@ -558,21 +567,21 @@ The known differences are:
 
 `npm run benchmark` does the same things with React 19 and with `Lilact`, in Chromium. These are the medians in milliseconds, with the layout of the page, on a server with a 2.3 GHz processor. A usual computer is faster, but the ratios are similar.
 
-| | React 19.3 | Lilact 1.4.2 |
+| | React 19.3 | Lilact 1.4.5 |
 | --- | --- | --- |
-| Create 1,000 rows | 26 | 28 |
-| Replace all of them | 30 | 46 |
-| Add 1,000 rows | 27 | 35 |
-| Change every 10th row | 7.8 | 9.7 |
-| Select a row | 0.6 | 1.3 |
-| Swap two rows, or reverse all of them | 23 | 22 |
-| Remove a row | 2.9 | 3.8 |
-| Remove all of them | 10 | 9.3 |
-| Draw a tree of 1,800 components with hooks | 12 | 19 |
-| Update all of them | 10 | 19 |
-| Memory of 10,000 rows, in MB | 16 | 34 |
+| Create 1,000 rows | 23 | 29 |
+| Replace all of them | 28 | 33 |
+| Add 1,000 rows | 25 | 29 |
+| Change every 10th row | 7.2 | 7.7 |
+| Select a row | 0.4 | 0.7 |
+| Swap two rows, or reverse all of them | 22 | 20 |
+| Remove a row | 2.4 | 2.9 |
+| Remove all of them | 8.2 | 9.0 |
+| Draw a tree of 1,800 components with hooks | 11 | 16 |
+| Update all of them | 8.8 | 14 |
+| Memory of 10,000 rows, in MB | 16 | 29 |
 
-So the lists are about as fast as in React, and the large trees of components take up to twice as long. Use `memo` for the items of long lists, as in React.
+They can change by 10% from one run to another. So the lists are about as fast as in React, and the large trees of components take about one and a half times as long. Use `memo` for the items of long lists, as in React.
 
 ---
 
@@ -605,7 +614,7 @@ The first run of the tests needs `npx playwright install chromium`. They have th
 | `test/files/` | The files that the tests load over the network, and the syntax of TypeScript, that is compared with `esbuild`. |
 | `test/react-rules.jsx`, `test/react-libraries.jsx`, `test/react-kits.jsx` | The same for `lilact/react`: its own rules, the libraries, and the collections of components, that are used by the mouse and the keyboard. |
 | `test/runtime.js` | The version without the transpiler. Open `test/runtime.html` to run it. |
-| `test/bundler.mjs` | `lilact-bundler`, and the files of `dist`. |
+| `test/bundler.mjs` | `lilact-bundler`, `transpile`, and the files of `dist`. |
 | `test/benchmark.jsx` | What `npm run benchmark` measures. Add `-- --with lilact.js` to compare it with another build too. |
 | `test/types.tsx`, `test/types-react.tsx`, `test/mistakes.js` | The types of the API, and what the type checker finds and what it doesn't, compared with `tsc`. |
 
@@ -619,6 +628,7 @@ The source is in `src`:
 - `runtime.js` takes the place of `jsx.js`, `types.jsx` and `evaluate.js` in `lilact.runtime.min.js`.
 - `react.js` is `lilact/react`. The renderer treats its elements in the way of React where `is_react` is set.
 - `core.jsx` renders the components and changes the document, and `cache.jsx` matches them with the ones of the previous render, and replaces them in a hot reload.
+- `document.js` takes the place of the `document` where there is no page, like in Node.
 - `styles.jsx` keeps the global styles of the modules, and replaces them in a hot reload.
 - `components.jsx`, `hooks.jsx`, and the other files are the API.
 

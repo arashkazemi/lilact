@@ -3,7 +3,6 @@
 	Lilact
 	Copyright (C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>
 	All rights reserved.
-
 	BSD-2-Clause
 
 	Redistribution and use in source and binary forms, with or without
@@ -28,7 +27,7 @@
 
 */
 
-// Converts the import and export statements, and helps to find where an expression ends. 
+// Converts the import and export statements, and helps to find where an expression ends.
 // It works on the nodes that are made in jsx.js.
 
 const continuing_keywords = new Set(["in", "instanceof"]);
@@ -47,8 +46,8 @@ export function isBlank(node)
 	return node.type==='comment' || node.type==='token' && node.text.trim()==='';
 }
 
-/** 
- * Finds the end of the expression that begins at the given index of the nodes: the index of the comma, semicolon,  
+/**
+ * Finds the end of the expression that begins at the given index of the nodes: the index of the comma, semicolon,
  * or bracket after it. In a statement it can also be a newline, if the next line can't be its continuation.
  */
 export function expressionEnd(nodes, index, is_statement)
@@ -69,7 +68,7 @@ export function expressionEnd(nodes, index, is_statement)
 
 		if(is_statement && newline!==-1 && !brackets && last) {
 			const is_open = last.type==='token' && (isOperator(last.text) || unary_keywords.has(last.text));
-			const is_continued = text? isOperator(text) && text!=='!' && text!=='~' || continuing_keywords.has(text) 
+			const is_continued = text? isOperator(text) && text!=='!' && text!=='~' || continuing_keywords.has(text)
 										: node.type==='parenthesis' || node.is_template;
 			if(!is_open && !is_continued) return newline;
 		}
@@ -232,7 +231,7 @@ export function processImportExports(nodes, jsx, meta, appendix, raiseError)
 				out.push(...nodes.slice(first, i));
 
 				if(nodes[i]?.type==='js' || is(i,'[')) {
-					// destructuring. it can be nested, so it is evaluated by the engine. 
+					// destructuring. it can be nested, so it is evaluated by the engine.
 					const pattern_end = nodes[i].type==='js'? i+1 : closingBracket(nodes, i)+1;
 					for(const name of patternNames(nodes.slice(i, pattern_end))) exportLater(name);
 				}

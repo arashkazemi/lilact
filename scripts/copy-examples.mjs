@@ -1,7 +1,7 @@
 /*
 
   Lilact
-  Copyright (C) 2024-2025 Arash Kazemi <contact.arash.kazemi@gmail.com>
+  Copyright (C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>
   All rights reserved.
   BSD-2-Clause
 
@@ -27,14 +27,18 @@
 
 */
 
-import fs from "fs";
-import path from "path";
+// The examples have a copy of Lilact, and the documentation has a copy of the examples.
 
-const dist = path.resolve(process.cwd(), "dist");
-const examples = path.resolve(process.cwd(), "examples");
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-fs.mkdirSync(examples, { recursive: true });
+const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const [dist, examples, target] = ["dist", "examples", "docs/static"].map(x => path.join(project, x));
 
 for (const name of ["lilact.min.js", "lilact.min.js.map"]) {
   fs.copyFileSync(path.join(dist, name), path.join(examples, name));
 }
+
+fs.rmSync(target, { recursive: true, force: true }); // the files that don't exist anymore
+fs.cpSync(examples, target, { recursive: true });

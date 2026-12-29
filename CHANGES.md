@@ -1,5 +1,36 @@
 # Changes
 
+## 1.4.5
+
+- **It needs less memory:** a page with 10,000 rows takes 16% less, as the text of an element isn't kept as a separate part. The updates
+  are also a little faster, as the elements are only arranged again if something is added, removed or moved.
+- **Styles:** a number is in pixels for every property that needs it, as in React. Before this, `inset: 7`, `flexBasis: 7`,
+  `borderSpacing: 7` and many others did nothing.
+- **Lists:** if the field that has the focus is moved, it keeps the focus and what is selected in it.
+- **Forms:** a button can have a function in its `formAction`. It receives the same thing as the `action` of the form.
+- **`useDeferredValue`** with an initial value stayed on it until the value was changed.
+- **A disabled button** doesn't receive the clicks on what is inside it.
+- **`null` as the dependencies** of a hook is the same as leaving them out.
+- **`useImperativeHandle`:** if the `ref` is a function that returns a cleanup function, that is called.
+- **`Suspense`:** a promise can be used as a child, like `<p>{promise}</p>`.
+- **`pauseUpdates`:** a component without an element of its own disappeared after it was resumed, if it drew another element.
+- **Routes can be in each other,** as in React Router. The inner one is drawn in the place of the new `<Outlet/>`, `<Route index>` is the
+  one for the path of its parent, and the links and `navigate` accept relative paths like `edit` and `..`.
+- **`<title>`, `<meta>` and `<link>`** are moved to the head of the page, wherever they are drawn, as in React 19.
+- **`HashRouter`:** `basename="/app"` doesn't match `/application` anymore, and an address with a wrong `%` doesn't crash the page.
+- **`lilact/react`:** an error in an async transition is given to the error boundary, and `createRoot` accepts `onCaughtError` and
+  `onUncaughtError`, for example to report the errors.
+- An object that is used as a child gives an error that says what it is.
+- **`transpile`** replaces the file of `--out`, instead of adding to it in every run. `transpile-dir` passes `--isDebug` on.
+- There are 45 more tests, and the ones that compare it with React also cover the texts, the styles and the moving of the elements.
+
+### Check these when you upgrade
+
+- If a style depended on a number being ignored, it has an effect now.
+- `<Route index>` matches the path of its parent, or `/`. It matched everything, as `index` was ignored.
+- `useParams()["*"]` is an empty text if there is nothing after the path. It was `undefined`.
+- The title of a component replaces the one of the page, while it is drawn.
+
 ## 1.4.4
 
 - **Formulas:** `<math>` and what is in it are drawn as formulas, not as plain text. A root and a portal can also be in an `svg`.

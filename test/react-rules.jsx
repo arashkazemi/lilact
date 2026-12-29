@@ -1,4 +1,5 @@
 /* What only lilact/react does like React, as Lilact itself has other rules for them. See react-cases.jsx. */
+import { createRoot } from "react-dom/client";
 import React, {
 	Activity, Children, Component, Fragment, PureComponent, Suspense, cloneElement, createContext, createElement, createRef, forwardRef,
 	isValidElement, memo, useActionState, useEffect, useEffectEvent, useLayoutEffect, useOptimistic, useRef, useState, useTransition
@@ -120,6 +121,43 @@ export const rules = {
 		await draw(<Counter/>);
 		root.querySelector("button").click(); await wait(60); await wait(700);
 		pages.keep(0, 1, 2, 3, 4, 5);
+	},
+
+	async "forms: a function in the formAction of a button"({ draw, log, click }) {
+		const show = name => data => log(name, data.get("n"), data.get("k"));
+		const Form = ({ action }) => <form action={action}><input name="n" defaultValue="1"/><button id="a" formAction={show("own")} name="k" value="v"/><button id="b"/><input type="submit" id="c" formAction={show("input")}/></form>;
+		await draw(<Form action={show("form")}/>);
+		for (const id of ["#a", "#b", "#c"]) await click(id);
+		await draw(<Form/>);
+		await click("#a");
+	},
+
+	async "createRoot: the functions for the errors"({ log, wait }) {
+		class Quiet extends Component { state = {}; static getDerivedStateFromError() { return { failed: true }; } componentDidCatch() { log("didCatch"); } render() { return this.state.failed ? "caught" : this.props.children; } }
+		const Bad = ({ at }) => {
+			useEffect(() => { if (at === "effect") throw new Error(at); });
+			useLayoutEffect(() => { if (at === "layout") throw new Error(at); });
+			if (at === "render") throw new Error(at);
+			return null;
+		};
+		const element = document.createElement("div");
+		const page = createRoot(element, {
+			onCaughtError: (error, info) => log("caught", error.message, typeof info.componentStack, info.errorBoundary instanceof Quiet),
+			onUncaughtError: (error, info) => log("uncaught", error.message, typeof info.componentStack),
+		});
+		for (const at of ["render", "effect", "layout"]) {
+			page.render(<Quiet key={at}><Bad at={at}/></Quiet>); await wait(50); log(element.textContent);
+			page.render(<Bad key={`${at} alone`} at={at}/>); await wait(50);
+			page.render(<p>next</p>); await wait(50); log(element.textContent);
+		}
+		page.unmount();
+	},
+
+	async "transitions: a boundary receives their errors"({ draw, log, click, wait, pages }) {
+		class Quiet extends Component { state = {}; static getDerivedStateFromError(error) { return { error }; } render() { return this.state.error ? <i>{this.state.error.message}</i> : this.props.children; } }
+		const App = ({ is_async }) => { const [, start] = useTransition(); return <button onClick={() => start(() => { log("start"); if (is_async) return later().then(() => { throw new Error("late"); }); throw new Error("now"); })}/>; };
+		for (const is_async of [true, false]) { await draw(<Quiet key={String(is_async)}><App is_async={is_async}/></Quiet>); await click("button"); await wait(300); }
+		pages.keep(2, 5);
 	},
 
 	async "react-dom: flushSync and portals in the body"({ draw, log, root }) {

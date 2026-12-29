@@ -57,6 +57,20 @@ for (const [older, name] of [["lilact.development.js", "lilact.js"], ["lilact.de
 const exportsOf = file => [...read(`../../dist/${file}`).match(/export\s*\{([^}]*)\};?\s*\/\/# source/)[1].matchAll(/(\w+)\s*(?:,|$)/g)].map(x => x[1]).sort().join();
 check("dist: lilact.runtime.min.js exports the same names", exportsOf("lilact.runtime.min.js") === exportsOf("lilact.min.js"));
 
+// The command line tools
+const transpiled = path.join(out, "transpiled");
+const useTool = (tool, ...args) => execFileSync(process.execPath, [`bin/${tool}.js`, ...args], { cwd: project, stdio: "pipe" });
+fs.mkdirSync(path.join(out, "sources/inner"), { recursive: true });
+fs.writeFileSync(path.join(out, "sources/a.jsx"), "export const a = <p/>; // note\n");
+fs.writeFileSync(path.join(out, "sources/inner/b.ts"), "export const b: number = 1;\n");
+for (let i = 0; i < 2; i++) { // the second time replaces the files
+	useTool("transpile-dir", "--inDir", `${out}/sources`, "--outDir", transpiled, "--discardComments", "--factory", "h");
+	useTool("transpile", `${out}/sources/a.jsx`, `${out}/sources/inner/b.ts`, "--out", `${transpiled}/both.js`, "--isDebug");
+}
+const [a, b, both] = ["a.js", "inner/b.js", "both.js"].map(x => read(`transpiled/${x}`));
+check("transpile-dir: the files and the options", /^export const a =\s+h\( "p", \{\s+\} \);\s*$/.test(a) && /^export const b\s+= 1;\s*$/.test(b));
+check("transpile: several files in one", both.match(/export const/g).length === 2 && both.includes("// note") && both.match(/sourceMappingURL/g).length === 2);
+
 // Where there is no page, it can be imported, and gives an error when something is drawn.
 fs.writeFileSync(path.join(out, "node.mjs"), `import Lilact, { emotion } from "../../dist/lilact.min.js"; import "../../dist/lilact.runtime.min.js";
 	let message; try { Lilact.render(Lilact.createElement("p"), "#app"); } catch (e) { message = e.message; }

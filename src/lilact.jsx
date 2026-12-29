@@ -3,17 +3,16 @@
 	Lilact
 	Copyright (C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>
 	All rights reserved.
-
 	BSD-2-Clause
 
 	Redistribution and use in source and binary forms, with or without
 	modification, are permitted provided that the following conditions are met:
 
 	* Redistributions of source code must retain the above copyright
-	  notice, this list of conditions and the following disclaimer.
+		notice, this list of conditions and the following disclaimer.
 	* Redistributions in binary form must reproduce the above copyright
-	  notice, this list of conditions and the following disclaimer in the
-	  documentation and/or other materials provided with the distribution.
+		notice, this list of conditions and the following disclaimer in the
+		documentation and/or other materials provided with the distribution.
 
 	THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
 	AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
@@ -28,22 +27,21 @@
 
 */
 
-
 /*
-	note: 
+	note:
 
-	If you are reading the code, keep in my mind that in the development of `Lilact`, 
+	If you are reading the code, keep in my mind that in the development of `Lilact`,
 	I have used a naming convention that is a little different from the standard way:
 
-	I use underscored all lowercase names for internal variables. 
-	I use all caps for constants that are used similar to C defined macros.	e.g. shared 
+	I use underscored all lowercase names for internal variables.
+	I use all caps for constants that are used similar to C defined macros.	e.g. shared
 	symbols.
 
-	And I use the standard convention for exposed user space variables and arguments, and 
+	And I use the standard convention for exposed user space variables and arguments, and
 	functions.
- 	
-	So if a variable name is in the format `aaa_bbb`, it means I am counting on it to be 
-	used internally. And if it is `AAA_BBB`, I'm counting on it to be constant in the whole 
+
+	So if a variable name is in the format `aaa_bbb`, it means I am counting on it to be
+	used internally. And if it is `AAA_BBB`, I'm counting on it to be constant in the whole
 	application lifetime.
 */
 
@@ -88,27 +86,27 @@ export {transpileJSX, transpilerConfig} from "./jsx.js";
 
 /**
  * @namespace Lilact
- * 
+ *
  * @property PropTypes - Handle to the PropTypes runtime type-checking library (https://github.com/facebook/prop-types).
  * @property Redux - Handle to Redux’s public API (https://github.com/reduxjs/redux).
  * @property emotion - Handle to Emotion’s CSS-in-JS package for styling (https://github.com/emotion-js/emotion).
  */
-export const Lilact = 
-{	
+export const Lilact =
+{
 
-	VERSION: LILACT_VERSION, // it is replaced by the one of package.json, see build.mjs,
-	
+	VERSION: LILACT_VERSION, // it is replaced by the one of package.json, see build.mjs
+
 	// Configuration
 
 	// Shows the errors that are not caught in a dialog, and checks the PropTypes and the types of TypeScript. It can be changed at any time. It is on
 	// from the beginning if the script is loaded like lilact.min.js?debug, or globalThis.LILACT_DEBUG is set before it.
 	debug: Boolean(globalThis.LILACT_DEBUG ?? /[?&]debug(=true|=1)?(&|#|$)/.test(import.meta.url)),
 
+	// These can be set before anything is rendered, and can be changed later too.
 	defaultTransitionTimeout: 300,
 	defaultIsEqual: Object.is,
-								  					 // user can set it in your initializer code, and can be changed later too.
-	
-	// Units 
+
+	// Units
 
 	...misc,
 	...run,

@@ -3,7 +3,6 @@
 	Lilact
 	Copyright (C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>
 	All rights reserved.
-
 	BSD-2-Clause
 
 	Redistribution and use in source and binary forms, with or without
@@ -416,7 +415,7 @@ function getOrCreateModule(path, options = {}) {
 	return required_scripts[path] || createModule(path, options);
 }
 
-function loadAsyncResource(path, module, options = {}) 
+function loadAsyncResource(path, module, options = {})
 {
 	let source;
 
@@ -491,7 +490,7 @@ function loadAsyncResource(path, module, options = {})
  * @throws {*} The pending promise or loading error while the component is
  * unresolved.
  */
-export function lazy(factory) 
+export function lazy(factory)
 {
 	let status = "pending";
 	let result;
@@ -534,7 +533,7 @@ export function lazy(factory)
 	return LazyComponent;
 }
 
-function scriptTags() 
+function scriptTags()
 {
 	return Array.from(
 		document.querySelectorAll('script[type="text/jsx"], script[type="text/tsx"]')
@@ -558,11 +557,11 @@ function scriptTags()
  */
 
 export async function runScripts() {
-  for (const script of scriptTags()) {
-    if (script.src) {
-      await require(script.src);
-    } else if (script.content) {
-      run(script.content, script.isTyped ? `InlineTSX-${++Lilact.eval_num}.tsx` : undefined);
-    }
-  }
+	for (const script of scriptTags()) {
+		if (script.src) {
+			await require(script.src);
+		} else if (script.content) {
+			run(script.content, script.isTyped ? `InlineTSX-${++Lilact.eval_num}.tsx` : undefined);
+		}
+	}
 }

@@ -1,5 +1,5 @@
-<!DOCTYPE html><html class="default" lang="en" data-base="./"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>Lilact - v1.4.4</title><link rel="icon" href="assets/favicon.png" type="image/png"/><meta name="description" content="Documentation for Lilact"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="assets/style.css"/><link rel="stylesheet" href="assets/highlight.css"/><link rel="stylesheet" href="assets/custom.css"/><script defer src="assets/main.js"></script><script async src="assets/icons.js" id="tsd-icons-script"></script><script async src="assets/search.js" id="tsd-search-script"></script><script async src="assets/navigation.js" id="tsd-nav-script"></script><script async src="assets/hierarchy.js" id="tsd-hierarchy-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
-<div class="tsd-toolbar-contents container"><a href="index.html" class="title">Lilact - v1.4.4</a>
+<!DOCTYPE html><html class="default" lang="en" data-base="./"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>Lilact - v1.4.5</title><link rel="icon" href="assets/favicon.png" type="image/png"/><meta name="description" content="Documentation for Lilact"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="assets/style.css"/><link rel="stylesheet" href="assets/highlight.css"/><script defer src="assets/main.js"></script><script async src="assets/icons.js" id="tsd-icons-script"></script><script async src="assets/search.js" id="tsd-search-script"></script><script async src="assets/navigation.js" id="tsd-nav-script"></script><script async src="assets/hierarchy.js" id="tsd-hierarchy-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
+<div class="tsd-toolbar-contents container"><a href="index.html" class="title">Lilact - v1.4.5</a>
 <div id="tsd-toolbar-links"></div><button id="tsd-search-trigger" class="tsd-widget" aria-label="Search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="assets/icons.svg#icon-search"></use></svg></button><dialog id="tsd-search" aria-label="Search"><input role="combobox" id="tsd-search-input" aria-controls="tsd-search-results" aria-autocomplete="list" aria-expanded="true" autocapitalize="off" autocomplete="off" placeholder="Search the docs" maxLength="100"/>
 <ul role="listbox" id="tsd-search-results"></ul>
 <div id="tsd-search-status" aria-live="polite" aria-atomic="true">
@@ -7,7 +7,7 @@
 <div class="container container-main">
 <div class="col-content">
 <div class="tsd-page-title">
-<h1>Lilact - v1.4.4</h1></div>
+<h1>Lilact - v1.4.5</h1></div>
 <div class="tsd-panel tsd-typography"><h3 id="a-little-reactjsx-runtime-implementation-for-the-browser" class="tsd-anchor-link">A Little React/JSX Runtime Implementation for the Browser<a href="#a-little-reactjsx-runtime-implementation-for-the-browser" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <hr>
 <p><a href="https://arashkazemi.github.io/lilact/">Docs on GitHub Pages</a>
@@ -28,7 +28,7 @@
 <a href="https://github.com/sponsors/arashkazemi">Sponsor me on GitHub</a></p>
 <hr>
 <h2 id="overview" class="tsd-anchor-link">Overview<a href="#overview" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
-<p><code>Lilact</code> is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around <code>178kb</code> minified and around <code>65kb</code> gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The <a href="#without-the-transpiler">bundled projects</a> can leave out the last two, and use a version that is around <code>107kb</code> minified and <code>39kb</code> gzipped. It is tested and works on <strong>Chrome</strong>, <strong>Firefox</strong>, <strong>Edge</strong>, and <strong>Safari</strong>.</p>
+<p><code>Lilact</code> is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around <code>182kb</code> minified and around <code>66kb</code> gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The <a href="#without-the-transpiler">bundled projects</a> can leave out the last two, and use a version that is around <code>112kb</code> minified and <code>41kb</code> gzipped. It is tested and works on <strong>Chrome</strong>, <strong>Firefox</strong>, <strong>Edge</strong>, and <strong>Safari</strong>.</p>
 <p>Its speed is close to the speed of React, see <a href="#speed">Speed</a>.</p>
 <p>In a Node.js environment, <code>Lilact</code> can be incorporated and imported similarly to React, and it can also be used as a static library in other platforms.</p>
 <hr>
@@ -416,6 +416,10 @@ The scripts run in the strict mode, and only see <code>module</code> and the glo
 <li>The effects of what is hidden by <code>Suspense</code> or <code>Activity</code> aren't stopped.</li>
 <li>When components that are independent of each other are updated together, the ones that are less deep in the tree are rendered first. In React, it is the order of the page.</li>
 <li><code>StrictMode</code> and <code>Profiler</code> only draw their children.</li>
+<li>If a component crashes and no error boundary catches it, the page stays as it was. React empties the root.</li>
+<li>An error in an async transition is given to what calls it, and not to the error boundary.</li>
+<li>A reducer runs when <code>dispatch</code> is called, with the props of the last render. In React, it runs in the next render.</li>
+<li><code>&lt;title&gt;</code>, <code>&lt;meta&gt;</code> and <code>&lt;link&gt;</code> are moved to the head of the page, but a <code>&lt;link rel=&quot;stylesheet&quot;&gt;</code> or a <code>&lt;style&gt;</code> with a <code>precedence</code> stays where it is written. A <code>&lt;script&gt;</code> with a code in it runs.</li>
 <li>A page can be 400 components deep, each in the other. In a much deeper one, the browser runs out of stack.</li>
 <li>In the page, <code>lazy</code> loads a file by <code>require</code>, like <code>lazy(() =&gt; require(&quot;./page.jsx&quot;))</code>. <code>import()</code> is for the code that is bundled.</li>
 </ul>
@@ -423,8 +427,10 @@ The scripts run in the strict mode, and only see <code>module</code> and the glo
 <ul>
 <li>A text field without a <code>type</code> gets <code>type=&quot;text&quot;</code>.</li>
 <li>Events propagate in the DOM tree, also from a portal. The ones that don't propagate in the browser, like <code>load</code>, <code>toggle</code> and <code>close</code>, only reach their own element. <code>onInvalid</code> of a form receives the ones of its fields.</li>
-<li><code>Route</code>s can't be in each other. Give the complete path to each of them.</li>
-<li>The function in the <code>action</code> of a form receives the submit event, not the <code>FormData</code>. The one that <code>useActionState</code> returns is only for the <code>action</code> of a form, and gives the <code>FormData</code> to your function.</li>
+<li><code>Routes</code> draws the first <code>Route</code> that matches, and the ones that are in another <code>Route</code> come before it. React Router chooses the most exact one, so put <code>/users/new</code> before <code>/users/:id</code>.</li>
+<li>The paths of a <code>Routes</code> that is in the element of a <code>Route</code> are complete ones.</li>
+<li>In the element of a <code>Route</code> that ends with <code>*</code> and has other ones in it, the relative links start from that route, not from the whole address.</li>
+<li>The function in the <code>action</code> of a form, or in the <code>formAction</code> of a button, receives the submit event, not the <code>FormData</code>. The one that <code>useActionState</code> returns is only for the <code>action</code> of a form, and gives the <code>FormData</code> to your function.</li>
 </ul>
 <p><strong>Classes and hooks</strong></p>
 <ul>
@@ -463,6 +469,7 @@ The scripts run in the strict mode, and only see <code>module</code> and the glo
 <li>There is no concurrent rendering.</li>
 <li>The effects of what is hidden by <code>Suspense</code> or <code>Activity</code> aren't stopped, and run when something in it waits for the first time.</li>
 <li><code>onMouseEnter</code> and <code>onMouseLeave</code> follow the DOM tree, not the components, when there is a portal. The other events reach the parents of the component, as in React.</li>
+<li><code>createRoot</code> has the options <code>onCaughtError</code> and <code>onUncaughtError</code>, and ignores the other ones. The page isn't emptied after an uncaught error.</li>
 <li><code>hydrateRoot</code> draws the page again, instead of using what the server has made.</li>
 </ul>
 <hr>
@@ -473,68 +480,68 @@ The scripts run in the strict mode, and only see <code>module</code> and the glo
 <tr>
 <th></th>
 <th>React 19.3</th>
-<th>Lilact 1.4.2</th>
+<th>Lilact 1.4.5</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>Create 1,000 rows</td>
-<td>26</td>
-<td>28</td>
+<td>23</td>
+<td>29</td>
 </tr>
 <tr>
 <td>Replace all of them</td>
-<td>30</td>
-<td>46</td>
+<td>28</td>
+<td>33</td>
 </tr>
 <tr>
 <td>Add 1,000 rows</td>
-<td>27</td>
-<td>35</td>
+<td>25</td>
+<td>29</td>
 </tr>
 <tr>
 <td>Change every 10th row</td>
-<td>7.8</td>
-<td>9.7</td>
+<td>7.2</td>
+<td>7.7</td>
 </tr>
 <tr>
 <td>Select a row</td>
-<td>0.6</td>
-<td>1.3</td>
+<td>0.4</td>
+<td>0.7</td>
 </tr>
 <tr>
 <td>Swap two rows, or reverse all of them</td>
-<td>23</td>
 <td>22</td>
+<td>20</td>
 </tr>
 <tr>
 <td>Remove a row</td>
+<td>2.4</td>
 <td>2.9</td>
-<td>3.8</td>
 </tr>
 <tr>
 <td>Remove all of them</td>
-<td>10</td>
-<td>9.3</td>
+<td>8.2</td>
+<td>9.0</td>
 </tr>
 <tr>
 <td>Draw a tree of 1,800 components with hooks</td>
-<td>12</td>
-<td>19</td>
+<td>11</td>
+<td>16</td>
 </tr>
 <tr>
 <td>Update all of them</td>
-<td>10</td>
-<td>19</td>
+<td>8.8</td>
+<td>14</td>
 </tr>
 <tr>
 <td>Memory of 10,000 rows, in MB</td>
 <td>16</td>
-<td>34</td>
+<td>29</td>
 </tr>
 </tbody>
 </table>
-<p>So the lists are about as fast as in React, and the large trees of components take up to twice as long. Use <code>memo</code> for the items of long lists, as in React.</p>
+<p>They can change by 10% from one run to another. So the lists are about as fast as in React, and the large trees of components take about one and a half times as long. Use <code>memo</code> for the items of long lists, as in React.</p>
 <hr>
 <h2 id="upgrading" class="tsd-anchor-link">Upgrading<a href="#upgrading" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p>See <a href="https://github.com/arashkazemi/lilact/blob/main/CHANGES.md">CHANGES.md</a> for what is changed in each version, and what should be checked when upgrading from <code>0.31</code>.</p>
@@ -576,7 +583,7 @@ The scripts run in the strict mode, and only see <code>module</code> and the glo
 </tr>
 <tr>
 <td><code>test/bundler.mjs</code></td>
-<td><code>lilact-bundler</code>, and the files of <code>dist</code>.</td>
+<td><code>lilact-bundler</code>, <code>transpile</code>, and the files of <code>dist</code>.</td>
 </tr>
 <tr>
 <td><code>test/benchmark.jsx</code></td>
@@ -597,6 +604,7 @@ The scripts run in the strict mode, and only see <code>module</code> and the glo
 <li><code>runtime.js</code> takes the place of <code>jsx.js</code>, <code>types.jsx</code> and <code>evaluate.js</code> in <code>lilact.runtime.min.js</code>.</li>
 <li><code>react.js</code> is <code>lilact/react</code>. The renderer treats its elements in the way of React where <code>is_react</code> is set.</li>
 <li><code>core.jsx</code> renders the components and changes the document, and <code>cache.jsx</code> matches them with the ones of the previous render, and replaces them in a hot reload.</li>
+<li><code>document.js</code> takes the place of the <code>document</code> where there is no page, like in Node.</li>
 <li><code>styles.jsx</code> keeps the global styles of the modules, and replaces them in a hot reload.</li>
 <li><code>components.jsx</code>, <code>hooks.jsx</code>, and the other files are the API.</li>
 </ul>
@@ -652,7 +660,7 @@ The scripts run in the strict mode, and only see <code>module</code> and the glo
 <ul>
 <li><a href="#status"><span>Status</span></a></li></ul></div></details></div>
 <div class="site-menu">
-<nav class="tsd-navigation"><a href="modules.html">Lilact - v1.4.4</a>
+<nav class="tsd-navigation"><a href="modules.html">Lilact - v1.4.5</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">
 <li>Loading...</li></ul></nav></div></div></div><footer>
 <p class="tsd-generator">Generated using <a href="https://typedoc.org/" target="_blank">TypeDoc</a></p></footer>

@@ -3,7 +3,6 @@
 	Lilact
 	Copyright (C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>
 	All rights reserved.
-
 	BSD-2-Clause
 
 	Redistribution and use in source and binary forms, with or without
@@ -28,16 +27,36 @@
 
 */
 
-import { CORE, COMPONENT } from "./symbols.jsx"
-
-import {createContext, useContext, useState, useCallback, useEffect} from "./hooks.jsx"
-import {Children} from "./misc.jsx"
+import {createContext, useContext, useState, useCallback, useEffect, useRef} from "./hooks.jsx"
+import {Children, Fragment} from "./misc.jsx"
 
 const RouterContext = createContext(null);
-const RouteContext = createContext({ params: {} });
+// outlet: what is drawn in the place of <Outlet/>, bases: the paths of the matched routes, from the outermost one
+const RouteContext = createContext({ params: {}, outlet: null, bases: [] });
 
 const createURL = (to) =>
-  typeof to === "string" ? to : (to.pathname || "") + (to.search || "") + (to.hash || "");
+	typeof to === "string" ? to : (to.pathname || "") + (to.search || "") + (to.hash || "");
+
+// A path that doesn't start with / is relative to the route that it is used in, and each .. goes to the parent of a route.
+function resolveTo(to, bases) {
+	const url = createURL(to);
+	const [, path, rest] = /^([^?#]*)([^]*)$/.exec(url);
+	if (!path || path.startsWith("/")) return url;
+
+	const parts = path.split("/");
+	let level = bases.length - 1;
+	while (parts[0] === "..") {
+		parts.shift();
+		level--;
+	}
+
+	const result = (bases[level] ?? "").split("/").filter(Boolean);
+	for (const part of parts) {
+		if (part === "..") result.pop();
+		else if (part && part !== ".") result.push(part);
+	}
+	return "/" + result.join("/") + rest;
+}
 
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -50,87 +69,87 @@ const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * @param [props.basename=""] - Optional base path prefix applied to all route paths.
  */
 export function HashRouter({ children, basename = "" }) {
-  const readLocation = () => {
-    const raw = window.location.hash || "#/";
-    const full = raw.slice(1);
+	const readLocation = () => {
+		const raw = window.location.hash || "#/";
+		const full = raw.slice(1);
 
-    const baseRe = new RegExp("^" + escapeRegExp(basename));
-    const withoutBase = full.replace(baseRe, "") || "/";
+		const baseRe = new RegExp("^" + escapeRegExp(basename) + "(?=[/?#]|$)");
+		const withoutBase = full.replace(baseRe, "") || "/";
 
-    const [pathAndSearch, hashPart] = withoutBase.split("#");
-    const [path, search = ""] = pathAndSearch.split("?");
+		const [pathAndSearch, hashPart] = withoutBase.split("#");
+		const [path, search = ""] = pathAndSearch.split("?");
 
-    return {
-      pathname: path || "/",
-      search: search ? "?" + search : "",
-      hash: hashPart ? "#" + hashPart : "",
-      state: history.state?.__state,
-    };
-  };
+		return {
+			pathname: path || "/",
+			search: search ? "?" + search : "",
+			hash: hashPart ? "#" + hashPart : "",
+			state: history.state?.__state,
+		};
+	};
 
-  const [location, setLocation] = useState(readLocation);
+	const [location, setLocation] = useState(readLocation);
 
-  useEffect(() => {
-    const onChange = () => setLocation(readLocation());
+	useEffect(() => {
+		const onChange = () => setLocation(readLocation());
 
-    window.addEventListener("hashchange", onChange);
-    window.addEventListener("popstate", onChange);
+		window.addEventListener("hashchange", onChange);
+		window.addEventListener("popstate", onChange);
 
-    // initialize once
-    onChange();
+		// initialize once
+		onChange();
 
-    return () => {
-      window.removeEventListener("hashchange", onChange);
-      window.removeEventListener("popstate", onChange);
-    };
-  }, [basename]);
+		return () => {
+			window.removeEventListener("hashchange", onChange);
+			window.removeEventListener("popstate", onChange);
+		};
+	}, [basename]);
 
-  const navigate = useCallback((to, { replace = false, state } = {}) => {
-    if (typeof to === "number") {
-      // Wait for the real popstate (don’t rely on synchronous timing)
-      return new Promise((resolve) => {
-        let done = false;
+	const navigate = useCallback((to, { replace = false, state } = {}) => {
+		if (typeof to === "number") {
+			// Wait for the real popstate (don’t rely on synchronous timing)
+			return new Promise((resolve) => {
+				let done = false;
 
-        const cleanup = (fn) => {
-          if (done) return;
-          done = true;
-          window.removeEventListener("popstate", onPop);
-          window.removeEventListener("hashchange", onHash);
-          fn?.();
-          resolve();
-        };
+				const cleanup = (fn) => {
+					if (done) return;
+					done = true;
+					window.removeEventListener("popstate", onPop);
+					window.removeEventListener("hashchange", onHash);
+					fn?.();
+					resolve();
+				};
 
-        const onPop = () => cleanup(() => setLocation(readLocation()));
-        const onHash = () => cleanup(() => setLocation(readLocation()));
+				const onPop = () => cleanup(() => setLocation(readLocation()));
+				const onHash = () => cleanup(() => setLocation(readLocation()));
 
-        window.addEventListener("popstate", onPop, { once: true });
-        window.addEventListener("hashchange", onHash, { once: true });
+				window.addEventListener("popstate", onPop, { once: true });
+				window.addEventListener("hashchange", onHash, { once: true });
 
-        // Fallback: in case popstate/hashchange timing is weird in a given browser
-        setTimeout(() => cleanup(() => setLocation(readLocation())), 0);
+				// Fallback: in case popstate/hashchange timing is weird in a given browser
+				setTimeout(() => cleanup(() => setLocation(readLocation())), 0);
 
-        history.go(to);
-      });
-    }
+				history.go(to);
+			});
+		}
 
-    const url = createURL(to);
-    const href = "#" + (basename + url);
+		const url = createURL(to);
+		const href = "#" + (basename + url);
 
-    if (replace) {
-      history.replaceState({ __state: state }, "", href);
-    } else {
-      history.pushState({ __state: state }, "", href);
-    }
+		if (replace) {
+			history.replaceState({ __state: state }, "", href);
+		} else {
+			history.pushState({ __state: state }, "", href);
+		}
 
-    // Update immediately for the initiating navigation.
-    setLocation(readLocation());
-  }, [basename]);
+		// Update immediately for the initiating navigation.
+		setLocation(readLocation());
+	}, [basename]);
 
-  return (
-    <RouterContext.Provider value={{ location, navigate, basename }}>
-      {children}
-    </RouterContext.Provider>
-  );
+	return (
+		<RouterContext.Provider value={{ location, navigate, basename }}>
+			{children}
+		</RouterContext.Provider>
+	);
 }
 
 
@@ -146,14 +165,19 @@ export function useLocation() {
 }
 
 /**
- * Hook that returns a function used to imperatively navigate to a new location.
+ * Hook that returns a function used to imperatively navigate to a new location. The function stays the same.
  *
  * @returns A navigate function for programmatic route changes (e.g., navigate(to, options)).
  */
 export function useNavigate() {
 	const ctx = useContext(RouterContext);
 	if (!ctx) throw new Error("useNavigate must be used inside a Router");
-	return ctx.navigate;
+
+	const { navigate } = ctx;
+	const bases = useRef();
+	bases.current = useContext(RouteContext).bases;
+
+	return useCallback((to, options) => navigate(typeof to === "number" ? to : resolveTo(to, bases.current), options), [navigate]);
 }
 
 /**
@@ -174,7 +198,8 @@ export function useParams() {
  * Generic Link component that renders an anchor (<a>) and forwards common navigation/link attributes.
  *
  * @param props - Component props.
- * @param props.to - Target location (route or URL) the link points to.
+ * @param props.to - Target location (route or URL) the link points to. If it doesn't start with `/`, it is relative to the route
+ * that the link is in, and `..` is the parent of that route.
  * @param [props.replace=false] - If true, uses history replacement semantics instead of pushing a new entry.
  * @param [props.state] - Optional state to associate with the navigation action.
  * @param [props.onClick] - Click handler invoked when the link is activated.
@@ -209,7 +234,7 @@ export function Link({ to, replace = false, state, onClick, target, download, cl
 
 // The address of a link, with the base name of the router.
 function useHref(to) {
-	return "#" + (useContext(RouterContext)?.basename ?? "") + createURL(to);
+	return "#" + (useContext(RouterContext)?.basename ?? "") + resolveTo(to, useContext(RouteContext).bases);
 }
 
 function normalizePath(p) {
@@ -255,7 +280,7 @@ export function NavLink({
 }) {
 	const navigate = useNavigate();
 	const location = useLocation();
-	const targetPath = typeof to === "string" ? to.split("?")[0].split("#")[0] : (to.pathname || "/");
+	const targetPath = resolveTo(to, useContext(RouteContext).bases).split(/[?#]/)[0];
 	const currentPath = location.pathname || "/";
 	const [current, own] = [currentPath, targetPath].map(normalizePath);
 	const isActive = current === own || !end && (current + "/").startsWith(own.replace(/\/$/, "") + "/");
@@ -296,18 +321,61 @@ function compilePath(pattern) {
 	return { regex: new RegExp(`^${regexSource}/?$`), paramNames };
 }
 
+// Every way to a route, with the routes that it goes through and their complete paths. The routes that are in another one come
+// before it.
+function listBranches(children, parents = [], paths = []) {
+	const base = (paths.at(-1) ?? "").replace(/\/?\*$/, "");
+
+	return Children.toArray(children).flatMap((route) => {
+		if (!route.props) return []; // the spaces between the routes
+		if (route.entity === Fragment) return listBranches(route.props.children, parents, paths);
+
+		const { path, index, children: inner } = route.props;
+		const routes = [...parents, route];
+		const full = !path ? base : path.startsWith("/") ? path : `${base}/${path}`;
+		const branches = inner ? listBranches(inner, routes, [...paths, full]) : [];
+
+		if (path || index || !inner) {
+			const matches_all = !path && !index && !parents.length;
+			branches.push({ routes, paths: [...paths, matches_all ? "*" : full || "/"] });
+		}
+		return branches;
+	});
+}
+
+// The address can be written by hand, so it may not be a valid one.
+function decode(text = "") {
+	try {
+		return decodeURIComponent(text);
+	} catch {
+		return text;
+	}
+}
+
 function matchPath(pattern, pathname) {
-	if (pattern == null) return { matched: true, params: {} }; // <Route index> like
 	const { regex, paramNames } = compilePath(pattern);
 	const m = regex.exec(pathname);
-	if (!m) return { matched: false };
+	if (!m) return null;
+
 	const params = {};
-	paramNames.forEach((n, i) => (params[n] = decodeURIComponent(m[i + 1] || "")));
-	// if wildcard captured as last group without a name, include as splat
-	if (m.length > paramNames.length + 1) {
-		params["*"] = m[paramNames.length + 1] ? decodeURIComponent(m[paramNames.length + 1]) : undefined;
-	}
-	return { matched: true, params };
+	paramNames.forEach((n, i) => (params[n] = decode(m[i + 1])));
+	if (m.length > paramNames.length + 1) params["*"] = decode(m[paramNames.length + 1]); // what is matched by the wildcard
+	return params;
+}
+
+// The part of the location that each route with a path has matched. The last one has the whole of it.
+function basesOf(routes, pathname) {
+	const parts = pathname.split("/").filter(Boolean);
+	let size = 0;
+
+	const bases = routes.map(({ props: { path } }) => {
+		if (!path) return null;
+		const own = path.split("/").filter((x) => x && x !== "*").length;
+		size = path.startsWith("/") ? own : size + own;
+		return "/" + parts.slice(0, size).join("/");
+	}).filter((x) => x !== null);
+
+	return [...bases.slice(0, -1), pathname];
 }
 
 // --- Route and Routes components ---
@@ -315,19 +383,40 @@ function matchPath(pattern, pathname) {
  * Route configuration component that maps a URL path to a rendered element.
  *
  * @param props - Component props.
- * @param props.path - The complete path that this route should match (e.g., "/users/:id"), as the routes can't be in each other.
- * @param [props.element=null] - The React element to render when the route matches.
+ * @param props.path - The path that this route should match (e.g., "/users/:id"). In another route, it continues the path of that one,
+ * if it doesn't start with `/`. A route that has other ones and no path only adds its element around them.
+ * @param [props.index=false] - If true, it matches the path of the route that it is in, and doesn't need a `path`.
+ * @param [props.element] - The React element to render when the route matches. If there are other routes in this one, it should have an
+ * {@link Outlet}. Without an element, only the inner route is drawn.
+ * @param [props.children] - The routes that are in this one.
  */
-export function Route({ path, element = null, children }) {
+export function Route({ path, index, element, children }) {
 	// Route is used as a descriptor only inside <Routes>
 	return null;
 }
+
+/**
+ * The place of the inner route, in the element of a route that has other ones in it.
+ *
+ * @example
+ * <Routes>
+ *   <Route path="/users" element={<main><h1>Users</h1><Outlet/></main>}>
+ *     <Route index element={<List/>}/>
+ *     <Route path=":id" element={<User/>}/>
+ *   </Route>
+ * </Routes>
+ */
+export function Outlet() {
+	return useContext(RouteContext).outlet;
+}
+
 /**
  * Route container component that groups multiple <Route> definitions.
  *
  * @param props - Component props.
- * @param props.children - One or more route elements. The first one that matches the current location is drawn. A path
- * can have parameters like `/users/:id`, and end with `*`.
+ * @param props.children - One or more route elements. The first one that matches the current location is drawn, and the routes that are
+ * in another one are tried before it. A path can have parameters like `/users/:id`, and end with `*`. The paths of a `Routes` that is
+ * in the element of a route are complete ones.
  *
  * @example
  * <HashRouter>
@@ -339,36 +428,24 @@ export function Route({ path, element = null, children }) {
  * </HashRouter>
  */
 export function Routes({ children }) {
-	const location = useLocation();
-	const parentParams = useParams();
-	const pathname = location.pathname || "/";
-	// flatten children (React elements)
-	const routes = Children.toArray(children);
+	const { pathname } = useLocation();
+	const parent = useContext(RouteContext);
 
-	for (let i = 0; i < routes.length; i++) {
-		const route = routes[i];
-		if (!route.props) continue; // the spaces between the routes
-		// accept <Route path="..." element={<.../>} />
-		const path = route.props.path === undefined ? null : route.props.path;
-		const element = route.props.element ?? null;
-		const childRoutes = route.props.children;
+	for (const { routes, paths } of listBranches(children)) {
+		const matches = paths.map((path) => matchPath(path, pathname));
+		if (!matches.at(-1)) continue;
 
-		const { matched, params: ownParams } = matchPath(path, pathname);
-		if (matched) {
-			const params = { ...parentParams, ...ownParams };
-			// if element is null but has children (nested routes), attempt to render nested Routes
-			if (element) {
-				return <RouteContext.Provider value={{ params }}>{element}</RouteContext.Provider>;
-			} else if (childRoutes) {
-				// render nested Routes within same params
-				return <RouteContext.Provider value={{ params }}><Routes>{childRoutes}</Routes></RouteContext.Provider>;
-			} else {
-				return <RouteContext.Provider value={{ params }}><div /></RouteContext.Provider>;
-			}
-		}
+		const params = Object.assign({}, parent.params, ...matches); // the parents that end with * have matched the whole path too
+		const bases = [...parent.bases, ...basesOf(routes, pathname)];
+		const count = (n) => routes.slice(0, n).filter(({ props }) => props.path).length;
+
+		return routes.reduceRight((outlet, { props: { element } }, i) => (
+			<RouteContext.Provider value={{ params, outlet, bases: i === routes.length - 1 ? bases : bases.slice(0, parent.bases.length + count(i + 1)) }}>
+				{element ?? outlet}
+			</RouteContext.Provider>
+		), null);
 	}
 
 	// no match -> null
 	return null;
 }
-

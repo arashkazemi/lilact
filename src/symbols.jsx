@@ -3,7 +3,6 @@
 	Lilact
 	Copyright (C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>
 	All rights reserved.
-
 	BSD-2-Clause
 
 	Redistribution and use in source and binary forms, with or without
@@ -28,8 +27,7 @@
 
 */
 
-
-export const [ 	
+export const [
 				LOCATION,
 
 				CORE,
@@ -49,10 +47,10 @@ export const [
 				INTERVAL,
 				CALLBACK,
 				ARGS
-			] = 
+			] =
 			[
 				Symbol.for('LILACT:LOCATION'),
-				
+
 				Symbol.for('LILACT:CORE'),
 				Symbol.for('LILACT:COMPONENT'),
 				Symbol.for('LILACT:TEXT'),

@@ -163,7 +163,8 @@ type LinkProps = Omit<HTMLAttributes<HTMLAnchorElement>, "className" | "style"> 
 
 export const HashRouter: FC<{ children?: Node; basename?: string }>;
 export const Routes: FC<{ children?: Node }>;
-export const Route: FC<{ path?: string; element?: Node; children?: Node }>;
+export const Route: FC<{ path?: string; index?: boolean; element?: Node; children?: Node }>;
+export const Outlet: FC<{}>;
 export const Link: FC<LinkProps & Styled>;
 type ByActivity<T> = T | ((state: { isActive: boolean }) => T | undefined);
 export const NavLink: FC<LinkProps & { end?: boolean; className?: ByActivity<string>; style?: ByActivity<Style>; activeClassName?: string; activeStyle?: CSSProperties }>;

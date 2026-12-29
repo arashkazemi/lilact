@@ -3,7 +3,6 @@
 	Lilact
 	Copyright (C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>
 	All rights reserved.
-
 	BSD-2-Clause
 
 	Redistribution and use in source and binary forms, with or without
@@ -35,7 +34,7 @@ import { required_scripts } from "./run.jsx";
 /*
 	The global styles belong to the module that adds them, by injectGlobal or by being a css file.
 
-	When a module runs again, its new styles replace the old ones, in the same place. If the run fails, the old ones 
+	When a module runs again, its new styles replace the old ones, in the same place. If the run fails, the old ones
 	remain. The styles of a module that is not imported anymore are turned off, until it is imported again.
 
 	The styles and the imports are kept apart by when they are added, as the effects and the event handlers don't

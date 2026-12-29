@@ -3,7 +3,6 @@
 	Lilact
 	Copyright (C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>
 	All rights reserved.
-
 	BSD-2-Clause
 
 	Redistribution and use in source and binary forms, with or without
@@ -28,7 +27,7 @@
 
 */
 
-import Lilact, {isClass} from './lilact.jsx';
+import { isClass } from './lilact.jsx';
 
 import { MEMOIZED } from "./symbols.jsx"
 import { renderCores, throwAll } from "./core.jsx"
@@ -165,7 +164,7 @@ function replaceComponentEntity(componentCore, nextEntity) {
 }
 
 /** Replaces the old entities by the new ones, given as pairs, and renders their instances again. */
-export function replaceAllComponentInstances(replacements) 
+export function replaceAllComponentInstances(replacements)
 {
 	const updated = new Set();
 	let count = 0;
@@ -206,8 +205,8 @@ function isCompatible(oldEntity, newEntity, is_reloading)
 
 	// When the code is reloaded, a component that is not exported is replaced by a new one with the same name. Otherwise
 	// the name means nothing. Different components can have the same one, like what a function makes and returns.
-	return typeof oldEntity === "function" && 
-				typeof newEntity === "function" && 
+	return typeof oldEntity === "function" &&
+				typeof newEntity === "function" &&
 				isClass(oldEntity) === isClass(newEntity) &&
 				(is_reloading && oldEntity.name === newEntity.name || resolveHotEntity(oldEntity) === newEntity);
 }
@@ -217,7 +216,7 @@ let round_num = 0;
 const NOTHING = [];
 
 /** Keeps the cores of what is in a component, and finds them again in the next render. */
-export class ComponentCache 
+export class ComponentCache
 {
 	owner;
 	cores = NOTHING; // the ones of the previous round, in their order
@@ -315,7 +314,7 @@ export class ComponentCache
 	}
 
 	/** Ends the round, and returns the cores that are not picked. */
-	commit() 
+	commit()
 	{
 		const { round, next_cores } = this;
 		const removed = this.cores.filter(x => x.round!==round);

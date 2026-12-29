@@ -1,4 +1,4 @@
-import { HashRouter, NavLink, Routes, Route, useNavigate, useLocation, useParams } from "lilact";
+import { HashRouter, NavLink, Outlet, Routes, Route, useNavigate, useLocation, useParams } from "lilact";
 
 const users = { ada: "Ada Lovelace", alan: "Alan Turing", grace: "Grace Hopper" };
 
@@ -14,8 +14,9 @@ function Users() {
   return <>
     <h2>Users</h2>
     <ul className="list">
-      {Object.keys(users).map(id => <li key={id}><NavLink to={`/users/${id}`}>{users[id]}</NavLink></li>)}
+      {Object.keys(users).map(id => <li key={id}><NavLink to={id} style={link}>{users[id]}</NavLink></li>)}
     </ul>
+    <Outlet />
   </>;
 }
 
@@ -26,7 +27,8 @@ function User() {
   if (!users[id]) return <p>There is no user named {id}.</p>;
 
   return <>
-    <h2>{users[id]}</h2>
+    <title>{users[id]}</title>
+    <h3>{users[id]}</h3>
     <div className="row">
       <button onClick={() => navigate(-1)}>back</button>
       <button onClick={() => navigate("/", { state: { from: users[id] } })}>home, with a state</button>
@@ -51,8 +53,10 @@ export default function App() {
       <hr />
       <Routes>
         <Route path="/" element={<Home />} />
-        <Route path="/users" element={<Users />} />
-        <Route path="/users/:id" element={<User />} />
+        <Route path="/users" element={<Users />}>
+          <Route index element={<p className="soft">Pick a user.</p>} />
+          <Route path=":id" element={<User />} />
+        </Route>
         <Route path="*" element={<NotFound />} />
       </Routes>
     </HashRouter>

@@ -3,7 +3,6 @@
 	Lilact
 	Copyright (C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>
 	All rights reserved.
-
 	BSD-2-Clause
 
 	Redistribution and use in source and binary forms, with or without
@@ -27,13 +26,14 @@
 	THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 */
+
 import Lilact from './lilact.jsx';
 
 //import { setTimeout, clearTimeout } from "./timers.jsx"
 import { Children, isKeyed, keyOf } from "./misc.jsx"
 import { useEffect, useMemo, useState } from "./hooks.jsx"
 
-import { CORE, COMPONENT, CHILD_CLASS_ADDENDUM } from "./symbols.jsx"
+import { CORE, CHILD_CLASS_ADDENDUM } from "./symbols.jsx"
 import { forElements } from "./core.jsx"
 
 /* States */
@@ -199,7 +199,7 @@ export function CSSTransition({
 	unmountOnExit = false,
 	appear = false,
 	children,
-	onEnter, onEntering, onEntered, 
+	onEnter, onEntering, onEntered,
 	onExit, onExiting, onExited,
 }) {
 
@@ -234,7 +234,6 @@ export function CSSTransition({
 		</Transition>
 		);
 }
-
 
 
 /**
@@ -278,121 +277,121 @@ export function CSSTransition({
 
 
 export function SwitchTransition({
-  children,
-  activeKey,
-  mode = "out-in", // "out-in" | "in-out"
+	children,
+	activeKey,
+	mode = "out-in", // "out-in" | "in-out"
 
-  timeout = Lilact.defaultTransitionTimeout,
-  classNames = "switch",
+	timeout = Lilact.defaultTransitionTimeout,
+	classNames = "switch",
 
-  mountOnEnter = false,
-  unmountOnExit = false,
-  appear = false,
+	mountOnEnter = false,
+	unmountOnExit = false,
+	appear = false,
 
-  // callbacks (optional)
-  onExited,
-  onEnter,
-  onExiting,
-  onEntered,
+	// callbacks (optional)
+	onExited,
+	onEnter,
+	onExiting,
+	onEntered,
 
-  ...csstProps
+	...csstProps
 }) {
-  const childArray = useMemo(() => Children.toArray(children), [children]);
+	const childArray = useMemo(() => Children.toArray(children), [children]);
 
-  const [incomingKey, setIncomingKey] = useState(activeKey);
+	const [incomingKey, setIncomingKey] = useState(activeKey);
 
-  // Outgoing key (the one that should exit) and phase flags
-  const [exitingKey, setExitingKey] = useState(null);
-  const [exitStarted, setExitStarted] = useState(false);
+	// Outgoing key (the one that should exit) and phase flags
+	const [exitingKey, setExitingKey] = useState(null);
+	const [exitStarted, setExitStarted] = useState(false);
 
-  // Controls whether the incoming (activeKey) is currently "in"
-  const [enterAllowed, setEnterAllowed] = useState(true);
+	// Controls whether the incoming (activeKey) is currently "in"
+	const [enterAllowed, setEnterAllowed] = useState(true);
 
-  // It is changed while it is rendered, so the incoming one doesn't begin before its turn.
-  if (incomingKey !== activeKey) {
-    const isReturning = activeKey === exitingKey;
-    setIncomingKey(activeKey);
+	// It is changed while it is rendered, so the incoming one doesn't begin before its turn.
+	if (incomingKey !== activeKey) {
+		const isReturning = activeKey === exitingKey;
+		setIncomingKey(activeKey);
 
-    if (mode === "out-in") {
-      // Outgoing should exit immediately, and the incoming waits for it. If something is still exiting, it waits for that one.
-      if (isReturning) setExitingKey(null);
-      else if (enterAllowed) setExitingKey(incomingKey);
+		if (mode === "out-in") {
+			// Outgoing should exit immediately, and the incoming waits for it. If something is still exiting, it waits for that one.
+			if (isReturning) setExitingKey(null);
+			else if (enterAllowed) setExitingKey(incomingKey);
 
-      setEnterAllowed(isReturning);
-      setExitStarted(!isReturning);
-    } else {
-      // Incoming enters immediately, and the outgoing exits after that. What hasn't begun to exit is already there.
-      setExitingKey(incomingKey);
-      setExitStarted(isReturning && !exitStarted);
-    }
-  }
+			setEnterAllowed(isReturning);
+			setExitStarted(!isReturning);
+		} else {
+			// Incoming enters immediately, and the outgoing exits after that. What hasn't begun to exit is already there.
+			setExitingKey(incomingKey);
+			setExitStarted(isReturning && !exitStarted);
+		}
+	}
 
-  const handleExited = key => (...args) => {
-    onExited?.(...args);
-    if (key !== exitingKey) return;
+	const handleExited = key => (...args) => {
+		onExited?.(...args);
+		if (key !== exitingKey) return;
 
-    setExitingKey(null);
-    setExitStarted(false);
-    setEnterAllowed(true);
-  };
+		setExitingKey(null);
+		setExitStarted(false);
+		setEnterAllowed(true);
+	};
 
-  const handleEntered = key => (...args) => {
-    onEntered?.(...args);
+	const handleEntered = key => (...args) => {
+		onEntered?.(...args);
 
-    // Only the current one lets the outgoing one exit
-    if (mode === "in-out" && key === activeKey && exitingKey !== null) setExitStarted(true);
-  };
+		// Only the current one lets the outgoing one exit
+		if (mode === "in-out" && key === activeKey && exitingKey !== null) setExitStarted(true);
+	};
 
-  return (
-    <div style={{ position: "relative" }}>
-      {childArray.map((child, index) => {
-        const key = isKeyed(child) ? keyOf(child) : index;
+	return (
+		<div style={{ position: "relative" }}>
+			{childArray.map((child, index) => {
+				const key = isKeyed(child) ? keyOf(child) : index;
 
-        const isIncoming = key === activeKey;
-        const isOutgoing = key === exitingKey;
+				const isIncoming = key === activeKey;
+				const isOutgoing = key === exitingKey;
 
-        // Core rule:
-        // - Incoming: in = enterAllowed
-        // - Outgoing: in = !exitStarted
-        // - Others: in = false
-        const inProp = isIncoming
-          ? enterAllowed
-          : isOutgoing
-            ? !exitStarted
-            : false;
+				// Core rule:
+				// - Incoming: in = enterAllowed
+				// - Outgoing: in = !exitStarted
+				// - Others: in = false
+				const inProp = isIncoming
+					? enterAllowed
+					: isOutgoing
+						? !exitStarted
+						: false;
 
-        return (
-          <CSSTransition
-            key={key}
-            in={inProp}
-            timeout={timeout}
-            classNames={classNames}
-            mountOnEnter={mountOnEnter}
-            unmountOnExit={unmountOnExit}
-            appear={appear}
-            onEnter={onEnter}
-            onExiting={onExiting}
-            onEntered={handleEntered(key)}
-            onExited={handleExited(key)}
-            {...csstProps}
-          >
-            <div style={{ position: "absolute", inset: 0 }}>
-              {child}
-            </div>
-          </CSSTransition>
-        );
-      })}
-    </div>
-  );
+				return (
+					<CSSTransition
+						key={key}
+						in={inProp}
+						timeout={timeout}
+						classNames={classNames}
+						mountOnEnter={mountOnEnter}
+						unmountOnExit={unmountOnExit}
+						appear={appear}
+						onEnter={onEnter}
+						onExiting={onExiting}
+						onEntered={handleEntered(key)}
+						onExited={handleExited(key)}
+						{...csstProps}
+					>
+						<div style={{ position: "absolute", inset: 0 }}>
+							{child}
+						</div>
+					</CSSTransition>
+				);
+			})}
+		</div>
+	);
 }
 
 
 /**
  * Lilact doesn't need TransitionGroup, so it is the same as a fragment.
  * In Lilact all the transitions and timeouts are automatically grouped.
- * 
+ *
  * The only missing feature here is the childFactory. I may add it in
- * the future, but there are simple workarounds for that. 
+ * the future, but there are simple workarounds for that.
  */
 export function TransitionGroup({ children }) {
 	return children;

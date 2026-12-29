@@ -76,11 +76,12 @@ export async function compareWithReact(browser, only)
 	};
 
 	const results = [];
+	const made = {}; // what React has drawn, as it is compared twice
 
 	const compare = async (title, [first, second], names) => {
 		for (const name of names) {
 			// one after another, as a page that isn't in front may get no frames
-			const react = await run(first, name), lilact = await run(second, name);
+			const react = made[`${first} ${name}`] ??= await run(first, name), lilact = await run(second, name);
 			const lines = react.list.filter(x => x.startsWith("FAILED")).map(x => `React itself ${x}`);
 
 			for (const key of ["pages", "list", "errors"]) for (let i = 0; i < Math.max(react[key].length, lilact[key].length); i++) {

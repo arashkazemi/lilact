@@ -10,7 +10,7 @@ const all = { ...cases, ...rules, ...libraries };
 
 // The differences that are not seen by the user: the type of the text fields, the empty attributes, and how React stops the forms.
 const htmlOf = root => root.innerHTML
-	.replace(/ type="text"/g, "").replace(/ (class|style)=""/g, "").replace(/ action="javascript:[^"]*"/g, "")
+	.replace(/ type="text"/g, "").replace(/ (class|style)=""/g, "").replace(/ (form)?action="javascript:[^"]*"/g, "")
 	.replace(/<\w+((?: [\w:-]+="[^"]*")+)/g, (tag, list) => tag.slice(0, -list.length) + list.match(/ [\w:-]+="[^"]*"/g).sort().join(""));
 
 window.run = async name => {

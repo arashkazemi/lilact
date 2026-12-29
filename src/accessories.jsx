@@ -3,7 +3,6 @@
 	Lilact
 	Copyright (C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>
 	All rights reserved.
-
 	BSD-2-Clause
 
 	Redistribution and use in source and binary forms, with or without
@@ -28,7 +27,6 @@
 
 */
 
-
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useImperativeHandle, useCallback } from "./hooks.jsx";
 import { Activity, Children, forwardRef, isThenable } from "./misc.jsx";
 
@@ -38,7 +36,7 @@ import {cx} from "@emotion/css";
 
 /**
  * A CSS-only loading spinner component.
- * 
+ *
  * @param props Component props
  * @param props.size Spinner size in pixels (spinner element width/height). Default: `48`.
  * @param props.className Optional class applied to the outer container.
@@ -92,7 +90,6 @@ export function Spinner({
 }
 
 
-
 /**
  * ErrorBoundary component that catches errors in its child component tree and renders a fallback UI.
  * It catches what is thrown while its children are rendered, and in their effects. The errors of the event handlers and
@@ -114,7 +111,7 @@ export function Spinner({
 
 export class ErrorBoundary extends Component {
 	displayName = 'ErrorBoundary';
-	
+
 	state = { hasError: false, error: null };
 
 	static getDerivedStateFromError(error) {
@@ -153,11 +150,11 @@ export class ErrorBoundary extends Component {
  * <Suspense fallback={<Spinner/>}><Page/></Suspense>
  */
 
-export class Suspense extends Component 
+export class Suspense extends Component
 {
 	displayName = 'Suspense';
 
-/** @ignore */
+	/** @ignore */
 	static catchesPromises = true;
 
 	static defaultProps = { minDelay: 200, minShowTime: 300 };
@@ -165,21 +162,21 @@ export class Suspense extends Component
 	constructor(props) {
 
 		super(props);
-/** @ignore */
+		/** @ignore */
 		this.state = { showingFallback: false };
 
-/** @ignore */
+		/** @ignore */
 		this._pending = new Set();
 
-/** @ignore */
+		/** @ignore */
 		this._delayTimer = null;
-/** @ignore */
+		/** @ignore */
 		this._minShowTimer = null;
-/** @ignore */
+		/** @ignore */
 		this._fallbackShownAt = 0;
 	}
 
-/** @ignore */
+	/** @ignore */
 	static getDerivedStateFromError(error) {
 		if (isThenable(error)) {
 			// signal to call componentDidCatch where we handle the thenable
@@ -189,19 +186,19 @@ export class Suspense extends Component
 		throw error;
 	}
 
-/** @ignore */
+	/** @ignore */
 	componentDidCatch(error, info) {
 		if (!isThenable(error)) return;
 		this._attachPromise(error);
 	}
 
-/** @ignore */
+	/** @ignore */
 	componentWillUnmount() {
 		this._clearTimers();
 		this._pending.clear();
 	}
 
-/** @ignore */
+	/** @ignore */
 	_clearTimers() {
 		if (this._delayTimer) {
 			clearTimeout(this._delayTimer);
@@ -213,7 +210,7 @@ export class Suspense extends Component
 		}
 	}
 
-/** @ignore */
+	/** @ignore */
 	_attachPromise(promise) {
 		if (this._pending.has(promise)) return;
 		this._pending.add(promise);
@@ -271,7 +268,7 @@ export class Suspense extends Component
 	}
 
 
-/** @ignore */
+	/** @ignore */
 	render() {
 		const { showingFallback } = this.state;
 		return <>
@@ -299,9 +296,9 @@ export class Suspense extends Component
  *
  * @param {any} [props.data] Arbitrary user data passed through callbacks.
  * @param {object} [props.style] Optional style applied to the wrapper element.
- * @param {string} [props.className] Optional CSS class applied to the wrapper element. 
+ * @param {string} [props.className] Optional CSS class applied to the wrapper element.
  * A `.dragging` class will be also applied when dragging.
- * 
+ *
  * @param {Component} [props.children] Content rendered inside the handle.
  */
 
@@ -346,7 +343,7 @@ export function DragHandle({
 	}, [onEnd, data, resetDrag]);
 
 	const onPointerDown = useCallback((e) => {
-		// todo: only left mouse / primary touch, should other buttons be supported too? 
+		// todo: only left mouse / primary touch, should other buttons be supported too?
 		if (e.button != null && e.button !== 0) return;
 
 		draggingRef.current = true;
@@ -467,398 +464,398 @@ export function DragHandle({
  */
 
 export const SplitPane = forwardRef(function SplitPane(
-  {
-    mode = "horizontal",
-    position,
-    defaultPosition = 0.5,
-    min = 0.1,
-    max = 0.9,
-    splitterSize = 8,
-    onSizeChange,
-    resizePolicy = "proportional",
-    style,
-    className,
-    firstPaneStyle,
-    secondPaneStyle,
-    splitterStyle,
-    splitterChild,
-    children,
-  },
-  ref
+	{
+		mode = "horizontal",
+		position,
+		defaultPosition = 0.5,
+		min = 0.1,
+		max = 0.9,
+		splitterSize = 8,
+		onSizeChange,
+		resizePolicy = "proportional",
+		style,
+		className,
+		firstPaneStyle,
+		secondPaneStyle,
+		splitterStyle,
+		splitterChild,
+		children,
+	},
+	ref
 ) {
-  const containerRef = useRef(null);
+	const containerRef = useRef(null);
 
-  // Measured container size
-  const sizeRef = useRef({ w: 0, h: 0 });
-  const [, setDrawnSize] = useState(null);
+	// Measured container size
+	const sizeRef = useRef({ w: 0, h: 0 });
+	const [, setDrawnSize] = useState(null);
 
-  // Internal mode supports imperative setMode
-  const [internalMode, setInternalMode] = useState(mode === "vertical" ? "vertical" : "horizontal");
-  const internalModeRef = useRef(internalMode);
+	// Internal mode supports imperative setMode
+	const [internalMode, setInternalMode] = useState(mode === "vertical" ? "vertical" : "horizontal");
+	const internalModeRef = useRef(internalMode);
 
-  // Internal position for uncontrolled usage
-  const [internalPos, setInternalPos] = useState(defaultPosition);
-  const internalPosRef = useRef(internalPos);
+	// Internal position for uncontrolled usage
+	const [internalPos, setInternalPos] = useState(defaultPosition);
+	const internalPosRef = useRef(internalPos);
 
-  // Latest effective pos (controlled or uncontrolled)
-  const effectivePosRef = useRef(undefined);
+	// Latest effective pos (controlled or uncontrolled)
+	const effectivePosRef = useRef(undefined);
 
-  const resizePolicyRef = useRef(resizePolicy);
-  useEffect(() => {
-    resizePolicyRef.current = resizePolicy;
-  }, [resizePolicy]);
+	const resizePolicyRef = useRef(resizePolicy);
+	useEffect(() => {
+		resizePolicyRef.current = resizePolicy;
+	}, [resizePolicy]);
 
-  // Keep refs synced
-  internalModeRef.current = internalMode;
+	// Keep refs synced
+	internalModeRef.current = internalMode;
 
-  useEffect(() => {
-    internalPosRef.current = internalPos;
-  }, [internalPos]);
+	useEffect(() => {
+		internalPosRef.current = internalPos;
+	}, [internalPos]);
 
-  // If mode prop changes, update internalMode synchronously
-  useLayoutEffect(() => {
-    setInternalMode(mode === "vertical" ? "vertical" : "horizontal");
-  }, [mode]);
+	// If mode prop changes, update internalMode synchronously
+	useLayoutEffect(() => {
+		setInternalMode(mode === "vertical" ? "vertical" : "horizontal");
+	}, [mode]);
 
-  const clampWithSize = (v, modeNow, w, h) => {
-    const size = modeNow === "vertical" ? h : w;
-    return clamp(v, min, max, size, splitterSize);
-  };
+	const clampWithSize = (v, modeNow, w, h) => {
+		const size = modeNow === "vertical" ? h : w;
+		return clamp(v, min, max, size, splitterSize);
+	};
 
-  // Determine effective position (controlled vs uncontrolled) without clamping on first render
-  const posResolved = useMemo(() => {
-    const raw = position == null ? internalPos : position;
+	// Determine effective position (controlled vs uncontrolled) without clamping on first render
+	const posResolved = useMemo(() => {
+		const raw = position == null ? internalPos : position;
 
-    // If we don't know size yet, just keep raw (no size-based min/max function evaluation)
-    // to avoid “startup jump from wrong clamping”.
-    const { w, h } = sizeRef.current;
-    const hasSize = (mode === "vertical" ? h > 0 : w > 0);
+		// If we don't know size yet, just keep raw (no size-based min/max function evaluation)
+		// to avoid “startup jump from wrong clamping”.
+		const { w, h } = sizeRef.current;
+		const hasSize = (mode === "vertical" ? h > 0 : w > 0);
 
-    if (!hasSize) return raw;
+		if (!hasSize) return raw;
 
-    return clampWithSize(raw, internalModeRef.current, w, h);
-  }, [position, internalPos, min, max, splitterSize, mode]);
+		return clampWithSize(raw, internalModeRef.current, w, h);
+	}, [position, internalPos, min, max, splitterSize, mode]);
 
-  useEffect(() => {
-    effectivePosRef.current = posResolved;
-  }, [posResolved]);
+	useEffect(() => {
+		effectivePosRef.current = posResolved;
+	}, [posResolved]);
 
-  // setPosition for imperative usage + drag + resizePolicy
-  const setPosition = (next) => {
-    const modeNow = internalModeRef.current;
-    const { w, h } = sizeRef.current;
+	// setPosition for imperative usage + drag + resizePolicy
+	const setPosition = (next) => {
+		const modeNow = internalModeRef.current;
+		const { w, h } = sizeRef.current;
 
-    // If size unknown, just update internalPos (we'll clamp on first measure)
-    if ((modeNow === "vertical" ? h <= 0 : w <= 0)) {
-      if (position == null) setInternalPos(next);
-      onSizeChange?.(next);
-      return;
-    }
+		// If size unknown, just update internalPos (we'll clamp on first measure)
+		if ((modeNow === "vertical" ? h <= 0 : w <= 0)) {
+			if (position == null) setInternalPos(next);
+			onSizeChange?.(next);
+			return;
+		}
 
-    const clamped = clampWithSize(next, modeNow, w, h);
-    if (position == null) setInternalPos(clamped);
-    effectivePosRef.current = clamped;
-    onSizeChange?.(clamped);
-  };
+		const clamped = clampWithSize(next, modeNow, w, h);
+		if (position == null) setInternalPos(clamped);
+		effectivePosRef.current = clamped;
+		onSizeChange?.(clamped);
+	};
 
-  useImperativeHandle(ref, () => ({
-    setPosition,
-    setMode: (nextMode) => setInternalMode(nextMode === "vertical" ? "vertical" : "horizontal"),
-    getPosition: () => (effectivePosRef.current ?? posResolved),
-    getMode: () => internalModeRef.current,
-  }));
+	useImperativeHandle(ref, () => ({
+		setPosition,
+		setMode: (nextMode) => setInternalMode(nextMode === "vertical" ? "vertical" : "horizontal"),
+		getPosition: () => (effectivePosRef.current ?? posResolved),
+		getMode: () => internalModeRef.current,
+	}));
 
-  // One-time “first valid size” initialization:
-  // - update clamp
-  // - emit onSizeChange once so parent splitterPos becomes correct
-  const didInitRef = useRef(false);
+	// One-time “first valid size” initialization:
+	// - update clamp
+	// - emit onSizeChange once so parent splitterPos becomes correct
+	const didInitRef = useRef(false);
 
-  useLayoutEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
+	useLayoutEffect(() => {
+		const el = containerRef.current;
+		if (!el) return;
 
-    const ro = new ResizeObserver((entries) => {
-      const rect = el.getBoundingClientRect();
-      const prev = sizeRef.current;
-      const nextSize = { w: rect.width, h: rect.height };
-      sizeRef.current = nextSize;
+		const ro = new ResizeObserver((entries) => {
+			const rect = el.getBoundingClientRect();
+			const prev = sizeRef.current;
+			const nextSize = { w: rect.width, h: rect.height };
+			sizeRef.current = nextSize;
 
-      // the fixed panes are drawn in pixels, so a new size should be drawn even if the position stays the same
-      if (resizePolicyRef.current !== "proportional" && (prev.w !== nextSize.w || prev.h !== nextSize.h)) setDrawnSize(nextSize);
+			// the fixed panes are drawn in pixels, so a new size should be drawn even if the position stays the same
+			if (resizePolicyRef.current !== "proportional" && (prev.w !== nextSize.w || prev.h !== nextSize.h)) setDrawnSize(nextSize);
 
-      const modeNow = internalModeRef.current;
+			const modeNow = internalModeRef.current;
 
-      const hadSize = (modeNow === "vertical" ? prev.h > 0 : prev.w > 0);
-      const hasSizeNow = (modeNow === "vertical" ? nextSize.h > 0 : nextSize.w > 0);
+			const hadSize = (modeNow === "vertical" ? prev.h > 0 : prev.w > 0);
+			const hasSizeNow = (modeNow === "vertical" ? nextSize.h > 0 : nextSize.w > 0);
 
-      // First time we get meaningful size -> clamp + notify exactly once
-      if (!didInitRef.current && hasSizeNow) {
-        didInitRef.current = true;
+			// First time we get meaningful size -> clamp + notify exactly once
+			if (!didInitRef.current && hasSizeNow) {
+				didInitRef.current = true;
 
-        const raw = position == null ? internalPosRef.current : position;
-        const clamped = clampWithSize(raw, modeNow, nextSize.w, nextSize.h);
+				const raw = position == null ? internalPosRef.current : position;
+				const clamped = clampWithSize(raw, modeNow, nextSize.w, nextSize.h);
 
-        if (position == null) setInternalPos(clamped);
-        effectivePosRef.current = clamped;
-        onSizeChange?.(clamped);
+				if (position == null) setInternalPos(clamped);
+				effectivePosRef.current = clamped;
+				onSizeChange?.(clamped);
 
-        return; // don't apply resizePolicy math on the same tick as init
-      }
+				return; // don't apply resizePolicy math on the same tick as init
+			}
 
-      // Apply resizePolicy on subsequent resizes (when we have both old & new size)
-      if (!hadSize || !hasSizeNow) return;
+			// Apply resizePolicy on subsequent resizes (when we have both old & new size)
+			if (!hadSize || !hasSizeNow) return;
 
-      const p = effectivePosRef.current ?? posResolved;
-      const rp = resizePolicyRef.current;
-      const s = splitterSize;
+			const p = effectivePosRef.current ?? posResolved;
+			const rp = resizePolicyRef.current;
+			const s = splitterSize;
 
-      if (rp === "fixFirst") {
-        if (modeNow === "vertical") {
-          const availOld = prev.h - s;
-          const availNew = nextSize.h - s;
-          if (availOld > 0 && availNew > 0) {
-            const firstPx = p * availOld;
-            const nextP = firstPx / availNew;
-            if (Math.abs(nextP - p) > EPS) setPosition(nextP);
-          }
-        }
-        else {
-          const availOld = prev.w - s;
-          const availNew = nextSize.w - s;
-          if (availOld > 0 && availNew > 0) {
-            const firstPx = p * availOld;
-            const nextP = firstPx / availNew;
-            if (Math.abs(nextP - p) > EPS) setPosition(nextP);
-          }
-        }
-      }
-      else if (rp === "fixSecond") {
-        if (modeNow === "vertical") {
-          const availOld = prev.h - s;
-          const availNew = nextSize.h - s;
-          if (availOld > 0 && availNew > 0) {
-            const secondPx = (1 - p) * availOld;
-            const nextP = 1 - secondPx / availNew;
-            if (Math.abs(nextP - p) > EPS) setPosition(nextP);
-          }
-        }
-        else {
-          const availOld = prev.w - s;
-          const availNew = nextSize.w - s;
-          if (availOld > 0 && availNew > 0) {
-            const secondPx = (1 - p) * availOld;
-            const nextP = 1 - secondPx / availNew;
-            if (Math.abs(nextP - p) > EPS) setPosition(nextP);
-          }
-        }
-      } // proportional => derived from p; no policy adjustment needed
-    });
+			if (rp === "fixFirst") {
+				if (modeNow === "vertical") {
+					const availOld = prev.h - s;
+					const availNew = nextSize.h - s;
+					if (availOld > 0 && availNew > 0) {
+						const firstPx = p * availOld;
+						const nextP = firstPx / availNew;
+						if (Math.abs(nextP - p) > EPS) setPosition(nextP);
+					}
+				}
+				else {
+					const availOld = prev.w - s;
+					const availNew = nextSize.w - s;
+					if (availOld > 0 && availNew > 0) {
+						const firstPx = p * availOld;
+						const nextP = firstPx / availNew;
+						if (Math.abs(nextP - p) > EPS) setPosition(nextP);
+					}
+				}
+			}
+			else if (rp === "fixSecond") {
+				if (modeNow === "vertical") {
+					const availOld = prev.h - s;
+					const availNew = nextSize.h - s;
+					if (availOld > 0 && availNew > 0) {
+						const secondPx = (1 - p) * availOld;
+						const nextP = 1 - secondPx / availNew;
+						if (Math.abs(nextP - p) > EPS) setPosition(nextP);
+					}
+				}
+				else {
+					const availOld = prev.w - s;
+					const availNew = nextSize.w - s;
+					if (availOld > 0 && availNew > 0) {
+						const secondPx = (1 - p) * availOld;
+						const nextP = 1 - secondPx / availNew;
+						if (Math.abs(nextP - p) > EPS) setPosition(nextP);
+					}
+				}
+			} // proportional => derived from p; no policy adjustment needed
+		});
 
-    ro.observe(el);
-    return () => ro.disconnect();
-    // We intentionally do NOT include posResolved/internalPos here to avoid re-attaching observer.
-    // ResizeObserver uses refs to get latest values.
-  }, [min, max, splitterSize, onSizeChange, position]);
+		ro.observe(el);
+		return () => ro.disconnect();
+		// We intentionally do NOT include posResolved/internalPos here to avoid re-attaching observer.
+		// ResizeObserver uses refs to get latest values.
+	}, [min, max, splitterSize, onSizeChange, position]);
 
-  // Drag support
-  const startPosRef = useRef(posResolved);
-  const [dragging, setDragging] = useState(false);
+	// Drag support
+	const startPosRef = useRef(posResolved);
+	const [dragging, setDragging] = useState(false);
 
-  useEffect(() => {
-    if (!dragging) startPosRef.current = posResolved;
-  }, [posResolved, dragging]);
+	useEffect(() => {
+		if (!dragging) startPosRef.current = posResolved;
+	}, [posResolved, dragging]);
 
-  const handleStart = () => {
-    setDragging(true);
-    startPosRef.current = effectivePosRef.current ?? posResolved;
-  };
+	const handleStart = () => {
+		setDragging(true);
+		startPosRef.current = effectivePosRef.current ?? posResolved;
+	};
 
-  const handleDelta = (x, y) => {
-    const modeNow = internalModeRef.current;
-    const { w, h } = sizeRef.current;
+	const handleDelta = (x, y) => {
+		const modeNow = internalModeRef.current;
+		const { w, h } = sizeRef.current;
 
-    if (modeNow === "horizontal") {
-      const denom = w > 0 ? w : 1;
-      setPosition(startPosRef.current + x / denom);
-    }
-    else {
-      const denom = h > 0 ? h : 1;
-      setPosition(startPosRef.current + y / denom);
-    }
-  };
+		if (modeNow === "horizontal") {
+			const denom = w > 0 ? w : 1;
+			setPosition(startPosRef.current + x / denom);
+		}
+		else {
+			const denom = h > 0 ? h : 1;
+			setPosition(startPosRef.current + y / denom);
+		}
+	};
 
-  const handleEnd = () => setDragging(false);
+	const handleEnd = () => setDragging(false);
 
-  const arr = Children.toArray(children);
-  const firstChild = arr[0];
-  const secondChild = arr[1];
+	const arr = Children.toArray(children);
+	const firstChild = arr[0];
+	const secondChild = arr[1];
 
-  const p = posResolved;
-  const { w, h } = sizeRef.current;
+	const p = posResolved;
+	const { w, h } = sizeRef.current;
 
-  // The pixels are not known before the container is measured
-  const drawnPolicy = (internalMode === "vertical" ? h : w) > 0 ? resizePolicy : "proportional";
+	// The pixels are not known before the container is measured
+	const drawnPolicy = (internalMode === "vertical" ? h : w) > 0 ? resizePolicy : "proportional";
 
-  const computedPane1Style = {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    overflow: "auto",
-    ...(firstPaneStyle || {}),
-  };
+	const computedPane1Style = {
+		position: "absolute",
+		top: 0,
+		left: 0,
+		overflow: "auto",
+		...(firstPaneStyle || {}),
+	};
 
-  const computedPane2Style = {
-    position: "absolute",
-    bottom: 0,
-    right: 0,
-    overflow: "auto",
-    ...(secondPaneStyle || {}),
-  };
+	const computedPane2Style = {
+		position: "absolute",
+		bottom: 0,
+		right: 0,
+		overflow: "auto",
+		...(secondPaneStyle || {}),
+	};
 
-  const computedSplitterStyle = {
-    background: "rgba(0,0,0,0.08)",
-    boxShadow: "inset 0 0 2px rgba(0,0,0,0.25)",
-    zIndex: 1000000,
-    position: "absolute",
-    cursor: internalMode === "horizontal" ? "col-resize" : "row-resize",
-    touchAction: "none",
-    pointerEvents: "auto",
-    ...(splitterStyle || {}),
-  };
+	const computedSplitterStyle = {
+		background: "rgba(0,0,0,0.08)",
+		boxShadow: "inset 0 0 2px rgba(0,0,0,0.25)",
+		zIndex: 1000000,
+		position: "absolute",
+		cursor: internalMode === "horizontal" ? "col-resize" : "row-resize",
+		touchAction: "none",
+		pointerEvents: "auto",
+		...(splitterStyle || {}),
+	};
 
-  if (internalMode === "horizontal") {
-    computedPane1Style.bottom = 0;
-    computedPane2Style.top = 0;
+	if (internalMode === "horizontal") {
+		computedPane1Style.bottom = 0;
+		computedPane2Style.top = 0;
 
-    if (drawnPolicy === "fixFirst") {
-      const ww = w - splitterSize;
-      const pane1W = ww > 0 ? p * ww : 0;
+		if (drawnPolicy === "fixFirst") {
+			const ww = w - splitterSize;
+			const pane1W = ww > 0 ? p * ww : 0;
 
-      computedPane1Style.width = pane1W;
-      computedPane2Style.left = pane1W + splitterSize;
+			computedPane1Style.width = pane1W;
+			computedPane2Style.left = pane1W + splitterSize;
 
-      Object.assign(computedSplitterStyle, {
-        top: 0,
-        bottom: 0,
-        left: pane1W,
-        width: splitterSize,
-      });
-    }
-    else if (drawnPolicy === "fixSecond") {
-      const ww = w - splitterSize;
-      const pane2W = ww > 0 ? (1 - p) * ww : 0;
+			Object.assign(computedSplitterStyle, {
+				top: 0,
+				bottom: 0,
+				left: pane1W,
+				width: splitterSize,
+			});
+		}
+		else if (drawnPolicy === "fixSecond") {
+			const ww = w - splitterSize;
+			const pane2W = ww > 0 ? (1 - p) * ww : 0;
 
-      computedPane2Style.width = pane2W;
-      computedPane1Style.right = pane2W + splitterSize;
+			computedPane2Style.width = pane2W;
+			computedPane1Style.right = pane2W + splitterSize;
 
-      Object.assign(computedSplitterStyle, {
-        top: 0,
-        bottom: 0,
-        right: pane2W,
-        width: splitterSize,
-      });
-    } else {
-      computedPane1Style.width = `calc(${p} * (100% - ${splitterSize}px))`;
-      computedPane2Style.left = `calc(${p} * (100% - ${splitterSize}px) + ${splitterSize}px)`;
+			Object.assign(computedSplitterStyle, {
+				top: 0,
+				bottom: 0,
+				right: pane2W,
+				width: splitterSize,
+			});
+		} else {
+			computedPane1Style.width = `calc(${p} * (100% - ${splitterSize}px))`;
+			computedPane2Style.left = `calc(${p} * (100% - ${splitterSize}px) + ${splitterSize}px)`;
 
-      Object.assign(computedSplitterStyle, {
-        top: 0,
-        bottom: 0,
-        left: `calc(${p} * (100% - ${splitterSize}px))`,
-        width: splitterSize,
-      });
-    }
-  } else {
-    // vertical
-    computedPane1Style.right = 0;
-    computedPane2Style.left = 0;
+			Object.assign(computedSplitterStyle, {
+				top: 0,
+				bottom: 0,
+				left: `calc(${p} * (100% - ${splitterSize}px))`,
+				width: splitterSize,
+			});
+		}
+	} else {
+		// vertical
+		computedPane1Style.right = 0;
+		computedPane2Style.left = 0;
 
-    if (drawnPolicy === "fixFirst") {
-      const hh = h - splitterSize;
-      const pane1H = hh > 0 ? p * hh : 0;
+		if (drawnPolicy === "fixFirst") {
+			const hh = h - splitterSize;
+			const pane1H = hh > 0 ? p * hh : 0;
 
-      computedPane1Style.height = pane1H;
-      computedPane2Style.top = pane1H + splitterSize;
+			computedPane1Style.height = pane1H;
+			computedPane2Style.top = pane1H + splitterSize;
 
-      Object.assign(computedSplitterStyle, {
-        left: 0,
-        right: 0,
-        top: pane1H,
-        height: splitterSize,
-      });
-    } else if (drawnPolicy === "fixSecond") {
-      const hh = h - splitterSize;
-      const pane2H = hh > 0 ? (1 - p) * hh : 0;
+			Object.assign(computedSplitterStyle, {
+				left: 0,
+				right: 0,
+				top: pane1H,
+				height: splitterSize,
+			});
+		} else if (drawnPolicy === "fixSecond") {
+			const hh = h - splitterSize;
+			const pane2H = hh > 0 ? (1 - p) * hh : 0;
 
-      computedPane2Style.height = pane2H;
-      computedPane1Style.bottom = pane2H + splitterSize;
+			computedPane2Style.height = pane2H;
+			computedPane1Style.bottom = pane2H + splitterSize;
 
-      Object.assign(computedSplitterStyle, {
-        left: 0,
-        right: 0,
-        bottom: pane2H,
-        height: splitterSize,
-      });
-    } else {
-      computedPane1Style.height = `calc(${p} * (100% - ${splitterSize}px))`;
-      computedPane2Style.top = `calc(${p} * (100% - ${splitterSize}px) + ${splitterSize}px)`;
+			Object.assign(computedSplitterStyle, {
+				left: 0,
+				right: 0,
+				bottom: pane2H,
+				height: splitterSize,
+			});
+		} else {
+			computedPane1Style.height = `calc(${p} * (100% - ${splitterSize}px))`;
+			computedPane2Style.top = `calc(${p} * (100% - ${splitterSize}px) + ${splitterSize}px)`;
 
-      Object.assign(computedSplitterStyle, {
-        left: 0,
-        right: 0,
-        top: computedPane1Style.height,
-        height: splitterSize,
-      });
-    }
-  }
+			Object.assign(computedSplitterStyle, {
+				left: 0,
+				right: 0,
+				top: computedPane1Style.height,
+				height: splitterSize,
+			});
+		}
+	}
 
-  return (
-    <div
-      ref={containerRef}
-      className={cx(className, dragging && 'dragging')}
-      style={{
-        position: "relative",
-        width: "100%",
-        height: "100%",
-        overflow: "hidden",
-        ...(style || {}),
-      }}
-    >
-      <div style={computedPane1Style}>{firstChild}</div>
-      <div style={computedPane2Style}>{secondChild}</div>
+	return (
+		<div
+			ref={containerRef}
+			className={cx(className, dragging && 'dragging')}
+			style={{
+				position: "relative",
+				width: "100%",
+				height: "100%",
+				overflow: "hidden",
+				...(style || {}),
+			}}
+		>
+			<div style={computedPane1Style}>{firstChild}</div>
+			<div style={computedPane2Style}>{secondChild}</div>
 
-      <DragHandle
-        key={internalMode}
-        onStart={handleStart}
-        onDelta={handleDelta}
-        onEnd={handleEnd}
-        style={computedSplitterStyle}
-        className="splitter"
-      >
-        {splitterChild}
-      </DragHandle>
-    </div>
-  );
+			<DragHandle
+				key={internalMode}
+				onStart={handleStart}
+				onDelta={handleDelta}
+				onEnd={handleEnd}
+				style={computedSplitterStyle}
+				className="splitter"
+			>
+				{splitterChild}
+			</DragHandle>
+		</div>
+	);
 });
 
 const EPS = 1e-6;
 
 const clamp = function (v, min, max, size, splitterSize) {
-  let _min = min;
-  let _max = max;
+	let _min = min;
+	let _max = max;
 
-  // Only evaluate min/max functions when size is known (>0).
-  // When size is unknown, we don't want to clamp based on a fake size (prevents startup jumps).
-  if (typeof _min === "function") {
-    if (size > 0) _min = _min(size, splitterSize);
-    else _min = 0;
-  }
-  if (typeof _max === "function") {
-    if (size > 0) _max = _max(size, splitterSize);
-    else _max = 1;
-  }
+	// Only evaluate min/max functions when size is known (>0).
+	// When size is unknown, we don't want to clamp based on a fake size (prevents startup jumps).
+	if (typeof _min === "function") {
+		if (size > 0) _min = _min(size, splitterSize);
+		else _min = 0;
+	}
+	if (typeof _max === "function") {
+		if (size > 0) _max = _max(size, splitterSize);
+		else _max = 1;
+	}
 
-  _min = Math.max(0, Math.min(_min, 1));
-  _max = Math.max(0, Math.min(_max, 1));
-  return Math.max(_min, Math.min(_max, v));
+	_min = Math.max(0, Math.min(_min, 1));
+	_max = Math.max(0, Math.min(_max, 1));
+	return Math.max(_min, Math.min(_max, v));
 };

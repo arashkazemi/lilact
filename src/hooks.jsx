@@ -3,7 +3,6 @@
 	Lilact
 	Copyright (C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>
 	All rights reserved.
-
 	BSD-2-Clause
 
 	Redistribution and use in source and binary forms, with or without
@@ -32,7 +31,7 @@ import Lilact from './lilact.jsx';
 import { isEmpty, isThenable, shallowEqual } from "./misc.jsx"
 import { onRollBack, catchLateError, markPath } from "./core.jsx"
 
-import { CORE, COMPONENT, FORWARDED } from "./symbols.jsx"
+import { CORE, FORWARDED } from "./symbols.jsx"
 
 
 /** @ignore It is thrown when the code of a component is replaced, and its hooks aren't the same anymore. See core.jsx. */
@@ -69,7 +68,7 @@ function requestRender(core)
 }
 
 // Whether a hook can keep what it has. After the code is replaced, it can't.
-const isKept = (deps, hk)=>deps!==undefined && hk.deps!==undefined && !Lilact.current_component[0].is_refreshing && shallowEqual(deps, hk.deps);
+const isKept = (deps, hk)=>deps && hk.deps && !Lilact.current_component[0].is_refreshing && shallowEqual(deps, hk.deps);
 
 /**
  * Adds a state to a function component. The component is rendered again when it is set.
@@ -90,7 +89,7 @@ export function useState(initialValue)
 	if( isEmpty(hk) ) {
 		if(typeof(initialValue)==='function') hk.value = initialValue();
 		else hk.value = initialValue;
-		
+
 		hk.set_func = function(core, hk, value) {
 			if(typeof(value)==='function') value = value(hk.value);
 			if(Object.is(value, hk.value) && !core.is_crashed) return;
@@ -119,7 +118,7 @@ export function useCallback(callback, deps)
 	if(
 			deps !== undefined && !Array.isArray(deps) &&
 			deps !== null && typeof deps !== "object"
-		) 
+		)
 	{
 		throw new Error("Callback dependencies must be an array, object  or omitted.");
 	}
@@ -357,6 +356,8 @@ export function useTransition()
 
 			try {
 				return await runTransition(fn);
+			} catch(e) {
+				if(!core.is_react || !catchLateError(core, e)) throw e;
 			} finally {
 				hk.count--;
 
@@ -443,7 +444,7 @@ function checkDeps(name, deps)
 	if(
 			deps !== undefined && !Array.isArray(deps) &&
 			deps !== null && typeof deps !== "object"
-		) 
+		)
 	{
 		throw new Error(`${name} dependencies must be an array, object or omitted.`);
 	}
@@ -515,7 +516,7 @@ class ScheduledEffect
 	}
 }
 
-// An error boundary can catch the errors of the effects. The other ones are reported as unhandled rejections, so a crash in an 
+// An error boundary can catch the errors of the effects. The other ones are reported as unhandled rejections, so a crash in an
 // effect doesn't stop the others.
 function attempt(core, func, callback)
 {
@@ -603,7 +604,7 @@ export function useMemo(factory,deps)
 	if(
 			deps !== undefined && !Array.isArray(deps) &&
 			deps !== null && typeof deps !== "object"
-		) 
+		)
 	{
 		throw new Error("Memo dependencies must be an array or omitted.");
 	}
@@ -697,10 +698,6 @@ export function useReducer(reducer, initialArg, init) {
 }
 
 
-
-
-// todo: very simple implementation. and not lilactish at all! must be modified
-
 /**
  * Returns a value that follows the given one with a delay of one more render. So the quick parts of the page are drawn
  * before the slow ones that depend on the deferred value.
@@ -711,42 +708,9 @@ export function useReducer(reducer, initialArg, init) {
  */
 export function useDeferredValue(value, initialValue)
 {
-	const { useEffect, useRef, useState } = Lilact;
+	const [deferred, setDeferred] = useState(()=>initialValue===undefined? value : initialValue);
 
-	const [deferred, setDeferred] = useState(
-		typeof initialValue !== "undefined" ? initialValue : value
-	);
-	const lastValueRef = useRef(value);
-	const pendingRef = useRef(null);
-
-	useEffect(() => {
-		if (lastValueRef.current === value) return;
-		lastValueRef.current = value;
-
-		// Cancel any previously scheduled update
-		if (pendingRef.current != null) {
-			pendingRef.current.cancelled = true;
-			pendingRef.current = null;
-		}
-
-		// Schedule update asynchronously using a microtask (Promise.resolve)
-		const job = { cancelled: false };
-		pendingRef.current = job;
-
-		Promise.resolve().then(() => {
-			if (job.cancelled) return;
-			// Batch state update into next event loop tick so current render finishes first.
-			setDeferred(value);
-			pendingRef.current = null;
-		});
-
-		return () => {
-			if (pendingRef.current) {
-				pendingRef.current.cancelled = true;
-				pendingRef.current = null;
-			}
-		};
-	}, [value]);
+	useEffect(()=>{ setDeferred(()=>value); }, [value]);
 
 	return deferred;
 }
@@ -799,8 +763,8 @@ export function useImperativeHandle(ref, factory, deps)
 			Object.assign(core.element || core.component, value);
 		}
 		else if(typeof(ref)==='function') {
-			ref(value);
-			hk.cleanup = ()=>ref(null);
+			const cleanup = ref(value);
+			hk.cleanup = typeof(cleanup)==='function'? cleanup : ()=>ref(null);
 		}
 		else {
 			ref.current = value;
@@ -932,4 +896,3 @@ export function useEffectEvent(callback)
 	useInsertionEffect(()=>{ latest.current = callback; });
 	return useCallback((...args)=>latest.current(...args), []);
 }
-

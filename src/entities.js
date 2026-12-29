@@ -3,7 +3,6 @@
 	Lilact
 	Copyright (C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>
 	All rights reserved.
-
 	BSD-2-Clause
 
 	Redistribution and use in source and binary forms, with or without
@@ -28,7 +27,7 @@
 
 */
 
-// The HTML entities, for the tools that run the transpiler outside the browser. In the bundles of Lilact it is 
+// The HTML entities, for the tools that run the transpiler outside the browser. In the bundles of Lilact it is
 // replaced by entities.browser.js. See scripts/build.mjs.
 
 const latin1 = `

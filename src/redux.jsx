@@ -3,7 +3,6 @@
 	Lilact
 	Copyright (C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>
 	All rights reserved.
-
 	BSD-2-Clause
 
 	Redistribution and use in source and binary forms, with or without
@@ -31,8 +30,6 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useSyncExternalStore } from './hooks.jsx'
 import { isSameProps, shallowEqual } from './misc.jsx'
 
-import { CORE } from "./symbols.jsx"
-
 let ReduxContext;
 
 /**
@@ -42,7 +39,7 @@ let ReduxContext;
  * @param props.store - Store instance to make available to descendants.
  * @param props.children - Components that can access the store via hooks.
  */
-export function Provider({ store, children }) 
+export function Provider({ store, children })
 {
 	ReduxContext ??= createContext(null);
 	return (
@@ -55,7 +52,7 @@ export function Provider({ store, children })
  *
  * @returns The store object from the Provider context.
  */
-export function useStore() 
+export function useStore()
 {
 	const store = useContext(ReduxContext);
 	if (!store) {
@@ -70,7 +67,7 @@ export function useStore()
  *
  * @returns The dispatch function used to send actions to the store.
  */
-export function useDispatch() 
+export function useDispatch()
 {
 	const store = useStore();
 	return store.dispatch;
@@ -110,7 +107,7 @@ export function useSelector(selector, equalityFn = (a, b) => a === b)
  * @param mapDispatchToProps - Maps dispatch (or action creators) to the wrapped component's props.
  * @returns A connected component that receives store-derived props.
  */
-export function connect(mapStateToProps, mapDispatchToProps) 
+export function connect(mapStateToProps, mapDispatchToProps)
 {
 	return function wrapWithConnect(WrappedComponent) {
 
@@ -159,26 +156,26 @@ export function connect(mapStateToProps, mapDispatchToProps)
  * @returns {function} A root reducer function compatible with your createStore.
  */
 export function combineReducers(reducers) {
-  const reducerKeys = Object.keys(reducers);
+	const reducerKeys = Object.keys(reducers);
 
-  for (const key of reducerKeys) {
-    if (typeof reducers[key] !== "function") {
-      throw new Error(`combineReducers: reducer for key "${key}" is not a function`);
-    }
-  }
+	for (const key of reducerKeys) {
+		if (typeof reducers[key] !== "function") {
+			throw new Error(`combineReducers: reducer for key "${key}" is not a function`);
+		}
+	}
 
-  return function rootReducer(state = {}, action) {
-    let hasChanged = false;
-    const nextState = {};
+	return function rootReducer(state = {}, action) {
+		let hasChanged = false;
+		const nextState = {};
 
-    for (const key of reducerKeys) {
-      const reducer = reducers[key];
-      const prevSlice = state[key];
-      const nextSlice = reducer(prevSlice, action);
-      nextState[key] = nextSlice;
-      hasChanged = hasChanged || nextSlice !== prevSlice;
-    }
+		for (const key of reducerKeys) {
+			const reducer = reducers[key];
+			const prevSlice = state[key];
+			const nextSlice = reducer(prevSlice, action);
+			nextState[key] = nextSlice;
+			hasChanged = hasChanged || nextSlice !== prevSlice;
+		}
 
-    return hasChanged ? nextState : state;
-  };
+		return hasChanged ? nextState : state;
+	};
 }

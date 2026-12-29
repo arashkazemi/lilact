@@ -18,7 +18,7 @@ const App = () => {
 		<button onClick={() => { add("b"); change(2); log("c"); }}>{shown.join()}{total.toFixed()}{isPending}</button></Suspense></Theme>;
 };
 
-createRoot("#app").render(<App/>);
+createRoot("#app", { onUncaughtError: (error, { componentStack }) => console.log(error, componentStack?.length) }).render(<App/>);
 again(document.body).render(jsx(App, {}));
 // @ts-expect-error
 export const e1 = <Old a="1"/>;

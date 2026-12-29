@@ -3,7 +3,6 @@
 	Lilact
 	Copyright (C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>
 	All rights reserved.
-
 	BSD-2-Clause
 
 	Redistribution and use in source and binary forms, with or without
@@ -31,14 +30,11 @@
 import Lilact from './lilact.jsx';
 import { ComponentCore, ROOT_ENTITY, markPath, renderCores, rootOf, throwAll } from './core.jsx';
 
-import { CORE, COMPONENT, TEXT, IDX, CHILD_CLASS_ADDENDUM, MEMOIZED, CLONED_STYLE, SLOTS } from "./symbols.jsx"
+import { CORE, COMPONENT, TEXT, MEMOIZED, SLOTS } from "./symbols.jsx"
 import { shallowEqual, isSameProps } from "./misc.jsx"
 
 
-
 //////////
-
-
 
 
 // The updates that are requested while the previous ones are being made, like by a layout effect, are made right after them.
@@ -225,22 +221,24 @@ function prepareChildren(children)
 }
 
 // The elements that have no key are matched by their type and their place. Their keys begin with two colons.
+const tag_keys = Object.create(null);
+
 function generateComponentKey(entity)
 {
+	if(typeof(entity)==='string') return tag_keys[entity] ??= '::'+entity;
 	if(entity?.[MEMOIZED]) entity = entity.component;
-	return '::'+(typeof(entity)==='string'? entity : ':'+(entity?.name ?? ''));
+	return ':::'+(entity?.name ?? '');
 }
 
 
 // API
 
 
-
 /**
 * @class
 * Base class that mimics `React.Component` (stateful component with lifecycle hooks).
 * Extend this class to implement `render()` and (optionally) override lifecycle methods.
-* 
+*
 * These user functions and members are supported:
 *
 *	static defaultProps
@@ -285,8 +283,8 @@ export class Component
 	* @type {object}
 	*/
 	get state() { return this[CORE].state }
-	set state(v) { 
-		// todo: this should be changed, it should be only directly settable in constructor.
+	set state(v) {
+		// it can only be set in the constructor
 		if(this[CORE].state===undefined) {
 			this[CORE].state = v;
 		}
@@ -294,7 +292,7 @@ export class Component
 			throw new Error('Assigning component state this way is not allowed.');
 		}
 	}
-		
+
 	/**
 	* Component context.
 	* @type {any}
@@ -327,7 +325,7 @@ export class Component
 	set ref(v) { throw new Error('Component ref is immutable.') }
 
 	/**
-	* A unique identifier for the component instance. 
+	* A unique identifier for the component instance.
 	* The key is immutable and can only be set when the component is declared.
 	* @type {string|number}
 	*/
@@ -357,7 +355,7 @@ export class Component
 
 		return "Component";
 	}
-	
+
 	constructor(props)
 	{
 		this[CORE] = new ComponentCore(this, props);
@@ -421,7 +419,7 @@ export class Component
 	}
 
 	/* User Functions
-	
+
 	static defaultProps
 
 	render							 () {}
@@ -476,7 +474,7 @@ export class PureComponent extends Component
  * @param {Object} props - Props to apply to the created element.
  */
 
-export class HTMLComponent extends Component 
+export class HTMLComponent extends Component
 {
 	constructor(entity, props)
 	{
@@ -485,7 +483,7 @@ export class HTMLComponent extends Component
 	}
 
 	render()
-	{	
+	{
 		return this[CORE].props.children;
 	}
 }
@@ -513,7 +511,7 @@ export class HTMLComponent extends Component
  * @property {Object} props - Root props used to build/receive children.
  */
 
-export class RootComponent extends HTMLComponent 
+export class RootComponent extends HTMLComponent
 {
 	displayName = "Root";
 
@@ -582,7 +580,7 @@ export function createComponent(entity, props, ...children)
  * const root = createRoot("#app");
  * root.render(<App/>);
  */
-export function createRoot(element)
+export function createRoot(element, options) // the options are only for lilact/react
 {
 	let root;
 
@@ -593,6 +591,7 @@ export function createRoot(element)
 
 			if(!root) {
 				root = new RootComponent( element, props );
+				root[CORE].root_options = options;
 				Lilact.roots.add(root[CORE]);
 			}
 			else {
@@ -619,13 +618,12 @@ export function createRoot(element)
 }
 
 
-
 /**
  * Creates a portal — a way to render children into a DOM node
  * that exists outside the current component hierarchy.
- * 
- * Note: In React, events from portals propagate according to the React tree rather 
- * than the DOM tree. For example, if you click inside a portal, and the portal is 
+ *
+ * Note: In React, events from portals propagate according to the React tree rather
+ * than the DOM tree. For example, if you click inside a portal, and the portal is
  * wrapped in `<div onClick>`, that onClick handler will fire. Lilact doesn't act
  * this way. In Lilact, event propagation follows DOM tree, while the ownership
  * follow the JSX structure.
