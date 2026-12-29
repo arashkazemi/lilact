@@ -37,44 +37,24 @@ function getComponentEntity(entity) {
 	return entity?.[MEMOIZED] ? entity.component : entity;
 }
 
-const hotEntityAliases = new Map();
-const hotEntityCacheTokens = new WeakMap();
+// All the versions of the code of a component share a token. If it is replaced by a hot reload, its newest version is also in it.
+const hotEntityTokens = new WeakMap();
 
-export function getHotEntityCacheToken(entity) {
+export function getHotEntityToken(entity) {
 	entity = getComponentEntity(entity);
+	if (typeof entity !== "function") return entity;
 
-	if (typeof entity !== "function") {
-		return entity;
-	}
-
-	let token = hotEntityCacheTokens.get(entity);
-
-	if (!token) {
-		const resolved = resolveHotEntity(entity);
-		token = hotEntityCacheTokens.get(resolved) || {};
-		hotEntityCacheTokens.set(entity, token);
-		hotEntityCacheTokens.set(resolved, token);
-	}
-
+	let token = hotEntityTokens.get(entity);
+	if (!token) hotEntityTokens.set(entity, token = { latest: undefined });
 	return token;
 }
 
+/** The newest version of a component. */
 export function resolveHotEntity(entity) {
+	if (typeof entity === "string") return entity;
+
 	entity = getComponentEntity(entity);
-	if (typeof entity !== "function" || !hotEntityAliases.has(entity)) return entity;
-
-	const visited = new Set();
-
-	while (
-		typeof entity === "function" &&
-		hotEntityAliases.has(entity) &&
-		!visited.has(entity)
-	) {
-		visited.add(entity);
-		entity = hotEntityAliases.get(entity);
-	}
-
-	return entity;
+	return typeof entity === "function" ? hotEntityTokens.get(entity)?.latest ?? entity : entity;
 }
 
 const componentInstances = new Map();
@@ -113,11 +93,12 @@ export function unregisterComponentCore(core) {
 }
 
 // The elements of a component are matched with the ones of its newer code.
-function shareCacheToken(oldEntity, newEntity) {
-	const token = hotEntityCacheTokens.get(oldEntity) || hotEntityCacheTokens.get(newEntity) || {};
+function shareToken(oldEntity, newEntity, is_replaced = false) {
+	const token = hotEntityTokens.get(oldEntity) ?? getHotEntityToken(newEntity);
 
-	hotEntityCacheTokens.set(oldEntity, token);
-	hotEntityCacheTokens.set(newEntity, token);
+	hotEntityTokens.set(oldEntity, token);
+	hotEntityTokens.set(newEntity, token);
+	if (is_replaced || token.latest) token.latest = newEntity;
 }
 
 function replaceComponentEntity(componentCore, nextEntity) {
@@ -128,7 +109,7 @@ function replaceComponentEntity(componentCore, nextEntity) {
 	const oldEntity = getComponentEntity(componentCore.entity);
 	const newEntity = resolveHotEntity(nextEntity);
 
-	shareCacheToken(oldEntity, newEntity);
+	shareToken(oldEntity, newEntity);
 
 	if (oldEntity === newEntity) {
 		return true;
@@ -181,8 +162,7 @@ export function replaceAllComponentInstances(replacements)
 			continue;
 		}
 
-		shareCacheToken(oldEntity, newEntity);
-		hotEntityAliases.set(oldEntity, newEntity);
+		shareToken(oldEntity, newEntity, true);
 
 		for (const core of [...componentInstances.get(oldEntity) ?? []]) {
 			// what doesn't have an element of its own is arranged by its container
@@ -215,34 +195,25 @@ function isCompatible(oldEntity, newEntity, is_reloading)
 let round_num = 0;
 const NOTHING = [];
 
-/** Keeps the cores of what is in a component, and finds them again in the next render. */
-export class ComponentCache
+/** Finds the cores of what is in a component again, when it is rendered. */
+export class CorePicker
 {
 	owner;
-	cores = NOTHING; // the ones of the previous round, in their order
-	next_cores = NOTHING;
-	round = 0;
+	cores;           // the ones of the previous render, in their order
+	picked = NOTHING; // the ones of this render
+	round = ++round_num;
 	position = 0;    // the one that is expected next, when the order isn't changed
 	places;          // where the ones with the same key are. it is only made when the order is changed.
 	has_twins;       // whether some of them have the same key, by mistake
 
-	constructor(owner)
+	constructor(owner, cores)
 	{
 		this.owner = owner;
-	}
-
-	/** Begins a new round of picks. The previous one may not be committed, if a component has crashed. */
-	begin()
-	{
-		this.round = ++round_num;
-		this.next_cores = NOTHING;
-		this.position = 0;
-		this.places = undefined;
-		this.has_twins = false;
+		this.cores = cores;
 	}
 
 	/**
-	 * Gives the core that was in the same place in the previous round, or makes a new one.
+	 * Gives the core that was in the same place in the previous render, or makes a new one.
 	 *
 	 * @param {any} key - The key of the element, or its type if it has no key.
 	 * @param {boolean} is_keyed - Whether the key is given by the user. Otherwise, the element is matched by its place.
@@ -274,7 +245,7 @@ export class ComponentCache
 			core = cores[place];
 		}
 
-		if (core && isCompatible(getComponentEntity(core.entity), entity, is_reloading)) {
+		if (core && (core.entity===entity || isCompatible(getComponentEntity(core.entity), entity, is_reloading))) {
 			this.position = place+1;
 			if (entity && core.entity!==entity) replaceComponentEntity(core, entity);
 		}
@@ -287,8 +258,8 @@ export class ComponentCache
 		core.round = round;
 		core.parent ??= this.owner;
 
-		if (this.next_cores===NOTHING) this.next_cores = [core];
-		else this.next_cores.push(core);
+		if (this.picked===NOTHING) this.picked = [core]; // there is usually only one
+		else this.picked.push(core);
 
 		return core;
 	}
@@ -313,19 +284,12 @@ export class ComponentCache
 		return typeof(places)==='number'? [places] : places;
 	}
 
-	/** Ends the round, and returns the cores that are not picked. */
-	commit()
+	/** Whether the ones of this render are not the same, or are in another order. */
+	isChanged()
 	{
-		const { round, next_cores } = this;
-		const removed = this.cores.filter(x => x.round!==round);
-
-		this.cores = next_cores.length>1? next_cores.slice() : next_cores; // an array that grows keeps some empty space
-		this.next_cores = NOTHING;
-		this.places = undefined;
-
-		return removed;
+		const { cores, picked } = this;
+		return picked.length!==cores.length || picked.some((x, i) => x!==cores[i]);
 	}
-
 }
 
 // The lists that are beside each other can have the same keys

@@ -547,6 +547,10 @@ function scriptTags()
 /**
  * Loads and evaluates every JSX script in the current document.
  *
+ * This is done by itself when the script of Lilact is loaded by a page. For example, a single file that loads it from a CDN and has
+ * its code in it is
+ * [examples/cdn.html](https://github.com/arashkazemi/lilact/blob/HEAD/examples/cdn.html).
+ *
  * External scripts are loaded through {@link require}. Inline scripts are
  * evaluated directly through {@link run}. Scripts are processed in document
  * order.

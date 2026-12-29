@@ -27,7 +27,8 @@
 
 */
 
-import { CORE, COMPONENT, TEXT, FORWARDED } from "./symbols.jsx"
+import { CORE, COMPONENT, FORWARDED } from "./symbols.jsx"
+import { setHidden } from "./effects.jsx"
 
 
 const typeOf = (input) => {
@@ -84,8 +85,18 @@ export const findDOMNode = (component)=>{
 
 	Unlike React, in Lilact findDOMNode can also be used on function components.
 	*/
-	if(!component[CORE]?.element?.parentNode) throw new Error("findDOMNode only works on mounted components.");
-	return component[CORE].element;
+	const first = cores=>{
+		for(const x of cores ?? []) {
+			const element = x.portal? null : x.element ?? first(x.outlet);
+			if(element) return element;
+		}
+		return null;
+	};
+	const core = component?.[CORE];
+	if(component?.nodeType) return component;
+	if(!core?.outlet || core.is_unmounted) throw new Error("findDOMNode only works on mounted components.");
+
+	return first([core]);
 }
 
 /**
@@ -123,9 +134,8 @@ export function Profiler({children})
 }
 
 /**
- * Hides its children without removing them, so their states and what is typed in their fields are kept.
- *
- * Unlike React, their effects are not stopped while they are hidden.
+ * Hides its children without removing them, so their states and what is typed in their fields are kept. As in React, their effects
+ * are cleaned up while they are hidden, and run again when they are shown.
  *
  * @param {Object} props
  * @param {string} [props.mode="visible"] - `visible` or `hidden`.
@@ -134,9 +144,9 @@ export function Profiler({children})
  * @example
  * <Activity mode={tab === "form" ? "visible" : "hidden"}><Form/></Activity>
  */
-export function Activity({children, mode})
+export function Activity({children, mode, suspense})
 {
-	this[CORE].setHidden(mode==='hidden');
+	setHidden(this[CORE], mode==='hidden', suspense);
 	return children;
 }
 
@@ -202,7 +212,7 @@ export const Children = {
 			return;
 		}
 
-		out.push(input[TEXT] ?? input);
+		out.push(input);
 	},
 
 	/**
@@ -434,7 +444,7 @@ export const isSameProps = (props, next_props)=>
 
 const isSameChildren = (list, next_list)=>
 	Array.isArray(list) && Array.isArray(next_list)
-		? list.length===next_list.length && list.every((x, i)=>Object.is(x, next_list[i]) || x?.[TEXT]!==undefined && x[TEXT]===next_list[i]?.[TEXT])
+		? list.length===next_list.length && list.every((x, i)=>Object.is(x, next_list[i]))
 		: Object.is(list, next_list);
 
 /**

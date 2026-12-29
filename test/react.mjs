@@ -24,10 +24,11 @@ const plain = { plugins: [createLilactJsxPlugin({ mode: "production" }), {
 			"react": `export * from "lilact"; export { default } from "lilact"; export const flushSync = f => { f(); };`,
 			"react-dom": `export { createPortal } from "lilact";`,
 			"react-dom/client": `export { createRoot } from "lilact";`,
+			"react-router": `export * from "lilact";`,
 			"./react-libraries.jsx": "export const libraries = {};",
 			"./react-rules.jsx": "export const rules = {};",
 		};
-		build.onResolve({ filter: /^(react(-dom)?(\/client)?|\.\/react-(libraries|rules)\.jsx)$/ }, ({ path }) => ({ path, namespace: "shims" }));
+		build.onResolve({ filter: /^(react(-dom)?(\/client)?|react-router|\.\/react-(libraries|rules)\.jsx)$/ }, ({ path }) => ({ path, namespace: "shims" }));
 		build.onLoad({ filter: /.*/, namespace: "shims" }, ({ path }) => ({ contents: shims[path], resolveDir: folder }));
 	},
 }] };

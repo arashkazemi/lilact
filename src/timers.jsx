@@ -50,9 +50,21 @@ import {
  */
 
 let timer_pause_time;
-let current_timer_idx = 0;
 let timer_list = [];
-let timer_timeout = 0;
+let timer_timeout; // the native timer that runs the next ones
+let timer_timeout_due;
+
+// The ids are far from the ones of the browser. So if a timer that is already finished is cleared, it is never mistaken for a native one.
+const FIRST_IDX = 2**30;
+let current_timer_idx = FIRST_IDX;
+
+// While they are paused, the time doesn't pass for them.
+const time_now = () => timer_pause_time ?? Date.now();
+
+function stop_native_timer() {
+	NATIVE_TIMERS.clearTimeout(timer_timeout);
+	timer_timeout = timer_timeout_due = undefined;
+}
 
 
 globalThis.NATIVE_TIMERS ??= {};
@@ -110,14 +122,12 @@ function schedule_next_timer() {
 		return;
 	}
 
-	NATIVE_TIMERS.clearTimeout(timer_timeout);
+	const due = timer_list[0][DUE];
+	if (timer_timeout_due <= due) return; // starting it again would delay the timers that are waiting for it
 
-	const delay = Math.max(
-		0,
-		timer_list[0][DUE] - Date.now()
-	);
-
-	timer_timeout = NATIVE_TIMERS.setTimeout(run_timer, delay);
+	stop_native_timer();
+	timer_timeout = NATIVE_TIMERS.setTimeout(run_timer, Math.max(0, due - Date.now()));
+	timer_timeout_due = due;
 }
 
 function add_timer(timer, is_repeat = false) {
@@ -131,6 +141,7 @@ function add_timer(timer, is_repeat = false) {
 	}
 
 	bucket.push(timer);
+	timer.bucket = bucket;
 
 	/*
 	 * If this timer became the earliest timer, update the dispatcher.
@@ -146,12 +157,30 @@ function add_timer(timer, is_repeat = false) {
 	return timer[IDX];
 }
 
+// Nothing of the timer is kept, as it may have a long time to go.
+function clear_timer(id, clear_native) {
+	const timer = all_timers.get(id);
+
+	if (timer === undefined) {
+		if (!(id >= FIRST_IDX)) clear_native(id);
+		return;
+	}
+
+	timer[CLEARED] = true; // it may be one of the ones that are running now
+	all_timers.delete(id);
+
+	const { bucket } = timer;
+	const place = bucket.indexOf(timer);
+	if (place !== -1) bucket.splice(place, 1);
+	if (bucket.length === 0 && timer_list.includes(bucket)) timer_list.splice(timer_list.indexOf(bucket), 1);
+}
+
 function run_timer() {
 	/*
 	 * The native dispatcher has already fired. Its handle is no longer
 	 * pending.
 	 */
-	timer_timeout = -1;
+	timer_timeout = timer_timeout_due = undefined;
 
 	const now = Date.now();
 	const due_buckets = [];
@@ -185,7 +214,6 @@ function run_timer() {
 			timer[CLEARED] ||
 			all_timers.get(timer[IDX]) !== timer
 		) {
-			all_timers.delete(timer[IDX]);
 			continue;
 		}
 
@@ -204,7 +232,6 @@ function run_timer() {
 		 * Check again after invoking it.
 		 */
 		if (timer[CLEARED]) {
-			all_timers.delete(timer[IDX]);
 			continue;
 		}
 
@@ -244,22 +271,20 @@ function run_timer() {
 /**
  * Resets all managed timers and removes them from the framework.
  *
- * Existing native timers are canceled, all managed timer registrations are
- * discarded, and the next managed timer ID starts at zero.
+ * Existing native timers are canceled, and all managed timer registrations are
+ * discarded.
  *
  * @returns {void}
  */
 export function resetTimers() {
-	NATIVE_TIMERS.clearTimeout(timer_timeout);
+	stop_native_timer();
 
 	for (const timer of all_timers.values()) {
 		timer[CLEARED] = true;
 	}
 
 	timer_pause_time = undefined;
-	current_timer_idx = -1;
 	timer_list = [];
-	timer_timeout = -1;
 	all_timers = new Map();
 }
 
@@ -279,8 +304,7 @@ export function pauseTimers() {
 		return;
 	}
 
-	NATIVE_TIMERS.clearTimeout(timer_timeout);
-	timer_timeout = -1;
+	stop_native_timer();
 	timer_pause_time = Date.now();
 }
 
@@ -326,7 +350,7 @@ export function setTimeout(callback, delay = 0, ...args) {
 	return add_timer({
 		[CALLBACK]: callback,
 		[INTERVAL]: milliseconds,
-		[DUE]: Date.now() + milliseconds,
+		[DUE]: time_now() + milliseconds,
 		[REPEAT]: false,
 		[CLEARED]: false,
 		[ARGS]: args
@@ -350,7 +374,7 @@ export function setInterval(callback, interval = 0, ...args) {
 	return add_timer({
 		[CALLBACK]: callback,
 		[INTERVAL]: milliseconds,
-		[DUE]: Date.now() + milliseconds,
+		[DUE]: time_now() + milliseconds,
 		[REPEAT]: true,
 		[CLEARED]: false,
 		[ARGS]: args
@@ -367,13 +391,7 @@ export function setInterval(callback, interval = 0, ...args) {
  * @returns {void}
  */
 export function clearTimeout(id) {
-	const timer = all_timers.get(id);
-
-	if (timer !== undefined) {
-		timer[CLEARED] = true;
-	} else {
-		NATIVE_TIMERS.clearTimeout(id);
-	}
+	clear_timer(id, NATIVE_TIMERS.clearTimeout);
 }
 
 
@@ -388,13 +406,7 @@ export function clearTimeout(id) {
  */
 export function clearInterval(id)
 {
-	const timer = all_timers.get(id);
-
-	if (timer !== undefined) {
-		timer[CLEARED] = true;
-	} else {
-		NATIVE_TIMERS.clearInterval(id);
-	}
+	clear_timer(id, NATIVE_TIMERS.clearInterval);
 }
 
 

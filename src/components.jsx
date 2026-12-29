@@ -28,10 +28,11 @@
 */
 
 import Lilact from './lilact.jsx';
-import { ComponentCore, ROOT_ENTITY, markPath, renderCores, rootOf, throwAll } from './core.jsx';
+import { ComponentCore, ElementCore, ROOT_ENTITY, inTreeOrder, markPath, renderCores, rootOf, throwAll } from './core.jsx';
 
-import { CORE, COMPONENT, TEXT, MEMOIZED, SLOTS } from "./symbols.jsx"
+import { CORE, COMPONENT, MEMOIZED, SLOTS } from "./symbols.jsx"
 import { shallowEqual, isSameProps } from "./misc.jsx"
+import { attempt, passive_removals } from "./effects.jsx"
 
 
 //////////
@@ -70,7 +71,7 @@ function doUpdates()
 
 
 	Current task: render → DOM updates → insertion effects → layout effects
-	Next paint timing boundary: requestAnimationFrame callback → passive effects (useEffect)
+	Next task: passive effects (useEffect)
 	*/
 
 
@@ -89,38 +90,59 @@ function doUpdates()
 
 	const errors = renderCores(_update_set);
 
-	for(const cb of _update_cbs) {
-		try { cb(); } catch(e) { errors.push(e); }
-	}
+	// as in React, they are called with the layout effects, after the componentDidUpdate of their component
+	for(const callback of _update_cbs) Lilact.layout_effects.add(callback);
+
+	const is_separate = _update_set.size>1 || _update_cbs.size>0;
 	_update_set.clear();
 	_update_cbs.clear();
 
-	try { processEffects(); }
+	try { processEffects(is_separate); }
 	finally { is_updating = was_updating; }
 
 	throwAll(errors);
 }
 
 
+function stopUpdateTimer()
+{
+	NATIVE_TIMERS.clearTimeout(Lilact.update_timeout);
+	Lilact.update_timeout = undefined;
+}
+
+// What the layout effects change is drawn before the browser shows the page.
+function runUpdates()
+{
+	do {
+		stopUpdateTimer();
+		doUpdates();
+	} while(is_nested && Lilact.update_set.size);
+}
+
 /** @ignore Makes the scheduled updates now, and the ones that are requested by their callbacks and layout effects. */
 export function flushUpdates()
 {
 	for(let i=0; i<25 && Lilact.update_set.size; i++) {
-		NATIVE_TIMERS.clearTimeout(Lilact.update_timeout);
+		stopUpdateTimer();
 		doUpdates();
 	}
 }
 
 
-/** @ignore */
-export function processEffects()
+/** @ignore is_separate: they may be from several components that are not rendered by each other. */
+export function processEffects(is_separate = false)
 {
 	if(Lilact.effect_timeout!==undefined) NATIVE_TIMERS.clearTimeout(Lilact.effect_timeout);
 	Lilact.effect_timeout = undefined;
 
-	const _insertion_effects = Lilact.insertion_effects;
-	const _layout_effects = Lilact.layout_effects;
-	const _passive_effects = Lilact.passive_effects;
+	const lists = [Lilact.insertion_effects, Lilact.layout_effects, [...passive_removals.splice(0), ...Lilact.passive_effects]];
+	Lilact.passive_effects.clear(); // the first ones are also exported, and would keep the first page in the memory
+
+	const [_insertion_effects, _layout_effects, _passive_effects] = lists.map(x=>{
+		const effects = [...x];
+		x.clear?.();
+		return is_separate && effects.length>1? inTreeOrder(effects) : effects;
+	});
 
 	Lilact.insertion_effects = new Set;
 	Lilact.layout_effects = new Set;
@@ -129,10 +151,10 @@ export function processEffects()
 	runEffects(_insertion_effects);
 	runEffects(_layout_effects);
 
-	if(_passive_effects.size) {
+	if(_passive_effects.length) {
 		waiting_effects.push(_passive_effects);
-		requestAnimationFrame(runPassiveEffects);
-		setTimeout(runPassiveEffects, 100); // there may be no frames, like when the page is in the background
+		NATIVE_TIMERS.clearTimeout(passive_timeout);
+		passive_timeout = NATIVE_TIMERS.setTimeout(runPassiveEffects, 0); // as in React, after the timers that are set by the layout effects
 	}
 }
 
@@ -175,10 +197,12 @@ export async function act(callback)
 }
 
 const waiting_effects = [];
+let passive_timeout;
 
-/** @ignore Runs the passive effects that are waiting for the next frame. */
+/** @ignore Runs the passive effects that are waiting. */
 export function runPassiveEffects()
 {
+	NATIVE_TIMERS.clearTimeout(passive_timeout);
 	for(const effects of waiting_effects.splice(0)) runEffects(effects);
 }
 
@@ -186,11 +210,10 @@ function runEffects(effects)
 {
 	for(const effect of effects) effect.cleanup();
 	for(const effect of effects) effect.run();
-	effects.clear(); // the first ones are also exported, and would keep the first page in the memory
 }
 
 
-// The children that don't draw anything are dropped, and the primitive ones are wrapped.
+// The children that don't draw anything are dropped.
 function prepareChildren(children)
 {
 	if(children?.[SLOTS]) return children; // it is already prepared, and is passed on
@@ -202,14 +225,13 @@ function prepareChildren(children)
 
 	for(let i=0; i<children.length; i++) {
 		const ch = children[i];
-		const type = typeof(ch);
 
-		if(ch===undefined || ch===null || type==='boolean') {
+		if(ch===undefined || ch===null || typeof(ch)==='boolean') {
 			slots ??= Array.from({ length: count }, (_, i)=>i);
 			continue;
 		}
 		slots?.push(i);
-		prepared[count++] = type==='string' || type==='number' || type==='bigint'? { [TEXT]: ch } : ch;
+		prepared[count++] = ch;
 	}
 
 	if(slots) {
@@ -249,9 +271,9 @@ function generateComponentKey(entity)
 *	shouldComponentUpdate (nextProps, nextState, nextContext) - return false to skip the render. The new props and state are
 *		set in any case. It is not called for the first render, and after forceUpdate.
 *	render () - returns what is drawn
-*	getSnapshotBeforeUpdate (prevProps, prevState) - it is called by setState. The result is passed to componentDidUpdate.
+*	getSnapshotBeforeUpdate (prevProps, prevState) - it is called before the page is changed. The result is passed to componentDidUpdate.
 *	componentDidMount ()
-*	componentDidUpdate (prevProps, prevState, snapshot) - it is also called after the first render.
+*	componentDidUpdate (prevProps, prevState, snapshot)
 *	componentWillUnmount ()
 *
 *	static getDerivedStateFromError (error) - returns the changes of the state, to show something else in place of the
@@ -358,7 +380,7 @@ export class Component
 
 	constructor(props)
 	{
-		this[CORE] = new ComponentCore(this, props);
+		this[CORE] = new (new.target[CORE] ?? ComponentCore)(this, props);
 	}
 
 	/**
@@ -379,16 +401,16 @@ export class Component
 		if(core.is_unmounted) return;
 		if(is_changed) countNested();
 
-		NATIVE_TIMERS.clearTimeout(Lilact.update_timeout);
-
 		if(is_changed) {
 			core.is_updated = true;
 			if(core.container) markPath(core.parent, core.container);
 
 			Lilact.update_set.add(core.container || core);
 		}
-		if(callback) Lilact.update_cbs.add(callback.bind(this));
-		Lilact.update_timeout = NATIVE_TIMERS.setTimeout( doUpdates,  Lilact.update_interval_margin );
+		if(callback) Lilact.update_cbs.add({ core, cleanup() {}, run: ()=>attempt(core, ()=>callback.call(this)) });
+
+		// it isn't started again, as updates that come one after another would delay it forever
+		Lilact.update_timeout ??= NATIVE_TIMERS.setTimeout(runUpdates, Lilact.update_interval_margin);
 	}
 
 	/**
@@ -401,10 +423,6 @@ export class Component
 	setState(next_state, callback)
 	{
 		const core = this[CORE];
-
-		if(this.getSnapshotBeforeUpdate!==undefined && !core.is_react) {
-			core.last_snapshot = this.getSnapshotBeforeUpdate(core.props, this.state);
-		}
 
 		// it can be called several times before the component is rendered
 		if(typeof(next_state)==='function') next_state = next_state({ ...core.state, ...core.next_state }, core.props);
@@ -476,6 +494,9 @@ export class PureComponent extends Component
 
 export class HTMLComponent extends Component
 {
+	/** @ignore */
+	static get [CORE]() { return ElementCore; }
+
 	constructor(entity, props)
 	{
 		super(props);
@@ -549,7 +570,7 @@ export class RootComponent extends HTMLComponent
 export function createComponent(entity, props, ...children)
 {
 	const type = entity;
-	if(typeof(entity)==='object' && entity?.Consumer) entity = entity.Provider; // a context
+	if(entity?.own_provider) entity = entity.own_provider; // a context
 	if (typeof(entity)!=='string' && typeof(entity)!=='function' )
 	{
 		if(!entity?.[MEMOIZED]) {
@@ -657,7 +678,7 @@ export function createPortal(children, element)
  *
  * @param {object} [propsPatch]
  * Props to apply to the cloned element. Existing props are preserved unless
- * they are overridden by a property in this object.
+ * they are overridden by a property in this object. A `ref` that is `undefined` doesn't replace the one of the element.
  *
  * @param {Array} children
  * Optional replacement children. Multiple children are supported and are
@@ -694,11 +715,11 @@ export function cloneComponent(component, propsPatch, ...children)
 {
 	if(!component?.entity) throw new Error("Only an element can be cloned.");
 
-	const cc = { ...component, props: {...component.props, ...propsPatch }, key: propsPatch?.key ?? component.key, [CORE]: null };
+	const props = { ...component.props, ...propsPatch };
+	if(props.ref===undefined) props.ref = component.props.ref;
+	props.children = prepareChildren(children.length? children : props.children);
 
-	cc.props.children = prepareChildren(children.length? children : cc.props.children);
-
-	return cc;
+	return { ...component, props, key: propsPatch?.key ?? component.key, [CORE]: null };
 }
 
 /** The same as {@link cloneComponent}, for compatibility with React. */
@@ -778,7 +799,7 @@ export function resumeUpdates(target)
 		errors.push(...renderCores(held.filter(x=>Boolean(x[1])===is_reload).map(x=>x[0]), is_reload));
 	}
 
-	processEffects();
+	processEffects(held.length>1);
 	throwAll(errors);
 }
 

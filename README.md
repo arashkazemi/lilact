@@ -1,4 +1,4 @@
-### A Little React/JSX Runtime Implementation for the Browser
+### A Little React Runtime for the Browser, with JSX and TypeScript
 
 ---
 
@@ -25,7 +25,7 @@ If you find Lilact useful, please consider sponsoring. Your support funds ongoin
 
 ## Overview
 
-`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `182kb` minified and around `66kb` gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The [bundled projects](#without-the-transpiler) can leave out the last two, and use a version that is around `112kb` minified and `41kb` gzipped. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
+`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `186kb` minified and around `68kb` gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The [bundled projects](#without-the-transpiler) can leave out the last two, and use a version that is around `116kb` minified and `42kb` gzipped. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
 
 Its speed is close to the speed of React, see [Speed](#speed).
 
@@ -63,7 +63,7 @@ It also includes the amazing `@emotion/css` library to ease working with styles.
 
 For convenience, it already includes components such as:
 
-- `HashRouter`
+- `HashRouter`, with `Routes`, `Route`, `Outlet`, `Link` and `NavLink`
 - `ErrorBoundary`
 - `Transition`
 - `CSSTransition`
@@ -205,6 +205,8 @@ It is also available via unpkg CDN and can be included in HTML like:
 <script type="module" src="https://unpkg.com/lilact/dist/lilact.min.js"></script>
 ```
 
+So a page can be a single file, that has nothing to install or build. [`examples/cdn.html`](https://github.com/arashkazemi/lilact/blob/HEAD/examples/cdn.html) is one, with a component in TSX that draws [this flower](https://arashkazemi.github.io/lilact/static/cdn.html). Save it anywhere, open it and change it.
+
 `lilact.js` is the same script, that is not minified. `lilact.runtime.min.js` is only for the code that is [already transpiled](#without-the-transpiler), and `lilact.react.min.js` is for the [libraries of React](#libraries-of-react).
 
 ### Debugging
@@ -245,7 +247,7 @@ render(<App/>, document.body);
 
 `lilact` can also be imported where there is no page, like in the tests that run in Node. The functions, the transpiler and the classes of `@emotion/css` work there, but drawing something gives an error.
 
-### Outside Node.js (e.g., PHP / Python integration)
+### In a page, without Node.js (e.g., PHP / Python integration)
 
 ```html
 <!DOCTYPE html>
@@ -253,20 +255,23 @@ render(<App/>, document.body);
 <head>
   <meta charset="utf-8"/>
   <title>Lilact Demo</title>
-  <script src='./lilact.min.js?debug' type="module"></script>
+  <script type="module" src="https://unpkg.com/lilact/dist/lilact.min.js"></script>
 </head>
-<body></body>
-<script type='text/jsx'>
+<body>
+<script type="text/tsx">
   import { render } from "lilact";
 
-  function App() {
-    return <div>Hello World</div>;
+  function App({ name }: { name: string }) {
+    return <div>Hello {name}</div>;
   }
-  
-  render(<App/>, document.body);
+
+  render(<App name="World"/>, document.body);
 </script>
+</body>
 </html>
 ```
+
+There is a [larger one](https://github.com/arashkazemi/lilact/blob/HEAD/examples/cdn.html) in the examples. To keep the script in your own server, put `lilact.min.js` in it and change the address.
 
 ---
 
@@ -454,37 +459,30 @@ The tests draw the same components with React 19 and with `Lilact`, and compare 
 - `props.key` can be read, and is also in `element.key`.
 - `Children` leaves out what draws nothing, and doesn't change the keys.
 - A `ref` on a function component without `forwardRef` gets the component instance.
-- A `ref` function isn't called with `null` when another function takes its place in the same element. If it returns a cleanup function, that is called.
 
 **Rendering**
 
 - The updates of an event are drawn together shortly after it, and the ones of `input` and `change` events at once. Use `flushSync` if you need them immediately. There is no concurrent rendering, and `startTransition` doesn't change the priority of the updates.
-- When something in `Suspense` waits for the first time, what is beside it is already in the page, hidden, and its effects run. `Suspense` also has `minDelay` and `minShowTime`, to prevent the flickers.
-- The effects of what is hidden by `Suspense` or `Activity` aren't stopped.
-- When components that are independent of each other are updated together, the ones that are less deep in the tree are rendered first. In React, it is the order of the page.
+- When something in `Suspense` waits for the first time, what is beside it is already in the page, hidden. Its effects run when it is shown. While `Suspense` waits, the updates of what is in it are drawn at once. It also has `minDelay` and `minShowTime`, to prevent the flickers.
+- When components that are independent of each other are updated together, the ones that are less deep in the tree are rendered first. In React, it is the order of the page. Their effects run in the same order as in React.
 - `StrictMode` and `Profiler` only draw their children.
 - If a component crashes and no error boundary catches it, the page stays as it was. React empties the root.
 - An error in an async transition is given to what calls it, and not to the error boundary.
-- A reducer runs when `dispatch` is called, with the props of the last render. In React, it runs in the next render.
 - `<title>`, `<meta>` and `<link>` are moved to the head of the page, but a `<link rel="stylesheet">` or a `<style>` with a `precedence` stays where it is written. A `<script>` with a code in it runs.
 - A page can be 400 components deep, each in the other. In a much deeper one, the browser runs out of stack.
 - In the page, `lazy` loads a file by `require`, like `lazy(() => require("./page.jsx"))`. `import()` is for the code that is bundled.
 
 **Events and forms**
 
-- A text field without a `type` gets `type="text"`.
-- Events propagate in the DOM tree, also from a portal. The ones that don't propagate in the browser, like `load`, `toggle` and `close`, only reach their own element. `onInvalid` of a form receives the ones of its fields.
-- `Routes` draws the first `Route` that matches, and the ones that are in another `Route` come before it. React Router chooses the most exact one, so put `/users/new` before `/users/:id`.
-- The paths of a `Routes` that is in the element of a `Route` are complete ones.
-- In the element of a `Route` that ends with `*` and has other ones in it, the relative links start from that route, not from the whole address.
+- Events propagate in the DOM tree, also from a portal. The ones that don't propagate in the browser, like `load`, `toggle` and `close`, reach the parents too, as in React.
+- The router has the main parts of React Router, that work in the same way: `HashRouter`, `Routes`, `Route`, `Outlet`, `Link`, `NavLink`, and the hooks. A link to `.` leaves out the slash in the end of the address.
 - The function in the `action` of a form, or in the `formAction` of a button, receives the submit event, not the `FormData`. The one that `useActionState` returns is only for the `action` of a form, and gives the `FormData` to your function.
 
-**Classes and hooks**
+**Hooks**
 
-- `componentDidUpdate`, `componentWillReceiveProps` and `componentWillUpdate` are also called for the first render.
 - The dependencies of the hooks can also be an object.
 
-**Not available:** concurrent rendering, and the rendering on the server.
+**Not available:** concurrent rendering, the rendering on the server, and the renderers that use the inner parts of React, like `react-konva`.
 
 Most of these don't matter for your own components, but the libraries that are made for React depend on some of them. So there is a separate entry for them:
 
@@ -553,11 +551,18 @@ These are in the tests, and are compared with React 19 after every step:
 - `zustand`, `jotai`, `@tanstack/react-query`, `react-hook-form`, `react-redux`, `mobx-react-lite`, `swr`, `react-error-boundary`
 - `MUI`, `Radix UI`, `Headless UI`, `react-select`, `react-router`, `react-markdown`, `framer-motion`, `react-transition-group`
 
+`npm run test:libraries` does the same with about 80 packages, and GitHub runs it every week. They are listed in [`test/libraries/package.json`](https://github.com/arashkazemi/lilact/blob/HEAD/test/libraries/package.json):
+
+- **Components:** `antd`, `Mantine`, `Chakra UI`, `Fluent UI`, `React Aria`, `Ariakit`, `Base UI`, `Radix Themes`, `Blueprint`, `Grommet`, `PrimeReact`, `react-bootstrap`, `cmdk`, `vaul`, `sonner`, and others for dates, sliders, carousels and tooltips
+- **Data and forms:** `@tanstack/react-table`, `@tanstack/react-virtual`, `@tanstack/react-form`, `@tanstack/react-router`, `Apollo`, `urql`, `formik`, `react-final-form`, `xstate`, `effector`, `valtio`, `nanostores`
+- **Editors, charts and movement:** `Lexical`, `Slate`, `Tiptap`, `Recharts`, `Victory`, `nivo`, `React Flow`, `dnd-kit`, `react-dnd`, `motion`, `react-spring`
+- **Others:** `styled-components`, `emotion`, `react-i18next`, `react-helmet-async`
+
+They draw the same pages with both, except that in `Recharts` the tooltip is after the chart and not before it.
+
 The known differences are:
 
 - There is no concurrent rendering.
-- The effects of what is hidden by `Suspense` or `Activity` aren't stopped, and run when something in it waits for the first time.
-- `onMouseEnter` and `onMouseLeave` follow the DOM tree, not the components, when there is a portal. The other events reach the parents of the component, as in React.
 - `createRoot` has the options `onCaughtError` and `onUncaughtError`, and ignores the other ones. The page isn't emptied after an uncaught error.
 - `hydrateRoot` draws the page again, instead of using what the server has made.
 
@@ -567,21 +572,21 @@ The known differences are:
 
 `npm run benchmark` does the same things with React 19 and with `Lilact`, in Chromium. These are the medians in milliseconds, with the layout of the page, on a server with a 2.3 GHz processor. A usual computer is faster, but the ratios are similar.
 
-| | React 19.3 | Lilact 1.4.5 |
+| | React 19.3 | Lilact 1.4.6 |
 | --- | --- | --- |
-| Create 1,000 rows | 23 | 29 |
-| Replace all of them | 28 | 33 |
-| Add 1,000 rows | 25 | 29 |
-| Change every 10th row | 7.2 | 7.7 |
-| Select a row | 0.4 | 0.7 |
-| Swap two rows, or reverse all of them | 22 | 20 |
-| Remove a row | 2.4 | 2.9 |
-| Remove all of them | 8.2 | 9.0 |
-| Draw a tree of 1,800 components with hooks | 11 | 16 |
-| Update all of them | 8.8 | 14 |
-| Memory of 10,000 rows, in MB | 16 | 29 |
+| Create 1,000 rows | 22 | 24 |
+| Replace all of them | 28 | 30 |
+| Add 1,000 rows | 25 | 27 |
+| Change every 10th row | 7.0 | 7.2 |
+| Select a row | 0.4 | 0.6 |
+| Swap two rows, or reverse all of them | 22 | 19 |
+| Remove a row | 2.4 | 2.7 |
+| Remove all of them | 8.1 | 8.2 |
+| Draw a tree of 1,800 components with hooks | 10 | 14 |
+| Update all of them | 8.4 | 12 |
+| Memory of 10,000 rows, in MB | 16 | 23 |
 
-They can change by 10% from one run to another. So the lists are about as fast as in React, and the large trees of components take about one and a half times as long. Use `memo` for the items of long lists, as in React.
+They can change by 10% from one run to another. So the lists are about as fast as in React, and the large trees of components take about 40% longer. Use `memo` for the items of long lists, as in React.
 
 ---
 
@@ -599,6 +604,7 @@ npm run build:dist    # makes the files of dist
 npm test              # builds it, and runs the tests in Chromium
 npm run build         # makes them, the examples and the docs
 npm run benchmark     # compares the speed with React
+npm run test:libraries # compares about 80 libraries. It installs them first, and they need 1.6 GB.
 ```
 
 To see the examples, run `npm run build` and `npm run examples`. The page of the examples is in `examples/app`, and each example is a file in `examples/demos`. To add one, put it there and in the list of `examples/app/demos.jsx`.
@@ -610,15 +616,17 @@ The first run of the tests needs `npx playwright install chromium`. They have th
 | | |
 | --- | --- |
 | `test/cases.js` | `Lilact` itself, in the page. To check any other browser, serve the root of the repository, and open `test/` in it. |
-| `test/react-cases.jsx` | Components that should give the same result with React, in `Lilact` and in `lilact/react`. Some of them are random apps and forms, that are changed in random ways. |
+| `test/react-cases.jsx`, `test/react-details.jsx`, `test/react-router.jsx` | Components that should give the same result with React, in `Lilact` and in `lilact/react`. Some of them are random apps and forms, that are changed in random ways. |
 | `test/files/` | The files that the tests load over the network, and the syntax of TypeScript, that is compared with `esbuild`. |
 | `test/react-rules.jsx`, `test/react-libraries.jsx`, `test/react-kits.jsx` | The same for `lilact/react`: its own rules, the libraries, and the collections of components, that are used by the mouse and the keyboard. |
+| `test/libraries/` | The larger comparison with the libraries. To add one, put a file in `cases` and the package in its `package.json`. |
+| `test/endurance.mjs` | Uses a page for a long time, and checks that nothing is left in the memory and that it doesn't become slower. `node test/endurance.mjs --rounds 1000` does it for longer. |
 | `test/runtime.js` | The version without the transpiler. Open `test/runtime.html` to run it. |
 | `test/bundler.mjs` | `lilact-bundler`, `transpile`, and the files of `dist`. |
 | `test/benchmark.jsx` | What `npm run benchmark` measures. Add `-- --with lilact.js` to compare it with another build too. |
 | `test/types.tsx`, `test/types-react.tsx`, `test/mistakes.js` | The types of the API, and what the type checker finds and what it doesn't, compared with `tsc`. |
 
-`node test/run.mjs --only context --browser firefox` runs only the ones that have `context` in their name, in Firefox. `.github/workflows/test.yml` runs all of them on GitHub for every push, in Chromium, Firefox and WebKit.
+`node test/run.mjs --only context --browser firefox` runs only the ones that have `context` in their name, in Firefox. `.github/workflows/test.yml` runs all of them on GitHub for every push, in Chromium, Firefox and WebKit, and `libraries.yml` runs the larger comparison every week.
 
 The source is in `src`:
 
@@ -628,6 +636,7 @@ The source is in `src`:
 - `runtime.js` takes the place of `jsx.js`, `types.jsx` and `evaluate.js` in `lilact.runtime.min.js`.
 - `react.js` is `lilact/react`. The renderer treats its elements in the way of React where `is_react` is set.
 - `core.jsx` renders the components and changes the document, and `cache.jsx` matches them with the ones of the previous render, and replaces them in a hot reload.
+- `effects.jsx` runs the effects in their order, and stops the ones that are hidden.
 - `document.js` takes the place of the `document` where there is no page, like in Node.
 - `styles.jsx` keeps the global styles of the modules, and replaces them in a hot reload.
 - `components.jsx`, `hooks.jsx`, and the other files are the API.

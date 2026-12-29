@@ -29,7 +29,7 @@
 
 import Lilact from "./lilact.jsx";
 import { isValidComponent } from "./misc.jsx";
-import { MEMOIZED, TEXT } from "./symbols.jsx";
+import { MEMOIZED } from "./symbols.jsx";
 
 /*
 	A checker is called like in prop-types: checker(props, propName, componentName, location, propFullName). It returns null, or an
@@ -49,7 +49,7 @@ const typeName = x => x === null ? "null" : Array.isArray(x) ? "array" : typeof 
 function isNode(x) {
 	if (isMissing(x) || ["string", "number", "bigint", "boolean"].includes(typeof x)) return true;
 	if (typeof x !== "object") return false;
-	return isElement(x) || x[TEXT] !== undefined || typeof x[Symbol.iterator] === "function" && [...x].every(isNode);
+	return isElement(x) || typeof x[Symbol.iterator] === "function" && [...x].every(isNode);
 }
 
 const isElement = x => !x[MEMOIZED] && isValidComponent(x);

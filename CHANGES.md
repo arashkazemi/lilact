@@ -1,5 +1,74 @@
 # Changes
 
+## 1.4.6
+
+This version is only about quality. The API is the same, and it follows React in many more details.
+
+**Speed and memory**
+
+- **It needs less memory:** 10,000 rows take 23 MB instead of 29 MB. Creating rows, removing them, and updating a large
+  tree are also about 10% faster.
+- **Updates that come one after another very quickly,** like the messages of a socket, can't postpone the drawing anymore.
+- **Nothing remains after a long time:** a timer that was cleared stayed in the memory until its time, and every hot reload left the
+  older code behind. There are new tests that use a page for a long time, to find such things.
+
+**What is hidden**
+
+- **`Suspense` and `Activity`:** the effects, the refs and `componentWillUnmount` of what is hidden are cleaned up, and they run again when
+  it is shown. What waits for the first time doesn't run its effects until it is ready.
+
+**Effects, refs and states**
+
+- The effects always run from the children to the parents, also when several components are updated separately. The refs,
+  `componentDidMount`, `componentDidUpdate` and the callbacks of `setState` are in the same order with the layout effects.
+- What a layout effect changes is drawn before the browser shows the page.
+- A `ref` function is called with `null` when another one takes its place.
+- A state that is set and then set back to the same value doesn't draw the component.
+- A reducer uses the props of the next render, and its errors reach the error boundary.
+- A `Fragment` that is around everything is the same as its content, so adding or removing it doesn't start the components over.
+
+**Events**
+
+- `load`, `error`, `toggle`, `close`, `cancel`, `invalid` and the ones of the media reach the parents too.
+- If a capture listener of React stops an event, the listeners that are added to the same element by `addEventListener` don't receive it.
+- **`lilact/react`:** `onMouseEnter`, `onMouseLeave` and the ones of the pointer follow the components through a portal, and the events of
+  a portal that is in another window or frame reach the parents.
+
+**Classes and elements**
+
+- `componentDidUpdate`, `componentWillReceiveProps` and `componentWillUpdate` aren't called for the first render, and
+  `getSnapshotBeforeUpdate` is called before the page is changed, for all the updates.
+- `className` is written as it is given, and an `input` without a `type` stays without it.
+- The texts in `props.children` are texts, not objects.
+- `cloneElement` keeps the `ref` if the new one is `undefined`. A portal can be in another document. `findDOMNode` works for every component.
+
+**The router**
+
+- `Routes` chooses the most exact route, like `/users/new` before `/users/:id`, wherever they are written.
+- The paths of a `Routes` that is in the element of a route like `/users/*` continue from there, and the relative links do too.
+
+**Timers**
+
+- A timer of 0 milliseconds runs as soon as the ones of the browser. The ones that are made while the timers are paused aren't late.
+
+**Tests and examples**
+
+- About 80 libraries of React are drawn with React and with Lilact, and are compared. The fixes above made `cmdk`, `react-i18next`, `Mantine`,
+  `Ariakit`, `Grommet`, `Fluent UI`, `React Aria` and `Blueprint` work as they do in React. See `npm run test:libraries`.
+- There are about 60 new tests for all of these, and most of them are also done by React, to be compared.
+- [`examples/cdn.html`](examples/cdn.html) is a page in a single file, that loads Lilact from a CDN and has its code in TSX.
+
+### Check these when you upgrade
+
+- **`Routes`:** if you relied on the order of the routes, or wrote complete paths in a `Routes` that is inside another route, change them. In
+  the element of `/users/*`, the path is `/:id`, and not `/users/:id`.
+- **Effects in `Suspense` and `Activity`:** they are cleaned up when they are hidden. If something should go on while it is hidden, like a
+  timer or a connection, put its effect outside.
+- **Classes:** if you used `componentDidUpdate` for the first render, use `componentDidMount`.
+- **`ref` functions** can receive `null` more often. Use `ref={x => { if (x) … }}`.
+- **Styles or code that look for `input[type=text]`** need the `type` to be written.
+- **Older `lilact/react` workarounds** for `onMouseEnter` in portals can be removed.
+
 ## 1.4.5
 
 - **It needs less memory:** a page with 10,000 rows takes 16% less, as the text of an element isn't kept as a separate part. The updates

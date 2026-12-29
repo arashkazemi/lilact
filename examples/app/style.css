@@ -24,6 +24,7 @@ a:hover { color: var(--text) }
 .intro { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 48px; align-items: end; padding: 44px 0 40px }
 .intro h1 { margin: 0; font: 500 clamp(28px, 3.4vw, 42px)/1.16 var(--display); letter-spacing: -.045em }
 .intro p { margin: 0; max-width: 58ch; color: var(--text-soft); font-size: 15px }
+.intro p a { color: var(--text); text-decoration: underline; text-underline-offset: 3px }
 
 /* The list of the demos, and the workbench */
 

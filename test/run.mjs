@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import playwright from "playwright";
 import { compareWithReact } from "./react.mjs";
+import { endure } from "./endurance.mjs";
 
 const { values: options } = parseArgs({
 	options: {
@@ -31,6 +32,29 @@ const server = http.createServer((request, response) => {
 
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 
+// The CDN gives the files of this copy
+async function openExample()
+{
+	const page = await browser.newPage();
+	const problems = [];
+	page.on("pageerror", error => problems.push(error.message));
+	page.on("console", message => { if (message.type() !== "log") problems.push(message.text()); });
+	await page.route("https://unpkg.com/lilact/**", (route, request) => route.fulfill({
+		path: path.join(project, new URL(request.url()).pathname.slice("/lilact".length)), headers: { "Access-Control-Allow-Origin": "*" },
+	}));
+
+	try {
+		await page.goto(`http://127.0.0.1:${server.address().port}/examples/cdn.html`);
+		await page.waitForFunction(() => document.querySelectorAll("svg use").length === 420);
+		await page.locator("#angle").fill("130");
+		await page.waitForFunction(() => document.querySelector("output").textContent === "130.00°");
+	}
+	catch (error) { problems.push(error.message); }
+
+	await page.close();
+	return { name: "the example that loads Lilact from a CDN", error: problems.join("; ") };
+}
+
 const browser = await playwright[options.browser].launch();
 const page = await browser.newPage();
 const query = new URLSearchParams({ lib: options.lib, only: options.only });
@@ -41,7 +65,9 @@ for (const address of [`index.html?${query}`, ...options.only ? [] : ["runtime.h
 	while (!await page.evaluate(() => window.results)) await new Promise(resolve => setTimeout(resolve, 100)); // waitForFunction needs unsafe-eval
 	results.push(...await page.evaluate(() => window.results));
 }
+if ("the example that loads Lilact from a CDN".includes(options.only)) results.push(await openExample());
 results.push(...await compareWithReact(browser, options.only));
+if (options.browser === "chromium") results.push(...await endure(browser, { only: options.only }));
 
 for (const { name, error } of results) console.log(error ? `FAIL  ${name}\n      ${error}` : `pass  ${name}`);
 

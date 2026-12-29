@@ -31,6 +31,7 @@ import Lilact from './lilact.jsx';
 import { isEmpty, isThenable, shallowEqual } from "./misc.jsx"
 import { onRollBack, catchLateError, markPath } from "./core.jsx"
 
+import { ScheduledEffect, scheduleEffects } from "./effects.jsx"
 import { CORE, FORWARDED } from "./symbols.jsx"
 
 
@@ -64,7 +65,10 @@ export function useHook(kind)
 function requestRender(core)
 {
 	if(Lilact.current_component?.[0]===core) core.must_repeat = true;
-	else core.component.forceUpdate();
+	else {
+		core.component.scheduleUpdate(); // it may refuse
+		core.has_new_state = true;
+	}
 }
 
 // Whether a hook can keep what it has. After the code is replaced, it can't.
@@ -98,6 +102,12 @@ export function useState(initialValue)
 			requestRender(core);
 		}.bind(undefined, Lilact.current_component[0], hk);
 
+	}
+
+	if(!Object.is(hk.rendered, hk.value)) {
+		const { rendered } = hk;
+		onRollBack(()=>{ hk.rendered = rendered; });
+		hk.rendered = hk.value;
 	}
 
 	return [hk.value, hk.set_func];
@@ -176,6 +186,7 @@ export function createContext(defaultValue)
 
 	const context = {
 		default: defaultValue,
+		own_provider: prov, // some libraries replace Provider with their own component
 		Provider: prov,
 		Consumer({ children }) {
 			const draw = [children].flat().find(x=>typeof(x)==='function');
@@ -218,7 +229,7 @@ export const findContext = (context, core)=>valueOf(context, providerOf(context,
 
 function providerOf(context, core)
 {
-	while(core && core.entity!==context.Provider) core = core.parent;
+	while(core && core.entity!==context.own_provider) core = core.parent;
 	return core;
 }
 
@@ -292,7 +303,7 @@ export function useSyncExternalStore(subscribe, getSnapshot)
 	const value = getSnapshot();
 
 	// it is not set while rendering, as the render may fail
-	useLayoutEffect(()=>{ latest.current = { value, getSnapshot }; });
+	useInsertionEffect(()=>{ latest.current = { value, getSnapshot }; }); // also in a hidden part
 
 	useEffect(()=>{
 		const check = ()=>{
@@ -450,7 +461,7 @@ function checkDeps(name, deps)
 	}
 }
 
-function scheduleEffect(name, effects, effect, deps)
+function scheduleEffect(name, effects, effect, deps, ref)
 {
 	checkDeps(name, deps);
 
@@ -458,11 +469,12 @@ function scheduleEffect(name, effects, effect, deps)
 	const core = Lilact.current_component[0];
 
 	if( !isEmpty(hk) ) {
-		if(isKept(deps, hk)) return;
+		if(isKept(deps, hk) && hk.ref===ref) return;
 	}
 
 	const scheduled = new ScheduledEffect(core, hk, effects, effect);
 	hk.deps = deps;
+	if(ref!==undefined) hk.ref = ref;
 
 	onRollBack(()=>scheduled.cancel());
 
@@ -470,66 +482,7 @@ function scheduleEffect(name, effects, effect, deps)
 	core.scheduled_effects ??= [];
 	core.scheduled_effects.push(scheduled);
 
-	Lilact.effect_timeout ??= NATIVE_TIMERS.setTimeout( Lilact.processEffects, 0 );
-}
-
-class ScheduledEffect
-{
-	constructor(core, hk, effects, effect)
-	{
-		this.core = core;
-		this.hk = hk;
-		this.effects = effects;
-		this.effect = effect;
-		this.previous_deps = hk.deps;
-	}
-
-	add()
-	{
-		this.effects.add(this);
-	}
-
-	cancel()
-	{
-		this.hk.deps = this.previous_deps;
-		this.effects.delete(this);
-	}
-
-	cleanup()
-	{
-		const { cleanup } = this.hk;
-		this.hk.cleanup = undefined;
-		if(typeof(cleanup)==='function') attempt(this.core, cleanup);
-	}
-
-	run()
-	{
-		const { core, hk } = this;
-		if(core.is_unmounted || hk.is_dropped) return;
-
-		if(hk.cleanup) this.cleanup();
-
-		attempt(core, this.effect, result=>{
-			hk.cleanup = result;
-			if(core.is_unmounted || hk.is_dropped) this.cleanup();
-		});
-	}
-}
-
-// An error boundary can catch the errors of the effects. The other ones are reported as unhandled rejections, so a crash in an
-// effect doesn't stop the others.
-function attempt(core, func, callback)
-{
-	const fail = e=>{ if(!catchLateError(core, e)) Promise.reject(e); };
-
-	try {
-		const result = func();
-		if(isThenable(result)) result.then(callback).then(undefined, fail);
-		else callback?.(result);
-	}
-	catch(e) {
-		fail(e);
-	}
+	scheduleEffects();
 }
 
 /**
@@ -676,25 +629,48 @@ export function useActionState(action, initialState)
  * const [count, dispatch] = useReducer((n, action) => action === "add" ? n + 1 : 0, 0);
  * return <button onClick={() => dispatch("add")}>{count}</button>;
  */
-export function useReducer(reducer, initialArg, init) {
+export function useReducer(reducer, initialArg, init)
+{
 	const hk = useHook("useReducer");
 
 	if(isEmpty(hk)) {
-		hk.state = init ? init(initialArg) : initialArg;
+		hk.value = init? init(initialArg) : initialArg;
 
+		// The new state is found at once, to know whether it is changed. But as in React, the reducer of the next render decides.
 		hk.dispatch = function(core, hk, action) {
-			const newState = hk.reducer(hk.state, action);
+			const { reducer, queue } = hk;
+			const last = queue?.at(-1);
+			const item = { action };
 
-			if (!Lilact.defaultIsEqual(newState, hk.state)) {
-				hk.state = newState;
-				requestRender(core);
+			if(!queue || last.reducer) {
+				try {
+					item.value = reducer(last? last.value : hk.value, action);
+					item.reducer = reducer;
+				}
+				catch(e) {} // it is thrown again by the render
 			}
+			if(!queue && item.reducer && Lilact.defaultIsEqual(item.value, hk.value) && !core.is_crashed) return;
+
+			hk.queue = [...queue ?? [], item];
+			requestRender(core);
 		}.bind(undefined, Lilact.current_component[0], hk);
 	}
 
+	const { queue } = hk;
+	if(queue) {
+		const { value } = hk;
+		hk.queue = undefined;
+
+		let is_known = true;
+		for(const item of queue) {
+			is_known &&= item.reducer===reducer;
+			hk.value = is_known? item.value : reducer(hk.value, item.action);
+		}
+		onRollBack(()=>{ Object.assign(hk, { value, queue }); });
+	}
 	hk.reducer = reducer;
 
-	return [hk.state, hk.dispatch];
+	return [hk.value, hk.dispatch];
 }
 
 
@@ -739,41 +715,26 @@ export function useDeferredValue(value, initialValue)
  */
 export function useImperativeHandle(ref, factory, deps)
 {
-	checkDeps("Imperative handle", deps);
-
-	const hk = useHook("useImperativeHandle");
 	const core = Lilact.current_component[0];
-
-	if( hk.ref===ref && isKept(deps, hk) ) return;
 
 	// Without forwardRef the parent gets the component itself, so the value is added to it
 	const is_added = !core.entity[FORWARDED] && !core.is_react && (ref===core.own_ref || ref===core.props.ref);
 
-	const set = ()=>{
-		hk.cleanup?.();
-		hk.cleanup = undefined;
-		hk.ref = ref;
-		hk.deps = deps;
-
+	scheduleEffect("Imperative handle", Lilact.layout_effects, ()=>{
 		if(!ref) return;
 
 		const value = factory();
 
-		if(is_added) {
-			Object.assign(core.element || core.component, value);
-		}
+		if(is_added) Object.assign(core.element || core.component, value);
 		else if(typeof(ref)==='function') {
 			const cleanup = ref(value);
-			hk.cleanup = typeof(cleanup)==='function'? cleanup : ()=>ref(null);
+			return typeof(cleanup)==='function'? cleanup : ()=>ref(null);
 		}
 		else {
 			ref.current = value;
-			hk.cleanup = ()=>{ if(ref.current===value) ref.current = null; };
+			return ()=>{ if(ref.current===value) ref.current = null; };
 		}
-	};
-
-	core.handles ??= [];
-	core.handles.push(set);
+	}, deps, ref);
 }
 
 

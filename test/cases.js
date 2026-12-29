@@ -757,7 +757,7 @@ export const cases = {
 				return <p>{n < 3 && <><Own n={n}/><Call n={n}/><Prop n={n} ref={refs[0]}/><Prop n={n} ref={globalThis.last ??= x => { globalThis.given = x; }}/><Second n={n} ref={refs[1]}/></>}</p>;
 			}`);
 		const seen = () => [own.current, refs[0].current?.n, given?.n, refs[1].current?.n];
-		equal([seen(), log.splice(0)], [[{ n: 1 }, 1, 1, 1], ["call1", 1]]);
+		equal([seen(), log.splice(0)], [[{ n: 1 }, 1, 1, 1], [1, "call1"]]);
 		setN(2); await settle();
 		equal([seen(), log.splice(0).sort()], [[{ n: 2 }, 2, 2, 2], [2, "call2", null].sort()]);
 		setN(3); await settle();
@@ -1735,6 +1735,33 @@ export const cases = {
 		equal(await new Promise(resolve => setTimeout(resolve, 5, "native")), "native");
 	},
 
+	async "timers: their order, the ones that are made in a pause, and clearing"({ Lilact, equal }) {
+		const wait = ms => new Promise(resolve => NATIVE_TIMERS.setTimeout(resolve, ms));
+		const calls = [];
+		const add = (name, ms) => Lilact.setTimeout(() => calls.push(name), ms);
+
+		add("first", 0); NATIVE_TIMERS.setTimeout(() => calls.push("native"), 1); add("second", 0); add("third", 1); add("late", 20);
+		await wait(60);
+		equal([calls.slice(0, 2), calls.slice().sort(), calls.at(-1)], [["first", "second"], ["first", "late", "native", "second", "third"], "late"]);
+
+		calls.length = 0;
+		Lilact.pauseTimers(); await wait(100); add("in the pause", 20); Lilact.resumeTimers();
+		await wait(70);
+		equal(calls, ["in the pause"]);
+
+		// some are cleared by the others, in the same turn. a finished one doesn't clear another.
+		calls.length = 0;
+		const finished = add("finished", 0); await wait(20);
+		const native = NATIVE_TIMERS.setTimeout(() => calls.push("native"), 20);
+		Lilact.clearTimeout(finished); Lilact.clearInterval(finished);
+		Lilact.setTimeout(() => { Lilact.clearTimeout(cleared); Lilact.clearInterval(repeated); }, 5);
+		const cleared = add("cleared", 5);
+		const repeated = Lilact.setInterval(() => calls.push("repeated"), 5);
+		await wait(60);
+		equal(calls, ["finished", "native"]);
+		Lilact.clearTimeout(native);
+	},
+
 	async "DragHandle and SplitPane"({ mount, root, settle, equal, errors }) {
 		globalThis.log = [];
 		await mount(`import { DragHandle, SplitPane, useRef, useState } from "lilact";
@@ -2088,10 +2115,9 @@ export const cases = {
 		globalThis.log = [];
 		await mount(`import { Component } from "lilact";
 			const Box = ({ children }) => { log.push([Array.isArray(children), children.length]); return typeof children[0] === "function" ? children[0]() : children; };
-			class Old extends Component { componentDidUpdate() { log.push("updated"); } render() { return "old"; } }
-			export default () => <div><Box>text</Box><Box>{() => "called"}</Box><form action={e => { e.preventDefault(); log.push(e.type); }}/><Old/></div>;`);
-		equal(log.splice(0), [[true, 1], [true, 1], "updated"], "children and classes");
-		equal(root.textContent, "textcalledold");
+			export default () => <div><Box>text</Box><Box>{() => "called"}</Box><form action={e => { e.preventDefault(); log.push(e.type); }}/></div>;`);
+		equal(log.splice(0), [[true, 1], [true, 1]], "children");
+		equal(root.textContent, "textcalled");
 		root.querySelector("form").requestSubmit();
 		equal(log, ["submit"], "forms");
 		equal(Lilact.createElement("p", { key: "k" }).props.key, "k", "the key in the props");
@@ -2230,9 +2256,7 @@ export const cases = {
 			equal(log.splice(0), ["render 0", "effect 0"], "no frames");
 			setN(1); await wait(20);
 			setN(2); await wait(20);
-			equal(log, ["render 1", "effect 1", "render 2"], "the order");
-			await wait(200);
-			equal(log.at(-1), "effect 2");
+			equal(log, ["render 1", "effect 1", "render 2", "effect 2"], "the order");
 		}
 		finally { window.requestAnimationFrame = requestAnimationFrame; }
 	},
@@ -2363,7 +2387,7 @@ export const cases = {
 		await mount(`import { Component, useLayoutEffect, useState } from "lilact";
 			class Quiet extends Component { static getDerivedStateFromError() { return { failed: true }; } render() { return this.state?.failed ? <i>caught</i> : this.props.children; } }
 			const Endless = () => { const [n, setN] = useState(0); useLayoutEffect(() => setN(n + 1)); return <p>{n}</p>; };
-			class Old extends Component { state = { n: 0 }; componentDidUpdate() { this.setState({ n: this.state.n + 1 }); } render() { return <p>{this.state.n}</p>; } }
+			class Old extends Component { state = { n: 0 }; componentDidMount() { this.setState({ n: 1 }); } componentDidUpdate() { this.setState({ n: this.state.n + 1 }); } render() { return <p>{this.state.n}</p>; } }
 			const Long = () => { const [n, setN] = useState(0); useLayoutEffect(() => { if (n % 40) setN(n + 1); }); return <button onClick={() => setN(n + 1)}>{n}</button>; };
 			export default () => <><Quiet><Endless/></Quiet><Quiet><Old/></Quiet><section><Endless/></section><Long/></>;`);
 		const until = async check => { for (let i = 0; i < 300 && !check(); i++) await new Promise(resolve => setTimeout(resolve, 20)); await settle(); };
@@ -2378,6 +2402,38 @@ export const cases = {
 			await until(() => root.querySelector("button").textContent === String(n));
 			equal([root.querySelector("button").textContent, root.querySelector("section").textContent], [String(n), text]);
 		}
+	},
+
+	async "updates: the ones that never stop coming are drawn too"({ mount, root }) {
+		await mount(`import { useState } from "lilact"; export default () => { const [n, setN] = useState(0); globalThis.setN = setN; return n; };`);
+		const channel = new MessageChannel; // its events are quicker than the timers
+		const end = performance.now() + 60;
+		let count = 0, drawn = 0;
+		await new Promise(resolve => {
+			channel.port1.onmessage = () => {
+				setN(++count);
+				if (root.textContent !== "0") drawn++;
+				performance.now() < end ? channel.port2.postMessage(0) : resolve();
+			};
+			channel.port2.postMessage(0);
+		});
+		if (!drawn) throw new Error(`nothing is drawn in ${count} updates`);
+	},
+
+	async "children: the texts and numbers are given as they are"({ mount, root, equal }) {
+		globalThis.seen = [];
+		await mount(`import { Children } from "lilact";
+			const Box = ({ children }) => { seen.push(children.map(x => typeof x), Children.toArray(children).length); return <p>{children}{children[0]}</p>; };
+			export default () => <Box>a{5}{10n}{null}{["b", 6]}<b/></Box>;`);
+		equal([seen, root.innerHTML], [[["string", "number", "bigint", "object", "object"], 6], "<p>a510b6<b></b>a</p>"]);
+	},
+
+	async "findDOMNode: any component, and the ones that draw nothing"({ Lilact, mount, root, equal }) {
+		await mount(`import { Component, Fragment, createPortal } from "lilact";
+			class Any extends Component { componentDidMount() { (globalThis.found ??= []).push(this); } render() { return this.props.children; } }
+			const Inner = () => <i/>;
+			export default () => <><Any><Fragment><Inner/><b/></Fragment></Any><Any>text</Any><Any>{null}</Any><Any>{createPortal(<u/>, document.body)}<s/></Any></>;`);
+		equal(found.map(x => Lilact.findDOMNode(x)).map(x => x && (x.tagName ?? x.data)), ["I", "text", null, "S"]);
 	},
 
 	async "memo: the texts in it"({ mount, root, settle, equal }) {

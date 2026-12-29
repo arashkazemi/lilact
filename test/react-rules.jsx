@@ -186,6 +186,50 @@ export const rules = {
 		target.remove();
 	},
 
+	async "portals: the mouse enters and leaves the parents of the component"({ draw, log }) {
+		const kinds = ["onMouseEnter", "onMouseLeave", "onPointerEnter", "onPointerLeave"];
+		const all = name => Object.fromEntries(kinds.map(kind => [kind, event => log(name, event.type, event.target === event.currentTarget)]));
+		await draw(<section id="outer" {...all("outer")}><p id="beside" {...all("beside")}/><div id="inner" {...all("inner")}>
+			{createPortal(<article id="portal" {...all("portal")}><b id="deep" {...all("deep")}/></article>, document.body)}
+		</div></section>);
+		const find = id => document.getElementById(id);
+		// what the browser sends when the mouse goes from one to another
+		const move = (from, to) => {
+			log("|", from, to);
+			const [a, b] = [from, to].map(x => x === "page" ? document.body : find(x));
+			for (const [Kind, name] of [[PointerEvent, "pointer"], [MouseEvent, "mouse"]]) {
+				a.dispatchEvent(new Kind(`${name}out`, { bubbles: true, relatedTarget: b }));
+				for (let x = a; x && !x.contains(b); x = x.parentElement) x.dispatchEvent(new Kind(`${name}leave`, { relatedTarget: b }));
+				b.dispatchEvent(new Kind(`${name}over`, { bubbles: true, relatedTarget: a }));
+				const entered = [];
+				for (let x = b; x && !x.contains(a); x = x.parentElement) entered.unshift(x);
+				for (const x of entered) x.dispatchEvent(new Kind(`${name}enter`, { relatedTarget: a }));
+			}
+		};
+		const path = ["page", "outer", "beside", "inner", "portal", "deep", "beside", "deep", "outer", "portal", "page", "deep", "page"];
+		for (let i = 1; i < path.length; i++) move(path[i - 1], path[i]);
+	},
+
+	async "portals: the events of another document"({ draw, log, wait }) {
+		const frame = document.createElement("iframe");
+		document.body.append(frame);
+		const { body } = frame.contentDocument;
+		await draw(<main onClick={event => log("main", event.target.tagName)}>{createPortal(<b onClick={() => log("b")}/>, body)}</main>);
+		body.firstChild.dispatchEvent(new frame.contentWindow.MouseEvent("click", { bubbles: true }));
+		await wait();
+		frame.remove();
+	},
+
+	async "events: the capture listeners of a parent stop the ones that are added to the element"({ draw, log, root }) {
+		const App = () => {
+			const ref = useRef();
+			useEffect(() => { for (const phase of [true, false]) ref.current.addEventListener("click", () => log("added", phase), phase); }, []);
+			return <div onClickCapture={event => { log("capture"); event.stopPropagation(); }} ref={ref}><b onClick={() => log("b")}/></div>;
+		};
+		await draw(<App/>);
+		root.querySelector("b").click();
+	},
+
 	async "the other hooks and components"({ draw, log }) {
 		const App = ({ a }) => {
 			const event = useEffectEvent(() => { log("event", a); });

@@ -30,7 +30,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useImperativeHandle, useCallback } from "./hooks.jsx";
 import { Activity, Children, forwardRef, isThenable } from "./misc.jsx";
 
-import {Component} from "./components.jsx";
+import {Component, flushUpdates} from "./components.jsx";
 
 import {cx} from "@emotion/css";
 
@@ -217,15 +217,21 @@ export class Suspense extends Component
 
 		if (this._pending.size === 1) {
 			const delay = Math.max(0, this.props.minDelay);
-			if (this._delayTimer) {
-				clearTimeout(this._delayTimer);
-				this._delayTimer = null;
-			}
-			this._delayTimer = setTimeout(() => {
+			const show = () => {
 				this._delayTimer = null;
 				this._fallbackShownAt = Date.now();
 				this.setState({ showingFallback: true });
-			}, delay);
+			};
+			if (delay) this._delayTimer = setTimeout(show, delay);
+			else {
+				// Before the page is shown, but if the promise is already settled, there is nothing to show
+				const own = this._delayTimer = {};
+				Promise.resolve().then(() => {}).then(() => {
+					if (this._delayTimer !== own) return;
+					show();
+					flushUpdates();
+				});
+			}
 		}
 
 		// use a wrapper so we can remove exactly this promise identity when settled
@@ -272,7 +278,7 @@ export class Suspense extends Component
 	render() {
 		const { showingFallback } = this.state;
 		return <>
-			<Activity mode={showingFallback ? "hidden" : "visible"}>{this.props.children}</Activity>
+			<Activity mode={showingFallback ? "hidden" : "visible"} suspense={this}>{this.props.children}</Activity>
 			{showingFallback && <>{this.props.fallback}</>}
 		</>;
 	}

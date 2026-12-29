@@ -43,7 +43,7 @@ export {
 	useState, useSyncExternalStore, useTransition
 } from "lilact";
 
-const { COMPONENT, CORE, MEMOIZED, shallowEqual, useCallback, useLayoutEffect, useState, useTransition } = Lilact;
+const { COMPONENT, CORE, MEMOIZED, shallowEqual, useCallback, useInsertionEffect, useState, useTransition } = Lilact;
 
 export const version = "19.2.0"; // the one that it follows. the libraries look at it.
 
@@ -84,7 +84,7 @@ export class Suspense extends Lilact.Suspense
 function makeElement(type, key, props, $$typeof = ELEMENT)
 {
 	if(type===Lilact.Fragment) type = FRAGMENT;
-	const entity = type===FRAGMENT? Lilact.Fragment : typeof(type)==='object' && type?.Consumer? type.Provider : type;
+	const entity = type===FRAGMENT? Lilact.Fragment : type?.own_provider ?? type;
 
 	return { $$typeof, type, key, props, entity, [CORE]: null };
 }
@@ -112,10 +112,11 @@ export function createElement(type, config, ...children)
 
 export function cloneElement(element, config, ...children)
 {
-	if(!isValidElement(element)) throw new Error("Only an element can be cloned.");
-	if(!element.$$typeof) return Lilact.cloneElement(element, config, ...children);
+	if(!element) throw new Error("Only an element can be cloned."); // React accepts any other object, and some libraries use it
+	if(element.entity && !element.$$typeof) return Lilact.cloneElement(element, config, ...children);
 
 	const { key = element.key, ...props } = config ?? {};
+	if(props.ref===undefined) delete props.ref; // the one of the element is kept
 	return makeElement(element.type, keyFrom(key), withChildren({ ...element.props, ...props }, children));
 }
 
@@ -250,7 +251,7 @@ export function useActionState(action, initial)
 	const [is_pending, start] = useTransition();
 	const latest = useRef({ state: initial, queue: undefined });
 
-	useLayoutEffect(()=>{ latest.current.action = action; });
+	useInsertionEffect(()=>{ latest.current.action = action; });
 
 	const dispatch = useCallback(payload=>{
 		const { current } = latest;
@@ -282,25 +283,65 @@ export const captureOwnerStack = ()=>null;
 
 export function createPortal(children, container, key)
 {
-	watchPortals();
+	watchPortals((container.ownerDocument ?? document).defaultView ?? window);
 	return makeElement(Lilact.Portal, keyFrom(key), { children, view: container }, PORTAL);
 }
 
-let is_watching = false;
+const watched = new WeakSet; // there may be portals in other windows
 
 // In React, the events of a portal also reach the parents of its component, wherever they are in the page.
-function watchPortals()
+function watchPortals(view)
 {
-	if(is_watching) return;
-	is_watching = true;
+	if(watched.has(view)) return;
+	watched.add(view);
+	if(view!==window) watchPortals(window);
+
+	for(const kind of ["mouse", "pointer"]) {
+		for(const x of ["out", "over"]) view.addEventListener(kind+x, sendHover, true);
+		for(const x of ["enter", "leave"]) view.addEventListener(kind+x, event=>{ event.is_sent_by_react = true; }, true); // the browser's own ones
+	}
 
 	for(const type of [
 		...urgent_events, "input", "change", "mousemove", "mouseover", "mouseout", "pointermove", "pointerover", "pointerout", "touchmove", "wheel",
 		"drag", "dragenter", "dragleave", "dragover", "animationstart", "animationiteration", "animationend", "transitionend", "compositionupdate"
 	]) {
-		window.addEventListener(type, event=>sendToParents(event, true), true);
-		window.addEventListener(type, event=>sendToParents(event, false));
+		view.addEventListener(type, event=>sendToParents(event, true), true);
+		view.addEventListener(type, event=>sendToParents(event, false));
 	}
+}
+
+const ownerOf = node=>{
+	for(; node; node = node.parentNode ?? node.host) if(node[COMPONENT]) return node[COMPONENT][CORE];
+};
+
+// onMouseEnter, onMouseLeave, and the ones of the pointer. What is in a portal is inside the parents of its component.
+function sendHover(event)
+{
+	const { type, target, relatedTarget } = event;
+	const kind = type.startsWith("mouse")? "mouse" : "pointer";
+	const [here, other] = [ownerOf(target), ownerOf(relatedTarget)];
+	if(type===`${kind}over` && other) return; // it was already sent by the other one
+
+	const parentsOf = core=>{
+		const list = [];
+		for(; core; core = core.parent) if(core.element && !core.portal) list.push(core);
+		return list;
+	};
+	const [from, to] = (type===`${kind}over`? [undefined, here] : [here, other]).map(parentsOf);
+
+	const send = (name, cores)=>{
+		for(const { element, listeners } of cores) {
+			const listener = listeners?.[`on${kind}${name}`]?.listener;
+			if(listener && !(element.disabled && name==="enter" && kind==="mouse")) {
+				Lilact.wrapListener(x=>{
+					Object.assign(x, { type: `${kind}${name}`, target: (name==="leave"? from : to)[0].element });
+					listener(x);
+				}).call(element, event);
+			}
+		}
+	};
+	send("leave", from.filter(x=>!to.includes(x)));
+	send("enter", to.filter(x=>!from.includes(x)).reverse());
 }
 
 function sendToParents(event, is_capture)

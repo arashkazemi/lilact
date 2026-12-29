@@ -31,14 +31,16 @@ import {createContext, useContext, useState, useCallback, useEffect, useRef} fro
 import {Children, Fragment} from "./misc.jsx"
 
 const RouterContext = createContext(null);
-// outlet: what is drawn in the place of <Outlet/>, bases: the paths of the matched routes, from the outermost one
-const RouteContext = createContext({ params: {}, outlet: null, bases: [] });
+// outlet: what is drawn in the place of <Outlet/>
+// bases: the paths of the matched routes from the outermost one, without what is matched by *. Another Routes in it starts from the last one.
+// pathname: the whole path of the last one, for the relative links
+const RouteContext = createContext({ params: {}, outlet: null, bases: [], pathname: "" });
 
 const createURL = (to) =>
 	typeof to === "string" ? to : (to.pathname || "") + (to.search || "") + (to.hash || "");
 
 // A path that doesn't start with / is relative to the route that it is used in, and each .. goes to the parent of a route.
-function resolveTo(to, bases) {
+function resolveTo(to, { bases, pathname }) {
 	const url = createURL(to);
 	const [, path, rest] = /^([^?#]*)([^]*)$/.exec(url);
 	if (!path || path.startsWith("/")) return url;
@@ -50,7 +52,7 @@ function resolveTo(to, bases) {
 		level--;
 	}
 
-	const result = (bases[level] ?? "").split("/").filter(Boolean);
+	const result = (level === bases.length - 1 ? pathname : bases[level] ?? "").split("/").filter(Boolean);
 	for (const part of parts) {
 		if (part === "..") result.pop();
 		else if (part && part !== ".") result.push(part);
@@ -174,10 +176,10 @@ export function useNavigate() {
 	if (!ctx) throw new Error("useNavigate must be used inside a Router");
 
 	const { navigate } = ctx;
-	const bases = useRef();
-	bases.current = useContext(RouteContext).bases;
+	const route = useRef();
+	route.current = useContext(RouteContext);
 
-	return useCallback((to, options) => navigate(typeof to === "number" ? to : resolveTo(to, bases.current), options), [navigate]);
+	return useCallback((to, options) => navigate(typeof to === "number" ? to : resolveTo(to, route.current), options), [navigate]);
 }
 
 /**
@@ -234,7 +236,7 @@ export function Link({ to, replace = false, state, onClick, target, download, cl
 
 // The address of a link, with the base name of the router.
 function useHref(to) {
-	return "#" + (useContext(RouterContext)?.basename ?? "") + resolveTo(to, useContext(RouteContext).bases);
+	return "#" + (useContext(RouterContext)?.basename ?? "") + resolveTo(to, useContext(RouteContext));
 }
 
 function normalizePath(p) {
@@ -280,7 +282,7 @@ export function NavLink({
 }) {
 	const navigate = useNavigate();
 	const location = useLocation();
-	const targetPath = resolveTo(to, useContext(RouteContext).bases).split(/[?#]/)[0];
+	const targetPath = resolveTo(to, useContext(RouteContext)).split(/[?#]/)[0];
 	const currentPath = location.pathname || "/";
 	const [current, own] = [currentPath, targetPath].map(normalizePath);
 	const isActive = current === own || !end && (current + "/").startsWith(own.replace(/\/$/, "") + "/");
@@ -321,8 +323,8 @@ function compilePath(pattern) {
 	return { regex: new RegExp(`^${regexSource}/?$`), paramNames };
 }
 
-// Every way to a route, with the routes that it goes through and their complete paths. The routes that are in another one come
-// before it.
+// Every way to a route, with the routes that it goes through and their paths from the beginning. The routes that are in another
+// one come before it.
 function listBranches(children, parents = [], paths = []) {
 	const base = (paths.at(-1) ?? "").replace(/\/?\*$/, "");
 
@@ -363,19 +365,28 @@ function matchPath(pattern, pathname) {
 	return params;
 }
 
-// The part of the location that each route with a path has matched. The last one has the whole of it.
-function basesOf(routes, pathname) {
-	const parts = pathname.split("/").filter(Boolean);
-	let size = 0;
+// As in React Router, the most exact path wins, wherever it is written. A fixed part counts more than a parameter, and that more than a *.
+function scoreOf({ routes, paths }) {
+	const parts = paths.at(-1).split("/").filter(Boolean);
+	const score = parts.reduce((sum, part) => sum + (part === "*" ? -2 : part.startsWith(":") ? 3 : 10), parts.length + 1);
+	return score + (routes.at(-1).props.index ? 2 : 0);
+}
 
-	const bases = routes.map(({ props: { path } }) => {
+// The part of the location that each route with a path has matched. In the element of a route, its own path is the whole of it, also
+// what is matched by *.
+function basesOf(routes, pathname, base) {
+	const parts = pathname.split("/").filter(Boolean);
+	const start = base.split("/").filter(Boolean).length;
+	let size = start;
+
+	return routes.map(({ props: { path } }) => {
 		if (!path) return null;
 		const own = path.split("/").filter((x) => x && x !== "*").length;
-		size = path.startsWith("/") ? own : size + own;
-		return "/" + parts.slice(0, size).join("/");
-	}).filter((x) => x !== null);
+		size = path.startsWith("/") ? start + own : size + own;
 
-	return [...bases.slice(0, -1), pathname];
+		const matched = "/" + parts.slice(0, size).join("/");
+		return { base: matched, pathname: path.endsWith("*") || size === parts.length ? pathname : matched };
+	});
 }
 
 // --- Route and Routes components ---
@@ -414,9 +425,9 @@ export function Outlet() {
  * Route container component that groups multiple <Route> definitions.
  *
  * @param props - Component props.
- * @param props.children - One or more route elements. The first one that matches the current location is drawn, and the routes that are
- * in another one are tried before it. A path can have parameters like `/users/:id`, and end with `*`. The paths of a `Routes` that is
- * in the element of a route are complete ones.
+ * @param props.children - One or more route elements. The one that matches the current location is drawn. If there are several, it is the
+ * most exact one, like `/users/new` and not `/users/:id`. A path can have parameters like `/users/:id`, and end with `*`. If it is in
+ * the element of a route that ends with `*`, its paths continue from there.
  *
  * @example
  * <HashRouter>
@@ -428,22 +439,33 @@ export function Outlet() {
  * </HashRouter>
  */
 export function Routes({ children }) {
-	const { pathname } = useLocation();
+	const location = useLocation();
 	const parent = useContext(RouteContext);
 
-	for (const { routes, paths } of listBranches(children)) {
+	// the paths continue from the route that it is in
+	const base = (parent.bases.at(-1) ?? "").replace(/\/$/, "");
+	const pathname = location.pathname.slice(base.length) || "/";
+
+	const branches = listBranches(children);
+	branches.sort((a, b) => scoreOf(b) - scoreOf(a));
+
+	for (const { routes, paths } of branches) {
 		const matches = paths.map((path) => matchPath(path, pathname));
 		if (!matches.at(-1)) continue;
 
 		const params = Object.assign({}, parent.params, ...matches); // the parents that end with * have matched the whole path too
-		const bases = [...parent.bases, ...basesOf(routes, pathname)];
-		const count = (n) => routes.slice(0, n).filter(({ props }) => props.path).length;
+		const own = basesOf(routes, location.pathname, base);
 
-		return routes.reduceRight((outlet, { props: { element } }, i) => (
-			<RouteContext.Provider value={{ params, outlet, bases: i === routes.length - 1 ? bases : bases.slice(0, parent.bases.length + count(i + 1)) }}>
-				{element ?? outlet}
-			</RouteContext.Provider>
-		), null);
+		return routes.reduceRight((outlet, { props: { element } }, i) => {
+			const matched = own.slice(0, i + 1).filter(Boolean);
+			const bases = [...parent.bases, ...matched.map((x) => x.base)];
+
+			return (
+				<RouteContext.Provider value={{ params, outlet, bases, pathname: (matched.at(-1) ?? parent).pathname }}>
+					{element ?? outlet}
+				</RouteContext.Provider>
+			);
+		}, null);
 	}
 
 	// no match -> null
