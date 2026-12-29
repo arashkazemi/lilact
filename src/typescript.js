@@ -49,6 +49,10 @@ export function parseTypeScript(code, raise)
 	const SPACES = /(?:\s|\/\/.*|\/\*[^]*?\*\/)*/y;
 	const NAME = /#?(?:[\w$\u0080-\uffff]|\\u\{?\w+\}?)+/y;
 	const NUMBER = /0[xob][\da-f_]+n?|(?:\d[\d_]*\.?[\d_]*|\.\d[\d_]*)(?:e[+-]?[\d_]+)?n?/iy;
+	// how the parameters and the type parameters of an arrow function can begin, after the bracket
+	const PARAMETERS = new RegExp(`${SPACES.source}[^\\s<(\\d"'\`]`, "y");
+	const TYPE_PARAMETERS = new RegExp(`${SPACES.source}(?:(?:const|in|out)\\s+)*${NAME.source}${SPACES.source}(?:[,=>]|extends\\b)`, "y");
+
 	const STRING = /"(?:[^"\\\n]|\\[^])*"|'(?:[^'\\\n]|\\[^])*'/y;
 	const REGEX = /\/(?:[^\\/[\n]|\\.|\[(?:[^\]\\\n]|\\.)*\])+\/\w*/y;
 	const CLOSING_ARROW = />[>=]*/y;
@@ -68,7 +72,7 @@ export function parseTypeScript(code, raise)
 	const tested = new Set;     // the ones that are used alone, not only like name.property
 	const imports = [], local_exports = [];
 
-	class Mismatch extends Error { index = start; }
+	class Mismatch { index = start; constructor(message) { this.message = message; } } // it is thrown often, and an Error takes long to make
 
 	const fail = message=>{ throw new Mismatch(message ?? (text? `Unexpected ${text}` : "Unexpected end of the code")); };
 
@@ -404,7 +408,7 @@ export function parseTypeScript(code, raise)
 
 	function arrow(is_in_condition, props)
 	{
-		if(not_arrows.has(start)) return;
+		if(not_arrows.has(start) || !match(is("(")? PARAMETERS : TYPE_PARAMETERS)) return;
 		const begin = start;
 
 		const result = attempt(()=>{
@@ -1125,8 +1129,9 @@ export function parseTypeScript(code, raise)
 		while(kind!=="end") body.push(statement());
 	}
 	catch(e) {
-		if(e instanceof Mismatch) raise?.(e.message, e.index);
-		throw e;
+		if(!(e instanceof Mismatch)) throw e;
+		raise?.(e.message, e.index);
+		throw Object.assign(new Error(e.message), { index: e.index });
 	}
 
 	// the names of the types don't exist when the code is run

@@ -4,7 +4,7 @@
 		npm run test:libraries                       # all of them
 		node test/libraries/run.mjs grommet cmdk     # the ones that have one of these in their name
 
-	Each file of `cases` has an App, and the steps that are done with it. The packages have a size of about 3 GB, so they are not
+	Each file of `cases` has an App, and the steps that are done with it. The packages have a size of about 4 GB, so they are not
 	among the ones of Lilact, and this isn't a part of `npm test`.
 */
 import fs from "node:fs";
@@ -19,9 +19,9 @@ const dist = path.join(folder, "../../dist");
 const only = process.argv.slice(2);
 const names = fs.readdirSync(path.join(folder, "cases")).map(x => x.replace(/\.jsx$/, "")).filter(x => !only.length || only.some(y => x.includes(y)));
 
-// The 100 UI libraries that were downloaded the most from npm in the last week of 2026, with their millions of downloads and their
-// file in `cases`. A family of packages is counted once. react-quill is tested by its newer copy, as it doesn't run in React 19.
-const top = JSON.parse(fs.readFileSync(path.join(folder, "top-100.json")));
+// The 200 UI libraries that were downloaded the most from npm in the last week of 2026, with their millions of downloads and their
+// file in `cases`. A family of packages is counted once. The ones that don't run in React 19 itself, or need a service, are left out.
+const top = JSON.parse(fs.readFileSync(path.join(folder, "top-200.json")));
 
 const throughLilact = {
 	name: "lilact",
@@ -31,10 +31,18 @@ const throughLilact = {
 	},
 };
 
+// The ids that the libraries make are compared too, so React and Lilact don't take from the same random numbers. See repeatRandom
+const withOwnRandom = {
+	name: "own-random",
+	setup(build) {
+		build.onLoad({ filter: /react-dom[^/]*\.js$|lilact(\.react)?\.min\.js$/ }, ({ path: file }) => ({ contents: fs.readFileSync(file, "utf8").replaceAll("Math.random", "Math.ownRandom") }));
+	},
+};
+
 const bundle = async (name, plugins) => (await esbuild.build({
 	stdin: { contents: `import { createRoot } from "react-dom/client"; import * as test from "./cases/${name}.jsx"; window.test = test; createRoot(document.getElementById("app")).render(<test.App/>);`, loader: "jsx", resolveDir: folder },
-	absWorkingDir: folder, bundle: true, format: "esm", write: false, minify: true, jsx: "automatic", logLevel: "silent",
-	define: { "process.env.NODE_ENV": '"production"' }, loader: { ".css": "empty", ".ttf": "empty", ".woff2": "empty" }, plugins,
+	absWorkingDir: folder, bundle: true, format: "esm", write: false, minify: true, keepNames: true, jsx: "automatic", logLevel: "silent",
+	define: { "process.env.NODE_ENV": '"production"', global: "globalThis" }, loader: Object.fromEntries([".css", ".ttf", ".woff", ".woff2", ".svg", ".png", ".wasm"].map(x => [x, "empty"])), plugins: [...plugins, withOwnRandom],
 })).outputFiles[0].text;
 
 const actions = {
@@ -83,12 +91,26 @@ function look()
 const withoutIds = text => text
 	.replace(/_r_[0-9a-z]+_|:r\w+:|«r\w+»|N\d+(?![0-9A-Za-z])|(?<=_)n\d+\b/g, "ID")
 	.replace(/(data-message-id|_echarts_instance_)="[^"]*"/g, "$1").replace(/"[\w-]{21}-/g, '"ID-')
-	.replace(/(ID|react-aria-?)\d+/g, "$1")
+	.replace(/(ID|react-aria-?)\d+/g, "$1").replace(/blob:[^"]*/g, "blob:")
 	.replace(/(mantine|radix|floating-ui|downshift|headlessui|rc_unique|recharts|DndDescribedBy|DndLiveRegion|sc)-[\w:-]+/g, "$1-ID");
+
+// The random numbers are the same ones each time, as many libraries make ids of them. It runs in the page.
+function repeatRandom()
+{
+	let seed = 1;
+	Math.ownRandom = Math.random;
+	Math.random = () => {
+		seed = seed * 48271 % 2147483647;
+		return seed / 2147483647;
+	};
+	crypto.getRandomValues = array => array.map((_, i) => array[i] = Math.random() * 2 ** 32);
+	crypto.randomUUID = () => "10000000-1000-4000-8000-100000000000".replace(/[018]/g, () => Math.floor(Math.random() * 16).toString(16));
+}
 
 async function use(name, plugins)
 {
 	const context = await browser.newContext();
+	await context.addInitScript(repeatRandom);
 	const page = await context.newPage();
 	const errors = [];
 	page.on("pageerror", error => errors.push(String(error.message).slice(0, 200)));

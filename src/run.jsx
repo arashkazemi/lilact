@@ -32,7 +32,7 @@ import { isEmpty, isThenable } from "./misc.jsx";
 import { LAZY, MEMOIZED } from "./symbols.jsx";
 import { replaceAllComponentInstances } from "./cache.jsx";
 import { asError, traceError, scanBlockLabels, registerScript, forgetScript, locateSyntaxError, isTracedByBlock } from "./errors.jsx";
-import { evaluate } from "./evaluate.js";
+import { evaluate, makeEvaluator } from "./evaluate.js";
 import { scheduleTypeCheck } from "./types.jsx";
 import { addImport, beginModule, endEvaluation, endModule, setStylesheet, isStylesheet, emotionOf } from "./styles.jsx";
 
@@ -158,6 +158,8 @@ export function sourceOf(path) {
 	const resolved = Lilact.resolver?.(path);
 	if (resolved != null) return String(resolved);
 
+	if (sources.has(path)) return takeSource(path);
+
 	const request = new XMLHttpRequest();
 
 	try {
@@ -175,6 +177,35 @@ export function sourceOf(path) {
 	),
 		path
 	);
+}
+
+// The files that are loaded ahead by runScripts. Each of them is used once, so a reload always goes to the server.
+const sources = new Map();
+
+function takeSource(path) {
+	const source = sources.get(path);
+	sources.delete(path);
+	return source;
+}
+
+const imports = /(?:^|;)[ \t]*(?:import\s*(?!type\s+[\w{*])(?:[^"'`;()]*?\sfrom\s*)?|export\s[^"'`;()]*?\sfrom\s*)["']([^"'\n]+\.\w+)["']/gm;
+
+// Loads the files that a code imports, and the ones that they import, all at the same time. What can't be loaded is left to sourceOf,
+// that reports it when it is really needed.
+async function loadAhead(code, path, known) {
+	await Promise.all(Array.from(code.matchAll(imports), ([, name]) => loadFileAhead(joinPaths(path, name), known, name)));
+}
+
+async function loadFileAhead(path, known, name = path) {
+	if (known.has(path) || required_scripts[path] || Lilact.importObjectPaths?.[name] || Lilact.resolver?.(path) != null) return;
+	known.add(path);
+
+	const response = await fetch(path).catch(() => {});
+	if (!response?.ok) return;
+
+	const code = await response.text();
+	sources.set(path, code);
+	if (!isStylesheet(path)) await loadAhead(code, path, known);
 }
 
 
@@ -327,6 +358,7 @@ export function run(
 	let processed;
 
 	try {
+		makeEvaluator();
 		processed = Lilact.transpileJSX(module.code, {
 			path,
 			sourceURL: script.name,
@@ -401,7 +433,10 @@ export function run(
 function transpileError(value, module) {
 	const error = asError(value);
 
-	error.fileName ??= module.path;
+	if (error.lilact_trace !== "parse") { // in Firefox, every error has these, and they are the ones of the library
+		error.fileName = module.path;
+		error.lineNumber = error.columnNumber = undefined;
+	}
 	error.lilact_source ??= { path: module.path, code: module.code };
 	error.sourcePhase = "transpile";
 
@@ -553,7 +588,7 @@ function scriptTags()
  *
  * External scripts are loaded through {@link require}. Inline scripts are
  * evaluated directly through {@link run}. Scripts are processed in document
- * order.
+ * order. All of the files that they import are loaded at the same time.
  *
  * @returns {Promise<void>} A promise that resolves after all scripts finish.
  * @throws {Error} If an external or inline script cannot be loaded or
@@ -561,11 +596,20 @@ function scriptTags()
  */
 
 export async function runScripts() {
-	for (const script of scriptTags()) {
-		if (script.src) {
-			await require(script.src);
-		} else if (script.content) {
-			run(script.content, script.isTyped ? `InlineTSX-${++Lilact.eval_num}.tsx` : undefined);
+	const known = new Set();
+	const scripts = scriptTags().map(script => ({ ...script, isReady: script.src ? loadFileAhead(script.src, known) : loadAhead(script.content, "", known) }));
+
+	try {
+		for (const script of scripts) {
+			await script.isReady;
+
+			if (script.src) {
+				await require(script.src);
+			} else if (script.content) {
+				run(script.content, script.isTyped ? `InlineTSX-${++Lilact.eval_num}.tsx` : undefined);
+			}
 		}
+	} finally {
+		sources.clear();
 	}
 }

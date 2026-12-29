@@ -47,4 +47,17 @@ await check("the dialog of an error in a component", async () => {
 	equal([error.text.includes("nope"), error.text.includes("Broken")], [true, true]);
 });
 
+await check("the full version starts under the same security policy, and tells why it can't run JSX", async () => {
+	const { default: full } = await import("../dist/lilact.min.js");
+	const app = full.createRoot(root);
+	app.render(full.createElement("p", null, "drawn"));
+	await full.act(() => {});
+	equal(root.textContent, "drawn");
+	app.unmount();
+
+	let error;
+	try { full.run("export default () => <p/>", "b.jsx"); } catch (e) { error = e; }
+	equal([error?.fileName, error?.message.includes("'unsafe-eval'")], ["b.jsx", true]);
+});
+
 window.results = results;

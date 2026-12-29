@@ -2015,6 +2015,10 @@ export const cases = {
 		document.body.append(frame);
 		for(let i = 0; i < 100 && !(frame.contentWindow.list?.length > 3 && frame.contentDocument.querySelector("div")?.textContent); i++) await new Promise(resolve => setTimeout(resolve, 50));
 		equal([frame.contentWindow.list, frame.contentWindow.loaded, frame.contentDocument.querySelector("div")?.textContent], [["jsx", "tag", true, "tsx 5"], ["count"], "inline 1"]);
+
+		// its files are loaded together before the first of them runs, and only once
+		const files = frame.contentWindow.performance.getEntriesByType("resource").filter(x => /\.(jsx|css)$/.test(x.name));
+		equal(files.map(x => `${x.name.split("/").at(-1)} ${x.initiatorType}`).sort(), ["app.css fetch", "app.jsx fetch", "count.jsx fetch"]);
 		frame.remove();
 	},
 

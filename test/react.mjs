@@ -14,7 +14,7 @@ const bundle = async (page, options) => (await esbuild.build({
 	define: { "process.env.NODE_ENV": '"production"' }, ...options,
 })).outputFiles[0].text;
 
-const throughReact = { alias: { "react": "lilact/react", "react-dom": "lilact/react" } };
+const throughReact = { alias: { "react": "lilact/react", "react-dom": "lilact/react", "react-dom/server": "lilact/react" } };
 
 // Lilact itself, with its own elements
 const plain = { plugins: [createLilactJsxPlugin({ mode: "production" }), {
@@ -22,7 +22,7 @@ const plain = { plugins: [createLilactJsxPlugin({ mode: "production" }), {
 	setup(build) {
 		const shims = {
 			"react": `export * from "lilact"; export { default } from "lilact"; export const flushSync = f => { f(); };`,
-			"react-dom": `export { createPortal } from "lilact";`,
+			"react-dom": `export { createPortal, flushSync } from "lilact";`,
 			"react-dom/client": `export { createRoot } from "lilact";`,
 			"react-router": `export * from "lilact";`,
 			"./react-libraries.jsx": "export const libraries = {};",

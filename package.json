@@ -1,6 +1,6 @@
 {
   "name": "lilact",
-  "version": "1.4.7",
+  "version": "1.4.8",
   "description": "A little React runtime for the browser, in one script: JSX and TypeScript without a build step, type checking, hooks, Suspense, hot reload, routing, Redux, transitions and CSS-in-JS. It also runs the libraries that are made for React.",
   "repository": "github:arashkazemi/lilact",
   "homepage": "https://lilact.dev",

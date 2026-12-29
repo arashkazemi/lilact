@@ -35,4 +35,16 @@
  *
  * @ignore
  */
-export const evaluate = globalThis.eval(`(function(module) { "use strict"; return eval(arguments[1]); })`);
+export const evaluate = (module, code) => makeEvaluator()(module, code);
+
+let evaluator;
+
+/** @ignore It is made when it is needed, as some of the security policies of the pages don't allow it. */
+export function makeEvaluator() {
+	try {
+		return evaluator ??= globalThis.eval(`(function(module) { "use strict"; return eval(arguments[1]); })`);
+	}
+	catch(cause) {
+		throw new Error(`The Content-Security-Policy of this page doesn't let Lilact run JSX in the browser. Add 'unsafe-eval' to its script-src, or bundle the code with lilact-bundler, that doesn't need it.`, { cause });
+	}
+}

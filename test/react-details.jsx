@@ -3,10 +3,10 @@
 	classes, and the events that don't bubble in the browser. They are compared as the ones in react-cases.jsx.
 */
 import {
-	Activity, Component, Fragment, Suspense, cloneElement, createContext, createElement, createRef, forwardRef, use, useCallback, useContext,
+	Activity, Component, Fragment, Suspense, cloneElement, createContext, createElement, createRef, forwardRef, memo, use, useCallback, useContext,
 	useEffect, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 
 const later = (value, ms) => new Promise(resolve => setTimeout(resolve, ms, value));
 
@@ -383,5 +383,48 @@ export const details = {
 		await draw(null);
 		log(body.innerHTML, root.innerHTML);
 		frame.remove();
+	},
+
+	async "updates: the ones that are requested together are drawn in the order of the page"({ draw, log, wait }) {
+		const place = document.createElement("div");
+		const Part = ({ name }) => {
+			const [node, set] = useState(null);
+			useLayoutEffect(() => set(place), []);
+			log(name, Boolean(node));
+			return node && createPortal(<i>{name}</i>, node);
+		};
+		const Box = memo(({ children }) => <div>{children}</div>);
+		await draw(<><Part name="a"/><Box><Box><Part name="b"/></Box><Part name="c"/></Box><Part name="d"/></>);
+		await wait();
+		log(place.textContent);
+	},
+
+	async "events: the listeners that are changed while an event is on its way"({ draw, log, click }) {
+		const App = () => {
+			const [n, set] = useState(0);
+			const next = name => () => { log(name, n); flushSync(() => set(x => x + 1)); };
+			return <section onClickCapture={next("capture")} onClick={() => log("section", n)}>
+				<div onClick={n ? () => log("new one", n) : undefined}><button onClick={next("button")}>{n}</button></div>
+			</section>;
+		};
+		await draw(<App/>);
+		await click("button");
+		await click("button");
+	},
+
+	async "elements: styles that are given or removed later"({ draw }) {
+		for (const style of [null, { color: "red" }, null, { height: 1 }, undefined, { color: "blue" }]) await draw(<p style={style}/>);
+	},
+
+	async "fields: the default value of a number"({ draw, root, log }) {
+		const App = ({ value }) => <input type="number" value={value} onChange={() => {}}/>;
+		await draw(<App value=""/>);
+		const input = root.querySelector("input");
+		input.focus();
+		for (const [typed, value] of [["5", 5], ["5.0", 5], ["7", 5], ["", ""]]) {
+			input.value = typed;
+			await draw(<App value={value}/>);
+			log(input.value, input.defaultValue);
+		}
 	},
 };

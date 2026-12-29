@@ -19,6 +19,9 @@ export interface RootOptions {
 }
 export function createRoot(container: Element | DocumentFragment | string, options?: RootOptions): Root;
 export function hydrateRoot(container: Element | Document, element: Node, options?: RootOptions): Root;
+/** The HTML of an element. It only works in the browser. */
+export function renderToStaticMarkup(element: Node): string;
+export const renderToString: typeof renderToStaticMarkup;
 export function unstable_batchedUpdates<T>(callback: (...args: any[]) => T, ...args: any[]): T;
 
 declare const React: typeof import("./react");

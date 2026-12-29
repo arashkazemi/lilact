@@ -34,7 +34,8 @@ import { CORE, COMPONENT, TEXT, CHILD_CLASS_ADDENDUM, MEMOIZED, CLONED_STYLE, SL
 import { Fragment, isSameProps, toBool, isClass, isThenable } from "./misc.jsx";
 import { findContext, readContext, runTransition, use, HOOKS_CHANGED } from "./hooks.jsx";
 import { traceError } from "./errors.jsx";
-import { changeListener, wrapListener } from "./events.jsx";
+import { changeListener } from "./events.jsx";
+import { ElementListener, change_events, event_types } from "./listeners.jsx";
 import { attempt as attemptEffect, isHidingUsed, isOff, passive_removals, scheduleEffects, updateVisibility } from "./effects.jsx";
 
 import { Component, HTMLComponent } from './components.jsx';
@@ -129,19 +130,26 @@ function commitPass(current)
 	return errors;
 }
 
-function depthOf(core)
-{
-	let depth = 0;
-	while(core = core.parent) depth++;
-	return depth;
-}
-
 /**
  * Something in these components is changed. They pass it on without being rendered again.
  */
 export function markPath(core, end)
 {
 	for(; core && core!==end; core = core.parent) core.must_pass = true;
+}
+
+// The ones that are not inside another one. The others are drawn with them, so all are drawn in the order of the page.
+function outerOnes(cores)
+{
+	const set = new Set(cores);
+	if(paused_count) return [...set];
+
+	return [...set].filter(core=>{
+		let outer = core.parent;
+		while(outer && !set.has(outer)) outer = outer.parent;
+		if(outer) markPath(core, outer);
+		return !outer;
+	});
 }
 
 let paused_count = 0;
@@ -180,7 +188,7 @@ export function renderCores(cores, is_reload = false)
 	const done = new Set; // the passes that are finished here
 	const outer_pass = pass;
 
-	for(const core of [...cores].sort((a,b)=>depthOf(a)-depthOf(b))) {
+	for(const core of cores.size===1? cores : inTreeOrder(outerOnes(cores), true)) {
 		if(core.is_unmounted || done.has(core.pass_id) || holdUpdate(core, is_reload)) continue;
 
 		const current = pass = beginPass();
@@ -215,8 +223,8 @@ const hasNewState = core=>core.hooks.some(({ queue, reducer, value, rendered, se
 	return last? last.reducer!==reducer || !Object.is(last.value, value) : set_func && !Object.is(value, rendered);
 });
 
-/** Sorts the effects as if all of their components were rendered together: the ones of the children are before their parent. */
-export function inTreeOrder(effects)
+/** Sorts effects or cores by their places in the page. In effects, the ones of the children are before their parent. */
+export function inTreeOrder(items, are_cores = false)
 {
 	const paths = new Map, places = new Map;
 
@@ -235,14 +243,15 @@ export function inTreeOrder(effects)
 		return path;
 	};
 
-	const compare = ({ core: x }, { core: y })=>{
+	const compare = (x, y)=>{
+		if(!are_cores) [x, y] = [x.core, y.core];
 		if(x===y) return 0;
 		const [a, b] = [pathOf(x), pathOf(y)];
 		for(let i=0; i<a.length && i<b.length; i++) if(a[i]!==b[i]) return a[i]-b[i];
-		return b.length-a.length;
+		return are_cores? a.length-b.length : b.length-a.length;
 	};
 
-	return effects.sort(compare);
+	return items.sort(compare);
 }
 
 /** Throws the first error, and reports the others. */
@@ -954,9 +963,9 @@ export class ComponentCore
 		this.writeValue({ value: is_new? given : value, maxLength });
 
 		if(isGiven(given)) {
-			const text = String(given).slice(0, maxLength);
-			const is_typed = element.type==='number' && element.matches(':focus'); // it may be something like 1. that isn't a number yet
-			if((is_new || element.defaultValue!==text) && !is_typed) element.defaultValue = text;
+			const is_same = element.type==='number' && isGiven(value) && Number(element.value)===Number(value); // see writeValue
+			const text = is_same && element.value? element.value : String(given).slice(0, maxLength);
+			if(is_new || element.defaultValue!==text) element.defaultValue = text;
 		}
 		else if(isGiven(previous?.value ?? previous?.defaultValue)) {
 			element.defaultValue = '';
@@ -1089,7 +1098,7 @@ export class ComponentCore
 			if(typeof(value)==='function') {
 				const listener = event==='onchange'? changeListener(value) : value;
 
-				if(current) current.listener = listener;
+				if(current) current.replace(listener);
 				else {
 					const types = event==='onchange'? change_events : event_types[bubbling || event] ??= [(bubbling || event).slice(2)];
 					this.listeners[al] = new ElementListener(element, types, event!==al, listener);
@@ -1113,7 +1122,7 @@ export class ComponentCore
 			}
 			else {
 				if(typeof(previous)==='string') element.style = '';
-				this.updateElementStyle(value, typeof(previous)==='object'? previous : {});
+				this.updateElementStyle(value, previous && typeof(previous)==='object'? previous : {});
 			}
 		}
 		else if(boolean_html_attributes_set.has(a) && a in element) { // not lower cased(al), as it is set as a js property
@@ -1367,13 +1376,23 @@ export class ElementCore extends ComponentCore
 		const namespace = namespaceIn(container) ?? namespaces[entity];
 		const document = documentOf(container);
 
-		this.element = namespace? document.createElementNS(namespace, entity) : document.createElement(entity);
+		this.element = namespace? document.createElementNS(namespace, entity)
+			: entity==='script' && this.is_react && !(props.async && props.src)? createIdleScript(document)
+			: document.createElement(entity);
 		if(namespace && entity!=='foreignObject') this.namespace = namespace; // of what is in it
 		this.element[COMPONENT] = this.component;
 		if(!namespace && isHoisted(entity, props)) this.is_hoisted = true;
 	}
 }
 
+
+// A script that doesn't run when it is added to the page. React makes them like this.
+function createIdleScript(document)
+{
+	const parent = document.createElement('div');
+	parent.innerHTML = '<script><\/script>';
+	return parent.firstChild;
+}
 
 // The hooks that are called in the code of a component, with what they are given to, and the initial states. If it is changed by
 // a hot reload, the hooks can't be matched with the older ones. The places in the file are left out, as they always change.
@@ -1429,64 +1448,6 @@ function isUnchanged(core, element)
 	// what these give to it isn't in the element
 	const { parent } = core;
 	return !has_legacy_contexts || !parent.component?.context && !parent.component?.getChildContext;
-}
-
-// A listener of an element. Its function is usually a new one in every render, so it is replaced without touching the document.
-// The same lists are used by all the listeners
-const change_events = ["input", "change"];
-const event_types = {};
-
-const mouse_events = new Set(["click", "dblclick", "mousedown", "mousemove", "mouseup", "mouseenter"]);
-const isDisabled = ({ type, currentTarget })=>currentTarget.disabled && mouse_events.has(type) && currentTarget.matches("button,input,select,textarea");
-
-// In the browser, these don't reach the parents of their target, but in React they do.
-const target_events = new Set(`load error invalid cancel close toggle beforetoggle abort canplay canplaythrough durationchange emptied encrypted ended loadeddata
-	loadedmetadata loadstart pause play playing progress ratechange resize seeked seeking stalled suspend timeupdate volumechange waiting`.split(/\s+/));
-
-const waiting_listeners = new WeakMap; // for each event
-
-// The listeners of the parents receive the event on its way to the target, so they are called after that, from the innermost one.
-function callAfterTarget(event, listener)
-{
-	const waiting = waiting_listeners.get(event);
-	if(waiting) return waiting.push(listener);
-
-	const list = [listener];
-	waiting_listeners.set(event, list);
-	event.target.addEventListener(event.type, ()=>{
-		while(list.length && !event.cancelBubble) list.pop()();
-	}, { once: true });
-}
-
-class ElementListener
-{
-	constructor(element, types, is_capture, listener)
-	{
-		this.types = types;
-		this.is_capture = is_capture;
-		this.listener = listener;
-		this.is_of_target = !is_capture && target_events.has(types[0]);
-		for(const type of types) element.addEventListener(type, this, is_capture || this.is_of_target);
-	}
-
-	handleEvent(event)
-	{
-		if(isDisabled(event) || event.is_sent_by_react) return; // see watchPortals in react.js
-
-		const { currentTarget } = event;
-		const call = ()=>wrapListener(this.listener).call(currentTarget, event);
-
-		if(this.is_of_target) callAfterTarget(event, call);
-		else call();
-
-		// As in React, an event that is stopped on its way doesn't reach the listeners that are added to the element by others.
-		if(this.is_capture && event.cancelBubble) event.stopImmediatePropagation();
-	}
-
-	removeFrom(element)
-	{
-		for(const type of this.types) element.removeEventListener(type, this, this.is_capture || this.is_of_target);
-	}
 }
 
 const bubbling_events = { onfocus: 'onfocusin', onfocuscapture: 'onfocusin', onblur: 'onfocusout', onblurcapture: 'onfocusout' };

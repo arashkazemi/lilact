@@ -2,9 +2,10 @@
 import { createRoot } from "react-dom/client";
 import React, {
 	Activity, Children, Component, Fragment, PureComponent, Suspense, cloneElement, createContext, createElement, createRef, forwardRef,
-	isValidElement, memo, useActionState, useEffect, useEffectEvent, useLayoutEffect, useOptimistic, useRef, useState, useTransition
+	isValidElement, memo, useActionState, useContext, useEffect, useEffectEvent, useLayoutEffect, useOptimistic, useRef, useState, useTransition
 } from "react";
 import { createPortal, flushSync, useFormStatus } from "react-dom";
+import { renderToStaticMarkup } from "react-dom/server";
 import { jsx } from "react/jsx-runtime";
 
 const later = (value, ms = 100) => new Promise(resolve => setTimeout(resolve, ms, value));
@@ -245,5 +246,44 @@ export const rules = {
 		const failure = { code: 5 };
 		const Bad = () => { throw failure; };
 		await draw(<Boundary><Suspense fallback="wait"><Bad/></Suspense></Boundary>);
+	},
+
+	async "events: entering an element from the root"({ draw, log, root }) {
+		const place = document.createElement("div");
+		await draw(<div onMouseEnter={() => log("enter")} onPointerEnter={() => log("pointer enter")} onMouseLeave={() => log("leave")}>{createPortal(<b/>, place)}</div>);
+		const box = root.querySelector("div");
+		const send = (type, from, to) => from.dispatchEvent(new MouseEvent(type, { bubbles: true, relatedTarget: to }));
+		for (const kind of ["pointer", "mouse"]) { send(kind + "out", root, box); send(kind + "over", box, root); }
+		send("mouseover", box, root);
+		send("mouseout", box, root);
+		send("mouseover", root, box);
+	},
+
+	async "elements: scripts don't run"({ draw, log }) {
+		window.has_run = 0;
+		await draw(<><script>{"window.has_run++"}</script><script dangerouslySetInnerHTML={{ __html: "window.has_run++" }}/></>);
+		log(window.has_run);
+	},
+
+	async "server: the elements as text, in the browser"({ draw, log, root }) {
+		const Theme = createContext("light");
+		const Part = () => {
+			const [n, set] = useState(3);
+			if (n === 3) set(4);
+			useLayoutEffect(() => log("layout"), []);
+			useEffect(() => log("effect"), []);
+			return <li ref={x => log("ref", x)} className={useContext(Theme)} data-n={n}>{n} &lt; 5</li>;
+		};
+		const html = renderToStaticMarkup(<ul><Theme value="dark"><Part/></Theme><Part/></ul>);
+		await draw(<div dangerouslySetInnerHTML={{ __html: html }}/>);
+		log(renderToStaticMarkup("a & b"), renderToStaticMarkup(null));
+
+		const App = ({ children }) => {
+			const [n, set] = useState(0);
+			const icon = renderToStaticMarkup(<Part/>);
+			useEffect(() => set(1), []);
+			return <div title={icon.length}>{n}{children}</div>;
+		};
+		await draw(<App><Part/></App>);
 	},
 };

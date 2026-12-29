@@ -40,6 +40,7 @@ export function transpileJSX(code, { path } = {})
 }
 
 export const evaluate = undefined; // nothing gets to it
+export const makeEvaluator = () => {};
 
 // no TypeScript module runs here, so there is nothing to check
 export const checkTypes = () => [];

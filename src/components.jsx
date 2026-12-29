@@ -648,6 +648,25 @@ export function createRoot(element, options) // the options are only for lilact/
 }
 
 
+// Draws an element in the memory, and returns its HTML. As on a server, its effects are not run. It can be called while something else
+// is being drawn, so what is waiting is put aside.
+function drawAsText(children)
+{
+	const lists = ["update_set", "update_cbs", "insertion_effects", "layout_effects", "passive_effects"];
+	const kept = lists.map(x=>Lilact[x]);
+	for(const x of lists) Lilact[x] = new Set;
+
+	const core = new RootComponent(document.createElement("div"), { children: [children] })[CORE];
+	try {
+		throwAll(renderCores([core]));
+		return core.element.innerHTML;
+	}
+	finally {
+		core.cleanup();
+		lists.forEach((x, i)=>{ Lilact[x] = kept[i]; });
+	}
+}
+
 /**
  * Creates a portal — a way to render children into a DOM node
  * that exists outside the current component hierarchy.
@@ -834,7 +853,7 @@ export function memo(component, isEqual)
 
 
 /** @ignore What is added by lilact/react: the components that are symbols, and a function for the elements that are made by others. */
-export const foreign = { types: {}, adopt: undefined };
+export const foreign = { types: {}, adopt: undefined, rootOf: element => rootOf(element), drawAsText };
 
 /** @ignore For the classes of lilact/react. See react.js. */
 export const createCore = (component, props)=>new ComponentCore(component, props);

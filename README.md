@@ -121,7 +121,7 @@ The bundle gets around `25kb` smaller when it is gzipped. Your files are transpi
 
 - What transpiles in the page doesn't work: `Lilact.run`, `Lilact.require` and `lazy` with the address of a JSX, TypeScript or JavaScript file, `Lilact.transpileJSX`, and the scripts with `type="text/jsx"` or `type="text/tsx"`. They throw an error that tells the reason. The `.css` files, and `lazy` with `import()`, work.
 - `Lilact.checkTypes` always gives an empty list.
-- `eval` isn't used, so the page can have a `Content-Security-Policy` without `unsafe-eval`.
+- `eval` isn't used, so the page can have a strict [security policy](#content-security-policy).
 
 With another bundler, use the `lilact-runtime` condition of the package, or replace `lilact` with `lilact/runtime`. It should be the same in the whole project, otherwise the bundle has two copies of `Lilact`:
 
@@ -272,6 +272,18 @@ render(<App/>, document.body);
 ```
 
 There is a [larger one](https://github.com/arashkazemi/lilact/blob/HEAD/examples/cdn.html) in the examples. To keep the script in your own server, put `lilact.min.js` in it and change the address.
+
+The code can also be in several files: `<script type="text/tsx" src="./App.tsx"></script>`. All that it imports, and what those files import, is loaded at the same time before the first of them runs. A page with 30 files, from a server that needs 50 ms for each request, is shown after half a second.
+
+#### Content-Security-Policy
+
+To run JSX and TypeScript in the page, `Lilact` needs `'unsafe-eval'` in the `script-src` of the page, as every transpiler that works in the browser does:
+
+```
+Content-Security-Policy: script-src 'self' 'unsafe-eval'
+```
+
+If your policy can't have it, transpile the code before, with [`lilact-bundler`](#esbuild-based-bundler). The rest of `Lilact` works under the policy, and only running JSX gives an error that tells the reason. With [`--runtime`](#without-the-transpiler) the bundle is also smaller. The styles of `@emotion/css` need `'unsafe-inline'` in the `style-src`, if the page has one.
 
 ---
 
@@ -551,12 +563,12 @@ These are in the tests, and are compared with React 19 after every step:
 - `zustand`, `jotai`, `@tanstack/react-query`, `react-hook-form`, `react-redux`, `mobx-react-lite`, `swr`, `react-error-boundary`
 - `MUI`, `Radix UI`, `Headless UI`, `react-select`, `react-router`, `react-markdown`, `framer-motion`, `react-transition-group`, `react-konva`
 
-`npm run test:libraries` does the same with more than 180 packages, and GitHub runs it every week. The [100 UI libraries](https://github.com/arashkazemi/lilact/blob/HEAD/test/libraries/top-100.json) that are downloaded the most from npm are among them, and all of them draw the same pages with both. Each one is only used in its main ways, so please report what doesn't work.
+`npm run test:libraries` does the same with more than 300 packages, and GitHub runs it every week. The [200 UI libraries](https://github.com/arashkazemi/lilact/blob/HEAD/test/libraries/top-200.json) that are downloaded the most from npm are among them, and all of them draw the same pages with both. The ones that don't run in React 19 itself, or need a service, are left out. Each one is only used in its main ways, so please report what doesn't work.
 
-- **Components:** `Radix UI`, `MUI` and `MUI X`, `antd`, `Mantine`, `Chakra UI`, `Fluent UI`, `React Aria`, `Ariakit`, `Base UI`, `Blueprint`, `Grommet`, `PrimeReact`, `Sanity UI`, `react-bootstrap`, `cmdk`, `vaul`, `sonner`, and others for dates, sliders, carousels, uploads and tooltips
-- **Tables, data and forms:** `@tanstack/react-table`, `@tanstack/react-virtual`, `@tanstack/react-form`, `@tanstack/react-router`, `AG Grid`, `react-virtuoso`, `Apollo`, `urql`, `formik`, `react-final-form`, `xstate`, `effector`, `valtio`, `nanostores`
-- **Editors:** `Lexical`, `Slate`, `Tiptap`, `Monaco`, `CodeMirror`, `Quill`, `Excalidraw`
-- **Charts, maps and drawings:** `Recharts`, `Victory`, `nivo`, `visx`, `ECharts`, `Chart.js`, `React Flow`, `Leaflet`, `MapLibre`, `react-konva`, `react-three-fiber`
+- **Components:** `Radix UI`, `MUI` and `MUI X`, `antd`, `Mantine`, `Chakra UI`, `Fluent UI`, `React Aria`, `Ariakit`, `Base UI`, `Blueprint`, `Grommet`, `PrimeReact`, `Sanity UI`, `React Spectrum`, `HeroUI`, `Ark UI`, `react-bootstrap`, `cmdk`, `vaul`, `sonner`, and others for dates, sliders, carousels, uploads and tooltips
+- **Tables, data and forms:** `@tanstack/react-table`, `@tanstack/react-virtual`, `@tanstack/react-form`, `@tanstack/react-router`, `AG Grid`, `react-data-grid`, `Glide Data Grid`, `react-virtuoso`, `rjsf`, `Apollo`, `urql`, `formik`, `react-final-form`, `xstate`, `effector`, `valtio`, `nanostores`
+- **Editors:** `Lexical`, `Slate`, `Plate`, `Tiptap`, `BlockNote`, `Milkdown`, `Draft.js`, `TinyMCE`, `Monaco`, `Ace`, `CodeMirror`, `Quill`, `Excalidraw`, `Puck`
+- **Charts, maps and drawings:** `Recharts`, `Victory`, `nivo`, `visx`, `ECharts`, `Chart.js`, `Highcharts`, `Plotly`, `ApexCharts`, `React Flow`, `Leaflet`, `MapLibre`, `react-konva`, `react-three-fiber`
 - **Movement:** `motion`, `react-spring`, `dnd-kit`, `react-dnd`, `@hello-pangea/dnd`, `@use-gesture/react`, `lottie-react`, `Remotion`
 - **Others:** `styled-components`, `emotion`, `react-i18next`, `react-helmet-async`, and the sets of icons
 
@@ -567,6 +579,7 @@ The known differences are:
 - There is no concurrent rendering.
 - `createRoot` has the options `onCaughtError` and `onUncaughtError`, and ignores the other ones. The page isn't emptied after an uncaught error.
 - `hydrateRoot` draws the page again, instead of using what the server has made.
+- `renderToString` and `renderToStaticMarkup` of `react-dom/server` only work in the browser, for the libraries that make the HTML of an icon or a tooltip.
 
 ---
 
@@ -574,19 +587,19 @@ The known differences are:
 
 `npm run benchmark` does the same things with React 19 and with `Lilact`, in Chromium. These are the medians in milliseconds, with the layout of the page, on a server with a 2.3 GHz processor. A usual computer is faster, but the ratios are similar.
 
-| | React 19.3 | Lilact 1.4.7 |
+| | React 19.3 | Lilact 1.4.8 |
 | --- | --- | --- |
-| Create 1,000 rows | 26 | 28 |
-| Replace all of them | 32 | 34 |
-| Add 1,000 rows | 29 | 31 |
-| Change every 10th row | 7.3 | 7.4 |
+| Create 1,000 rows | 25 | 26 |
+| Replace all of them | 30 | 32 |
+| Add 1,000 rows | 27 | 30 |
+| Change every 10th row | 6.5 | 7.0 |
 | Select a row | 0.4 | 0.5 |
-| Swap two rows | 26 | 3.4 |
-| Reverse the rows | 26 | 25 |
-| Remove a row | 2.3 | 2.6 |
-| Remove all of them | 9.8 | 8.8 |
-| Draw a tree of 1,800 components with hooks | 14 | 16 |
-| Update all of them | 11 | 12 |
+| Swap two rows | 24 | 3.2 |
+| Reverse the rows | 24 | 24 |
+| Remove a row | 2.2 | 2.6 |
+| Remove all of them | 9.6 | 8.1 |
+| Draw a tree of 1,800 components with hooks | 12 | 14 |
+| Update all of them | 8.6 | 11 |
 | Memory of 10,000 rows, in MB | 16 | 23 |
 
 They can change by 10% from one run to another. So the lists are about as fast as in React, and faster when they are reordered. The large trees of components take up to a third longer. Use `memo` for the items of long lists, as in React.
@@ -607,7 +620,7 @@ npm run build:dist    # makes the files of dist
 npm test              # builds it, and runs the tests in Chromium
 npm run build         # makes them, the examples and the docs
 npm run benchmark     # compares the speed with React
-npm run test:libraries # compares the libraries. It installs them first, and they need 3 GB.
+npm run test:libraries # compares the libraries. It installs them first, and they need 4 GB.
 ```
 
 To see the examples, run `npm run build` and `npm run examples`. The page of the examples is in `examples/app`, and each example is a file in `examples/demos`. To add one, put it there and in the list of `examples/app/demos.jsx`.

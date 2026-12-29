@@ -1,5 +1,36 @@
 # Changes
 
+## 1.4.8
+
+The next 100 most used UI libraries were tested with React and with Lilact. In 1.4.7, 98 of them were the same. Now all 200 are.
+
+**Pages without a build step**
+
+- **The files of a page are loaded together**, instead of one after another. A page with 30 files, from a server that needs 50 ms for each request,
+  is shown after 0.5 seconds instead of 1.8.
+- The transpiler is about 25% faster. What it makes is the same.
+- **`lilact.min.js` starts in the pages whose `Content-Security-Policy` doesn't have `unsafe-eval`.** Only running JSX needs it, and gives a clear
+  error there. See the README.
+
+**Fixed**
+
+- A `style` that changes from `null` to an object gave an error.
+- An event is given to the listeners that were there when it was sent, also if `flushSync` replaces them in the meantime, as in React. The editor of
+  a cell in `react-data-grid` opened again by the same key that closed it.
+- Components that are updated together are drawn in their order in the page, also if some of them are inside others.
+- The default value of a number field is written while it has the focus.
+
+**In `lilact/react`**
+
+- `renderToString` and `renderToStaticMarkup` of `react-dom/server` work in the browser.
+- A `<script>` that is drawn doesn't run, as in React, except if it is `async` and has an address.
+- `onMouseEnter` and `onPointerEnter` were called twice when the mouse came from the element of the root, in the pages that have a portal.
+
+**Tests**
+
+- `npm run test:libraries` has 234 pages, that use more than 300 packages. `MUI`, `Radix UI`, `Ant Design` and `Mantine` are tested with most of
+  their components. There are new tests for all of the above.
+
 ## 1.4.7
 
 The 100 UI libraries that are used the most were tested with React and with Lilact. In 1.4.6, 92 of them were the same. Now all of them are.

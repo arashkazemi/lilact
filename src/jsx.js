@@ -249,6 +249,26 @@ function parseDirective(code, index, container)
 }
 
 
+const isLeaf = node=>typeof(node)!=='object' || !node.children && !node.attributes && node.type!=="directive";
+const cloneNode = node=>isLeaf(node)? node : { ...node, children: undefined, attributes: {} };
+
+// The same as preprocessPragmas, for a code that has no directives.
+function copyNodes(node, copy)
+{
+	if(copy===node) node.out = [];
+
+	for(const attr in node.attributes) {
+		copy.attributes[attr] = cloneNode(node.attributes[attr]);
+		if(!isLeaf(node.attributes[attr])) copyNodes(node.attributes[attr], copy.attributes[attr]);
+	}
+	for(const child of node.children ?? []) {
+		const child_copy = cloneNode(child);
+		(copy.out ??= []).push(child_copy);
+		if(!isLeaf(child)) copyNodes(child, child_copy);
+	}
+}
+
+
 // note: pragma blocks should begin and end in same block main trunk (not its children).
 // note: preprocessor code must be JS, not JSX.
 
@@ -856,9 +876,12 @@ function scanEOLs(code)
 	return endlines;
 }
 
-function getRowCol(eols, i)
+// near: the row of the last one that was looked for. The next one is usually in the same row, or in the next one.
+function getRowCol(eols, i, near = 0)
 {
-	let low = 0, high = eols.length;
+	const isIn = row=>(row===0 || eols[row-1]<i) && (row===eols.length || eols[row]>=i);
+	let low = isIn(near)? near : near<eols.length && isIn(near+1)? near+1 : 0;
+	let high = low? low : eols.length;
 
 	while(low<high) {
 		const mid = (low+high) >> 1;
@@ -908,7 +931,7 @@ function parseText(code, begin, end)
 function joinPieces(pieces, eols, mappings)
 {
 	const chunks = [];
-	let line = 0, column = 0;
+	let line = 0, column = 0, row = 0;
 
 	const write = (piece)=> {
 		if(Array.isArray(piece)) {
@@ -921,7 +944,9 @@ function joinPieces(pieces, eols, mappings)
 
 		for(let i=0; i<text.length;) {
 			const eol = text.indexOf('\n', i);
-			mappings.push([ line, column, ...getRowCol(eols, exact? begin+i : begin), exact ]);
+			const place = getRowCol(eols, exact? begin+i : begin, row);
+			row = place[0];
+			mappings.push([ line, column, row, place[1], exact ]);
 
 			if(eol===-1) {
 				column += text.length-i;
@@ -1077,7 +1102,8 @@ export function transpileJSX( jsx, {
 
 	prepare(json);
 
-	preprocessPragmas(json);
+	if(jsx.includes(transpilerConfig.preprocessorDelimiter)) preprocessPragmas(json);
+	else copyNodes(json, json);
 
 	const appendix = []; // the exports that are set after everything is defined
 

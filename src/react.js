@@ -388,7 +388,7 @@ function sendHover(event)
 	const { type, target, relatedTarget } = event;
 	const kind = type.startsWith("mouse")? "mouse" : "pointer";
 	const [here, other] = [ownerOf(target), ownerOf(relatedTarget)];
-	if(type===`${kind}over` && other) return; // it was already sent by the other one
+	if(type===`${kind}over` && (other || Lilact.foreign.rootOf(relatedTarget))) return; // it was already sent by the other one
 
 	const parentsOf = core=>{
 		const list = [];
@@ -426,7 +426,7 @@ function sendToParents(event, is_capture)
 
 	for(const { element, listeners } of parents) {
 		for(const x of Object.values(listeners)) {
-			if(x.is_capture===is_capture && x.types.includes(event.type)) Lilact.wrapListener(x.listener).call(element, event);
+			if(x.is_capture===is_capture && x.types.includes(event.type)) x.send(element, event);
 		}
 		if(event.cancelBubble) break;
 	}
@@ -447,6 +447,10 @@ export function hydrateRoot(container, element, options)
 	return root;
 }
 
+// From react-dom/server. It works in the browser, as the packages that make a text of an icon or a tooltip use it.
+export const renderToStaticMarkup = Lilact.foreign.drawAsText;
+export { renderToStaticMarkup as renderToString };
+
 export const unstable_batchedUpdates = (callback, ...args)=>callback(...args);
 
 export const requestFormReset = form=>{ form.reset(); };
@@ -461,7 +465,8 @@ export default {
 	...hooks, version, Activity, Children, Component, Fragment, Profiler, PureComponent, StrictMode, Suspense, ViewTransition, act,
 	addTransitionType: ignore, cache, cacheSignal, captureOwnerStack, cloneElement, createContext, createElement, createPortal, createRef,
 	createRoot, findDOMNode, flushSync, forwardRef, hydrateRoot, isValidElement, jsx, jsxs: jsx, jsxDEV: jsx, lazy, memo, preconnect: ignore,
-	prefetchDNS: ignore, preinit: ignore, preinitModule: ignore, preload: ignore, preloadModule: ignore, requestFormReset, startTransition,
+	prefetchDNS: ignore, preinit: ignore, preinitModule: ignore, preload: ignore, preloadModule: ignore, renderToStaticMarkup,
+	renderToString: renderToStaticMarkup, requestFormReset, startTransition,
 	unstable_batchedUpdates, useFormState: useActionState, useFormStatus,
 	__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: internals
 };

@@ -28,6 +28,7 @@
 */
 
 import { flushUpdates } from "./components.jsx";
+import { handle } from "./listeners.jsx";
 import { COMPONENT, CORE } from "./symbols.jsx";
 
 export class SyntheticEvent {
@@ -124,9 +125,8 @@ export function wrapListener(fn, opts = {}) {
 			nativeEvent,
 			this || nativeEvent.currentTarget || null
 		);
-
 		try {
-			const result = fn(event);
+			const result = handle(nativeEvent, () => fn(event));
 			if (stopPropagationOnTrueReturn && result === true) {
 				event.stopPropagation();
 			}
