@@ -5397,6 +5397,7 @@ function loadModule(path, options = {}) {
   if (object) {
     return object === lilact_default.emotion ? emotionOf(options.requirer) : object;
   }
+  const name = path;
   if (options.requirer?.path) {
     path = joinPaths(options.requirer.path, path);
   }
@@ -5430,12 +5431,12 @@ function loadModule(path, options = {}) {
   }
   const isResolved = lilact_default.resolver?.(path) != null;
   return run(
-    sourceOf(path),
+    sourceOf(path, package_errors.get(name)),
     path,
     { forceReload: options.forceReload || !isResolved, isImported }
   );
 }
-function sourceOf(path) {
+function sourceOf(path, packageError) {
   const resolved = lilact_default.resolver?.(path);
   if (resolved != null) return String(resolved);
   if (sources.has(path)) return takeSource(path);
@@ -5449,7 +5450,7 @@ function sourceOf(path) {
   if (request.status >= 200 && request.status < 300) return request.responseText;
   throw report(
     new Error(
-      `Unable to load ${path}: HTTP ${request.status || 0}`
+      `Unable to load ${path}: HTTP ${request.status || 0}${packageError ? `. It can't be imported as a package either: ${packageError.message}` : ""}`
     ),
     path
   );
@@ -5460,19 +5461,59 @@ function takeSource(path) {
   sources.delete(path);
   return source;
 }
-var imports = /(?:^|;)[ \t]*(?:import\s*(?!type\s+[\w{*])(?:[^"'`;()]*?\sfrom\s*)?|export\s[^"'`;()]*?\sfrom\s*)["']([^"'\n]+\.\w+)["']/gm;
-async function loadAhead(code, path, known) {
-  await Promise.all(Array.from(code.matchAll(imports), ([, name]) => loadFileAhead(joinPaths(path, name), known, name)));
+var imports = /(?:^|;)[ \t]*(?:import\s*(?!type\s+[\w{*])(?:[^"'`;()]*?\sfrom\s*)?|export\s[^"'`;()]*?\sfrom\s*)["']([^"'\n]+)["']/gm;
+var importsOf = (code) => Array.from(code.matchAll(imports), (x) => x[1]);
+function isPackage(name) {
+  if (!/^(?:https?:)?\/\//.test(name)) return !/^(?:[./#]|\w[\w+.-]*:)/.test(name);
+  return new URL(name, location.href).origin !== location.origin && !/\.(?:jsx|tsx?|css)(?:[?#]|$)/.test(name);
 }
-async function loadFileAhead(path, known, name = path) {
-  if (known.has(path) || required_scripts[path] || lilact_default.importObjectPaths?.[name] || lilact_default.resolver?.(path) != null) return;
+var packages = /* @__PURE__ */ new Set();
+var package_errors = /* @__PURE__ */ new Map();
+async function loadPackage(name) {
+  try {
+    const module = await import(
+      /* webpackIgnore: true */
+      /* @vite-ignore */
+      name
+    );
+    lilact_default.importObjectPaths[name] ??= module;
+    packages.add(name);
+  } catch (error2) {
+    package_errors.set(name, error2);
+    return false;
+  }
+  if (name === "react" && !lilact_default.foreign.createElement) {
+    console.warn(`The "react" of the import map should be lilact.react.min.js, and its "lilact" should have the same address as the script of the page.`);
+  }
+  return true;
+}
+async function loadAhead(code, path, known) {
+  await Promise.all(importsOf(code).map(async (name) => {
+    if (lilact_default.importObjectPaths?.[name]) return;
+    const file = name.startsWith("#") ? name : joinPaths(path, name);
+    if (isPackage(name) && lilact_default.resolver?.(file) == null && await loadPackage(name)) return;
+    await loadFileAhead(file, known);
+  }));
+}
+async function loadFileAhead(path, known) {
+  if (known.has(path) || required_scripts[path]) return;
   known.add(path);
-  const response = await fetch(path).catch(() => {
-  });
-  if (!response?.ok) return;
-  const code = await response.text();
-  sources.set(path, code);
-  if (!isStylesheet(path)) await loadAhead(code, path, known);
+  let code = path.startsWith("#") ? document.getElementById(path.slice(1))?.textContent : lilact_default.resolver?.(path);
+  if (code == null) {
+    if (!/\.\w+$/.test(path)) return;
+    const response = await fetch(path).catch(() => {
+    });
+    if (!response?.ok) return;
+    code = await response.text();
+    sources.set(path, code);
+  }
+  if (!isStylesheet(path)) await loadAhead(String(code), path, known);
+}
+var forgetSources = (known) => known.forEach((path) => sources.delete(path));
+function needsReactElements(code) {
+  if (!packages.size || !lilact_default.foreign.createElement) return false;
+  const names = importsOf(code);
+  return names.includes("react") && packages.has("react") || !names.includes("lilact") && names.some((name) => packages.has(name));
 }
 function require2(path, options) {
   if (!options || typeof options !== "object") options = {};
@@ -5547,7 +5588,7 @@ function run(jsx, path = `InlineJSX-${++lilact_default.eval_num}`, options = {})
       sourceURL: script.name,
       mappings: module.mappings,
       meta: module.meta,
-      factory: "createComponent",
+      factory: needsReactElements(module.code) ? "Lilact.foreign.createElement" : "createComponent",
       appendSourcemap: true,
       injectTraceLabels: true,
       produceCJS: true,
@@ -5637,9 +5678,15 @@ function loadAsyncResource(path, module, options = {}) {
     source = Promise.reject(report(value, path));
   }
   let request;
-  request = Promise.resolve(source).then((sourceText) => {
+  request = Promise.resolve(source).then(async (sourceText) => {
     module.code = String(sourceText);
-    return run(module.code, path, { ...options, isImported: true });
+    const known = /* @__PURE__ */ new Set([path]);
+    await loadAhead(module.code, path, known);
+    try {
+      return run(module.code, path, { ...options, isImported: true });
+    } finally {
+      forgetSources(known);
+    }
   }).then((result) => result?.default ?? result).catch((error2) => {
     module.error = report(error2, path);
     throw module.error;
@@ -5708,7 +5755,7 @@ async function runScripts() {
       }
     }
   } finally {
-    sources.clear();
+    forgetSources(known);
   }
 }
 
@@ -5853,7 +5900,7 @@ function findLocation(value, error2, runPath, elementLocation) {
 function locateSyntaxError(code, script) {
   const prefix2 = "function _(){";
   const frame = document.createElement("iframe");
-  let location = null;
+  let location2 = null;
   const listener = (event) => {
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -5861,12 +5908,12 @@ function locateSyntaxError(code, script) {
     if (line2 < 0) return;
     const text = code.split("\n")[line2] ?? "";
     const column2 = event.colno - 1 - (line2 === 0 ? prefix2.length : 0);
-    location = mapLocation(script, line2, column2 >= 0 && column2 <= text.length ? column2 : text.search(/\S|$/));
+    location2 = mapLocation(script, line2, column2 >= 0 && column2 <= text.length ? column2 : text.search(/\S|$/));
   };
   frame.hidden = true;
   document.documentElement.append(frame);
   for (const target of [frame.contentWindow, window]) {
-    if (location) break;
+    if (location2) break;
     const element2 = target.document.createElement("script");
     element2.textContent = `${prefix2}${code}
 }`;
@@ -5876,7 +5923,7 @@ function locateSyntaxError(code, script) {
     element2.remove();
   }
   frame.remove();
-  return location;
+  return location2;
 }
 var traced_errors = /* @__PURE__ */ new WeakMap();
 function traceError(value, runPath, elementLocation) {
@@ -5960,12 +6007,12 @@ function globalErrorHandler(eventOrError) {
     error2.lilact_source?.code ?? required_scripts[error2.fileName]?.code,
     error2.lineNumber
   );
-  const location = error2.fileName ? `At ${escapeHtml(error2.fileName)}` : "";
+  const location2 = error2.fileName ? `At ${escapeHtml(error2.fileName)}` : "";
   const line2 = Number.isFinite(error2.lineNumber) ? `: Line ${error2.lineNumber + 1}` : "";
   const componentStack = error2.componentStackLog || error2._error?.componentStackLog || "";
   const dialog2 = showDialog(`
 		<h3><red>Error!</red></h3>
-		<b>${location}${line2}</b><br><br>
+		<b>${location2}${line2}</b><br><br>
 		<b>${escapeHtml(error2.name)}</b>:
 		<span>${escapeHtml(error2.message)}</span>
 		<br><br>
@@ -6450,7 +6497,7 @@ function memo(component, isEqual) {
   }
   return { component, isEqual, [MEMOIZED]: true, [CORE]: null };
 }
-var foreign = { types: {}, adopt: void 0, rootOf: (element2) => rootOf(element2), drawAsText };
+var foreign = { types: {}, adopt: void 0, createElement: void 0, rootOf: (element2) => rootOf(element2), drawAsText };
 var createCore = (component, props) => new ComponentCore(component, props);
 var createElement = createComponent2;
 var current_component = [];
@@ -6644,14 +6691,14 @@ function isNode(x) {
 }
 var isElement = (x) => !x[MEMOIZED] && isValidComponent(x);
 function createChecker(findError) {
-  const check = (is_required) => (props, propName, componentName, location = "prop", propFullName) => {
+  const check = (is_required) => (props, propName, componentName, location2 = "prop", propFullName) => {
     const value = props[propName];
     const component = `\`${componentName || "<<anonymous>>"}\``;
-    const place = `${location} \`${propFullName || propName}\``;
+    const place = `${location2} \`${propFullName || propName}\``;
     if (isMissing(value)) {
       return is_required ? new Error(`The ${place} is marked as required in ${component}, but its value is \`${value}\`.`) : null;
     }
-    return findError(value, place, component, componentName, location, propFullName || propName, props, propName) ?? null;
+    return findError(value, place, component, componentName, location2, propFullName || propName, props, propName) ?? null;
   };
   return Object.assign(check(false), { isRequired: check(true) });
 }
@@ -6666,9 +6713,9 @@ var createShapeChecker = (types, is_exact) => createTypeChecker("`object`", isOb
   }
   return checkMembers(value, Object.keys(types), (key) => types[key], (key) => `.${key}`, ...rest);
 });
-function checkMembers(value, keys, checkerOf, pathOf, componentName, location, propFullName) {
+function checkMembers(value, keys, checkerOf, pathOf, componentName, location2, propFullName) {
   for (const key of keys) {
-    const error2 = checkerOf(key)?.(value, key, componentName, location, propFullName + pathOf(key));
+    const error2 = checkerOf(key)?.(value, key, componentName, location2, propFullName + pathOf(key));
     if (isFailed(error2)) return error2;
   }
 }
@@ -6696,8 +6743,8 @@ function createPropTypes() {
       if (values.some((x) => Object.is(x, value))) return;
       return new Error(`Invalid ${place} of value \`${String(value)}\` supplied to ${component}, expected one of [${values.map(String).join(", ")}].`);
     }),
-    oneOfType: (checkers) => createChecker((value, place, component, componentName, location, propFullName, props, propName) => {
-      if (checkers.some((check) => !isFailed(check(props, propName, componentName, location, propFullName)))) return;
+    oneOfType: (checkers) => createChecker((value, place, component, componentName, location2, propFullName, props, propName) => {
+      if (checkers.some((check) => !isFailed(check(props, propName, componentName, location2, propFullName)))) return;
       return new Error(`Invalid ${place} supplied to ${component}, none of the allowed types matched.`);
     }),
     arrayOf: (checker) => createTypeChecker("an array", Array.isArray, (value, place, component, ...rest) => checkMembers(value, value.keys(), () => checker, (i) => `[${i}]`, ...rest)),
@@ -6705,17 +6752,17 @@ function createPropTypes() {
     shape: (types) => createShapeChecker(types, false),
     exact: (types) => createShapeChecker(types, true),
     /** Checks the props if Lilact.debug is on. Every message is shown only once. */
-    checkPropTypes(types, values, location = "prop", componentName) {
+    checkPropTypes(types, values, location2 = "prop", componentName) {
       if (!lilact_default.debug) return;
       for (const name of Object.keys(types ?? {})) {
         if (typeof types[name] !== "function") continue;
         let error2;
         try {
-          error2 = types[name](values ?? {}, name, componentName || "<<anonymous>>", location, name);
+          error2 = types[name](values ?? {}, name, componentName || "<<anonymous>>", location2, name);
         } catch (e) {
           error2 = e;
         }
-        const message = isFailed(error2) && `Warning: Failed ${location} type: ${error2.message}`;
+        const message = isFailed(error2) && `Warning: Failed ${location2} type: ${error2.message}`;
         if (!message || warnings.has(message)) continue;
         warnings.add(message);
         console.error(message);
@@ -7877,8 +7924,8 @@ function pickCore(picker, element2, list, index) {
   const is_keyed = key !== void 0 && key !== null;
   const own_key = is_keyed ? key : (element2.$$typeof ? void 0 : element2.props?.key) ?? (typeof entity === "string" ? entity : getHotEntityToken(entity));
   const core = picker.pick(own_key, is_keyed, list, index, entity, is_reloading, makeCore, element2);
-  const location = element2.props?.[LOCATION];
-  if (location) core.location = location;
+  const location2 = element2.props?.[LOCATION];
+  if (location2) core.location = location2;
   core.is_react = Boolean(element2.$$typeof);
   if (typeof entity === "object" && entity[MEMOIZED]) core[MEMOIZED] = entity;
   return core;
@@ -8941,7 +8988,7 @@ function HashRouter({ children, basename = "" }) {
       state: history.state?.__state
     };
   };
-  const [location, setLocation] = useState(readLocation);
+  const [location2, setLocation] = useState(readLocation);
   useEffect(() => {
     const onChange = () => setLocation(readLocation());
     window.addEventListener("hashchange", onChange);
@@ -8981,7 +9028,7 @@ function HashRouter({ children, basename = "" }) {
     }
     setLocation(readLocation());
   }, [basename]);
-  return createComponent(RouterContext.Provider, { "value": { location, navigate, basename } }, children);
+  return createComponent(RouterContext.Provider, { "value": { location: location2, navigate, basename } }, children);
 }
 function useLocation() {
   const ctx = useContext(RouterContext);
@@ -9034,9 +9081,9 @@ function NavLink({
   ...rest
 }) {
   const navigate = useNavigate();
-  const location = useLocation();
+  const location2 = useLocation();
   const targetPath = resolveTo(to, useContext(RouteContext)).split(/[?#]/)[0];
-  const currentPath = location.pathname || "/";
+  const currentPath = location2.pathname || "/";
   const [current, own] = [currentPath, targetPath].map(normalizePath);
   const isActive = current === own || !end && (current + "/").startsWith(own.replace(/\/$/, "") + "/");
   const resolvedClassName = typeof className === "function" ? className({ isActive }) : className;
@@ -9120,17 +9167,17 @@ function Outlet() {
   return useContext(RouteContext).outlet;
 }
 function Routes({ children }) {
-  const location = useLocation();
+  const location2 = useLocation();
   const parent = useContext(RouteContext);
   const base = (parent.bases.at(-1) ?? "").replace(/\/$/, "");
-  const pathname = location.pathname.slice(base.length) || "/";
+  const pathname = location2.pathname.slice(base.length) || "/";
   const branches = listBranches(children);
   branches.sort((a, b) => scoreOf(b) - scoreOf(a));
   for (const { routes, paths } of branches) {
     const matches = paths.map((path) => matchPath(path, pathname));
     if (!matches.at(-1)) continue;
     const params = Object.assign({}, parent.params, ...matches);
-    const own = basesOf(routes, location.pathname, base);
+    const own = basesOf(routes, location2.pathname, base);
     return routes.reduceRight((outlet, { props: { element: element2 } }, i) => {
       const matched = own.slice(0, i + 1).filter(Boolean);
       const bases = [...parent.bases, ...matched.map((x) => x.base)];
@@ -10200,7 +10247,7 @@ function raiseUnclosed(block) {
 function parseXML(code, index, container, look_behind = false) {
   if (look_behind) {
     const [i2] = lookBehind(code, index, container);
-    if (i2 >= 0 && "=,(&|?:{[;".indexOf(code[i2]) === -1 && code.slice(i2 - 1, i2 + 1) !== "=>" && !/(^|[^\w$.])(return|yield|throw|default)$/.test(code.slice(Math.max(0, i2 - 7), i2 + 1))) return;
+    if (i2 >= 0 && "=,(&|?:{[;".indexOf(code[i2]) === -1 && code.slice(i2 - 1, i2 + 1) !== "=>" && !/(^|[^\w$.])(return|yield|throw|default|case|else|do|in|void|typeof)$/.test(code.slice(Math.max(0, i2 - 7), i2 + 1))) return;
   }
   const delims = [
     " ",
@@ -10731,7 +10778,7 @@ function hasCode(piece) {
 
 // .tmp/src/lilact.jsx
 var Lilact2 = {
-  VERSION: "1.4.8",
+  VERSION: "1.4.9",
   // it is replaced by the one of package.json, see build.mjs
   // Configuration
   // Shows the errors that are not caught in a dialog, and checks the PropTypes and the types of TypeScript. It can be changed at any time. It is on

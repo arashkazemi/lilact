@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- What is imported from another server. The files of parts are given as if they were there. See run.mjs -->
+<script type="importmap">{ "imports": { "lilact": "/dist/lilact.min.js", "react": "/dist/lilact.react.min.js" } }</script>
+<script type="module" src="/dist/lilact.min.js"></script>
+<div id="app"></div>
+<script type="text/tsx">
+	import { useState } from "react";
+	import { render } from "lilact";
+	import { Slot } from "https://cdn.example/slot.js?external=react";
+	import Written, { add } from "https://cdn.example/written.jsx";
+
+	const App = () => {
+		const [n, set] = useState<number>(1);
+		return <Slot title="made"><button onClick={() => set(add(n, 1))}>{n}<Written/></button></Slot>;
+	};
+	render(<App/>, document.getElementById("app"));
+</script>

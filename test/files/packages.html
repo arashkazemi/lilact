@@ -1,0 +1,44 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- A page with an import map. See "loading: the packages of an import map" in cases.js -->
+<script>
+	const lilact = new URLSearchParams(location.search).get("lib");
+	const [react, slot] = [new URL("../../dist/lilact.react.min.js", location.href).href, new URL("parts/slot.js", location.href).href];
+	globalThis.list = [];
+	addEventListener("unhandledrejection", event => { globalThis.failure = event.reason; event.preventDefault(); });
+	document.write(`<script type="importmap">${JSON.stringify({ imports: { lilact, react, "react-dom/client": react, "@some/slot": slot, "slot.js": slot, known: slot } })}<\/script>`);
+	document.write(`<script type="module" src="${lilact}"><\/script>`);
+</script>
+<script type="module">
+	Lilact.resolver = path => path === "known" ? `export const name = "of the resolver";` : undefined;
+	Lilact.debug = false; // the test receives the error itself
+	Lilact.importObjectPaths.given = { name: "given" };
+</script>
+<div id="react"></div>
+<div id="lilact"></div>
+<script type="text/jsx">
+	import { useState } from "react";
+	import { createRoot } from "react-dom/client";
+	import { Slot } from "@some/slot";
+	import { Slot as Same } from "slot.js";
+
+	const App = () => {
+		const [n, set] = useState(0);
+		return <Slot id="made"><button onClick={() => set(n + 1)}>{n}</button></Slot>;
+	};
+	createRoot(document.getElementById("react")).render(<><App/><b>b</b></>);
+	list.push(Slot === Same);
+</script>
+<script type="text/jsx">
+	import { lazy, render, Suspense } from "lilact";
+	import { isElement } from "@some/slot";
+	import { name } from "known";
+	import { name as given } from "given";
+
+	const Later = lazy(() => require("parts/later.jsx"));
+	render(<Suspense fallback="wait"><Later/></Suspense>, document.getElementById("lilact"));
+	list.push(isElement(<p/>) && "$$typeof" in <p/>, name, given); // it imports lilact, so it makes the elements of Lilact
+</script>
+<script type="text/jsx">
+	import { nothing } from "@some/missing";
+</script>

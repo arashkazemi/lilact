@@ -1,5 +1,17 @@
 # Changes
 
+## 1.4.9
+
+**The libraries of React can be imported in the pages without a build step.** Give their addresses in an import map, and import them by their names:
+`import * as Dialog from "@radix-ui/react-dialog"`. Before, each of them needed a script of its own, and some of them didn't work. See
+"Without a build step" in the README. Nothing changes in the pages that don't use it.
+
+- A module can also be imported from the address of another server, like a CDN. The browser loads it now, and if it can't, `Lilact` does it as before.
+  The `.jsx`, `.tsx`, `.ts` and `.css` files are always loaded by `Lilact`.
+- [`examples/cdn-library.html`](examples/cdn-library.html) is a page in a single file, that uses a library of React from a CDN.
+- When a package can't be loaded, the error also tells why the browser couldn't import it.
+- JSX can be written after `case`, `typeof`, `in`, `void`, `else` and `do`. It was a syntax error.
+
 ## 1.4.8
 
 The next 100 most used UI libraries were tested with React and with Lilact. In 1.4.7, 98 of them were the same. Now all 200 are.

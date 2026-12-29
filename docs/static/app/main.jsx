@@ -75,7 +75,8 @@ function App() {
 			<p>
 				Change the code and see the result as you type. The components keep their state, and a mistake is
 				marked on its line while the last good version keeps running.
-				Or start from <a href="cdn.html">a single HTML file</a>, that loads Lilact from a CDN and has nothing to build.
+				Or start from <a href="cdn.html">a single HTML file</a>, that loads Lilact from a CDN and has nothing to build.{" "}
+				<a href="cdn-library.html">Another one</a> also loads a library of React from there.
 			</p>
 		</div>
 		<Routes>

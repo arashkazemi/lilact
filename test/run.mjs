@@ -55,6 +55,56 @@ async function openExample()
 	return { name: "the example that loads Lilact from a CDN", error: problems.join("; ") };
 }
 
+// The libraries of it are replaced by small ones here, and Lilact by the files of this copy
+async function openLibraryExample()
+{
+	const page = await browser.newPage();
+	const problems = [];
+	const { version } = JSON.parse(fs.readFileSync(path.join(project, "package.json"), "utf8"));
+	const headers = { "Access-Control-Allow-Origin": "*", "Content-Type": "text/javascript" };
+
+	page.on("pageerror", error => problems.push(error.message));
+	await page.route(`https://unpkg.com/lilact@${version}/**`, (route, request) => route.fulfill({ path: path.join(project, new URL(request.url()).pathname.split(version)[1]), headers }));
+	await page.route("https://esm.sh/react-colorful@**", route => route.fulfill({ headers, body: `
+		import { createElement } from "react";
+		export const HexColorPicker = ({ color, onChange }) => createElement("i", { onClick: () => onChange("#00ff00") }, color);` }));
+	await page.route("https://esm.sh/canvas-confetti@**", route => route.fulfill({ headers, body: `
+		export default Object.assign(options => { window.thrown = options.colors; }, { shapeFromPath: options => options });` }));
+
+	try {
+		await page.goto(`http://127.0.0.1:${server.address().port}/examples/cdn-library.html`);
+		await page.locator("i").click({ timeout: 5000 });
+		await page.waitForFunction(() => document.querySelector("output").textContent === "#00ff00", null, { timeout: 5000 });
+		await page.locator("button").click();
+		if (await page.evaluate(() => window.thrown?.[0]) !== "#00ff00") problems.push("The petals are not thrown");
+	}
+	catch (error) { problems.push(error.message); }
+
+	await page.close();
+	return { name: "the example that loads a library of React from a CDN", error: problems.join("; ") };
+}
+
+// The browser loads the modules of other servers, and Lilact the ones that are written in JSX
+async function openPageWithCDN()
+{
+	const page = await browser.newPage();
+	const problems = [];
+	page.on("pageerror", error => problems.push(error.message));
+	await page.route("https://cdn.example/**", (route, request) => route.fulfill({
+		path: path.join(project, "test/files/parts", new URL(request.url()).pathname), headers: { "Access-Control-Allow-Origin": "*" },
+	}));
+
+	try {
+		await page.goto(`http://127.0.0.1:${server.address().port}/test/files/cdn.html`);
+		await page.locator("button").click();
+		await page.waitForFunction(() => document.querySelector("#app").innerHTML === `<button title="made">2<i>written in JSX</i></button>`, null, { timeout: 5000 });
+	}
+	catch (error) { problems.push(error.message); }
+
+	await page.close();
+	return { name: "loading: a library of React from a CDN", error: problems.join("; ") };
+}
+
 const browser = await playwright[options.browser].launch();
 const page = await browser.newPage();
 const query = new URLSearchParams({ lib: options.lib, only: options.only });
@@ -66,6 +116,8 @@ for (const address of [`index.html?${query}`, ...options.only ? [] : ["runtime.h
 	results.push(...await page.evaluate(() => window.results));
 }
 if ("the example that loads Lilact from a CDN".includes(options.only)) results.push(await openExample());
+if ("the example that loads a library of React from a CDN".includes(options.only)) results.push(await openLibraryExample());
+if ("loading: a library of React from a CDN".includes(options.only)) results.push(await openPageWithCDN());
 results.push(...await compareWithReact(browser, options.only));
 if (options.browser === "chromium") results.push(...await endure(browser, { only: options.only }));
 

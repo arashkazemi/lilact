@@ -119,6 +119,7 @@ export function createElement(type, config, ...children)
 {
 	return jsx(type, withChildren({ ...config }, children));
 }
+Lilact.foreign.createElement = createElement; // for the JSX that is transpiled in the page
 
 export function cloneElement(element, config, ...children)
 {

@@ -1019,6 +1019,12 @@ export const cases = {
 		equal([get("width"), document.querySelectorAll("style").length], ["2px", count], "nothing is left behind");
 	},
 
+	"transpiler: JSX after a reserved word"({ run, equal }) {
+		const { default: list } = run(`const f = x => { switch(x) { case <a/>.entity: return "a"; default: return <i/>; } }; let n = 5;
+			export default [typeof <b/>, f("a"), "entity" in <u/>, n<6, void <p/>];`);
+		equal(list, ["object", "a", true, true, undefined]);
+	},
+
 	async "transpiler: comments and regular expressions before JSX"({ run, equal }) {
 		const { all, text, half } = run(`
 			const a = 1;
@@ -1990,10 +1996,12 @@ export const cases = {
 	"loading: the paths"({ Lilact, equal }) {
 		equal([
 			["app.jsx", "./b.jsx"], ["a/app.jsx", "../b.jsx"], ["app.jsx", "../b.jsx"], ["../app.jsx", "../b.jsx"], ["a/app.jsx", "../../c/./b.jsx"], ["a/", "b.jsx"],
-			["/a/app.jsx", "./b.jsx"], ["/a/app.jsx", "../../b.jsx"], ["a/app.jsx", "/b.jsx"], ["a/app.jsx", "https://x.dev/b.jsx"], ["https://x.dev/a/app.jsx", "../b.jsx?v=1"], ["//x.dev/a.jsx", "./b.jsx"]
+			["/a/app.jsx", "./b.jsx"], ["/a/app.jsx", "../../b.jsx"], ["a/app.jsx", "/b.jsx"], ["a/app.jsx", "https://x.dev/b.jsx"], ["https://x.dev/a/app.jsx", "../b.jsx?v=1"], ["//x.dev/a.jsx", "./b.jsx"],
+			["https://x.dev/lib/yy/y.jsx", "./../x.jsx"], ["https://x.dev/lib/yy/y.jsx?v=1", "../../x.jsx"], ["https://x.dev/lib/y.jsx", "/x.jsx"]
 		].map(x => Lilact.joinPaths(...x)), [
 			"b.jsx", "b.jsx", "../b.jsx", "../../b.jsx", "../c/b.jsx", "a/b.jsx",
-			"/a/b.jsx", "/b.jsx", "/b.jsx", "https://x.dev/b.jsx", "https://x.dev/b.jsx?v=1", "//x.dev/b.jsx"
+			"/a/b.jsx", "/b.jsx", "/b.jsx", "https://x.dev/b.jsx", "https://x.dev/b.jsx?v=1", "//x.dev/b.jsx",
+			"https://x.dev/lib/x.jsx", "https://x.dev/x.jsx", "https://x.dev/x.jsx"
 		]);
 	},
 
@@ -2019,6 +2027,23 @@ export const cases = {
 		// its files are loaded together before the first of them runs, and only once
 		const files = frame.contentWindow.performance.getEntriesByType("resource").filter(x => /\.(jsx|css)$/.test(x.name));
 		equal(files.map(x => `${x.name.split("/").at(-1)} ${x.initiatorType}`).sort(), ["app.css fetch", "app.jsx fetch", "count.jsx fetch"]);
+		frame.remove();
+	},
+
+	async "loading: the packages of an import map"({ equal }) {
+		const frame = document.createElement("iframe");
+		frame.src = `files/packages.html?lib=${encodeURIComponent(new URL(new URLSearchParams(location.search).get("lib") || "../dist/lilact.js", location.href))}`;
+		document.body.append(frame);
+
+		const pause = () => new Promise(resolve => setTimeout(resolve, 50));
+		for(let i = 0; i < 100 && !(frame.contentWindow.failure && frame.contentDocument.querySelector("button")); i++) await pause();
+		const { list, failure, document: page } = frame.contentWindow;
+		page.querySelector("button").click();
+		for(let i = 0; i < 100 && !(page.querySelector("i") && page.querySelector("button").textContent === "1"); i++) await pause();
+
+		equal(list, [true, false, "of the resolver", "given"]);
+		equal([page.getElementById("react").innerHTML, page.getElementById("lilact").innerHTML], [`<button id="made">1</button><b>b</b>`, `<i title="later">later</i>`]);
+		equal(/^Unable to load @some\/missing: HTTP 404\. It can't be imported as a package either: .*missing/.test(failure.message.split("\n")[0]), true);
 		frame.remove();
 	},
 

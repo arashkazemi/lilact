@@ -31,6 +31,7 @@ import esbuild from "esbuild";
 import fs from "fs";
 import path from "path";
 import { minify } from "terser";
+import { decode, encode } from "../src/vlq.js";
 
 const licenseBanner = `/*!
 Lilact
@@ -139,8 +140,34 @@ async function build(outfile, { entry = "lilact.jsx", isMinified = true, isRunti
     format: { comments: /^!/ },
     sourceMap: { content: fs.readFileSync(`${outfile}.map`, "utf8"), url: `${path.basename(outfile)}.map` },
   });
+  write(outfile, code, JSON.parse(map));
+}
+
+// The hints for webpack and Vite, that the packages of the page are not theirs. They are lost when the code is minified. The first
+// place after them moves in the source map, and the other ones of the line follow it.
+function write(outfile, code, map)
+{
+  const hint = "/* webpackIgnore: true *//* @vite-ignore */";
+  const index = code.search(/(?<=\bimport\()\w+\)/);
+
+  if (index !== -1) {
+    const before = code.slice(0, index).split("\n");
+    const lines = map.mappings.split(";");
+    const line = lines[before.length - 1].split(",");
+    let column = 0;
+
+    const i = line.findIndex(x => (column += decode(x)[0]) >= before.at(-1).length);
+    if (i !== -1) {
+      const [first, ...rest] = decode(line[i]);
+      line[i] = encode(first + hint.length, ...rest);
+    }
+    lines[before.length - 1] = line.join(",");
+    map.mappings = lines.join(";");
+    code = code.slice(0, index) + hint + code.slice(index);
+  }
+
   fs.writeFileSync(outfile, code);
-  fs.writeFileSync(`${outfile}.map`, map);
+  fs.writeFileSync(`${outfile}.map`, JSON.stringify(map));
 }
 
 await build("dist/lilact.js", { isMinified: false });

@@ -536,25 +536,58 @@ The JSX of the project makes the elements of React too, and the components of `L
 
 ### Without a build step
 
-An import map can do the same in the page. This is for the libraries that only have hooks, as the JSX that is transpiled in the page makes the elements of `Lilact`:
+The libraries can also be used in a page that has no build step. Tell the browser where they are with an [import map](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/script/type/importmap), and import them by their names:
 
 ```html
 <script type="importmap">
 {
   "imports": {
-    "lilact": "https://unpkg.com/lilact/dist/lilact.min.js",
-    "react": "https://unpkg.com/lilact/dist/lilact.react.min.js",
-    "zustand": "https://esm.sh/zustand?external=react"
+    "lilact": "https://unpkg.com/lilact@1.4.9/dist/lilact.min.js",
+    "react": "https://unpkg.com/lilact@1.4.9/dist/lilact.react.min.js",
+    "react-dom": "https://unpkg.com/lilact@1.4.9/dist/lilact.react.min.js",
+    "react-dom/client": "https://unpkg.com/lilact@1.4.9/dist/lilact.react.min.js",
+    "react/jsx-runtime": "https://unpkg.com/lilact@1.4.9/dist/lilact.react.min.js",
+    "@radix-ui/react-dialog": "https://esm.sh/@radix-ui/react-dialog?external=react,react-dom"
   }
 }
 </script>
-<script type="module">
-  import Lilact from "lilact";
-  import * as zustand from "zustand";
-  Lilact.importObjectPaths.zustand = zustand;
+<script type="module" src="https://unpkg.com/lilact@1.4.9/dist/lilact.min.js"></script>
+
+<div id="app"></div>
+<script type="text/tsx">
+  import { useState } from "react";
+  import { createRoot } from "react-dom/client";
+  import * as Dialog from "@radix-ui/react-dialog";
+
+  function App() {
+    const [name, setName] = useState<string>("");
+    return (
+      <Dialog.Root>
+        <Dialog.Trigger asChild><button>Hello {name}</button></Dialog.Trigger>
+        <Dialog.Portal>
+          <Dialog.Content>
+            <Dialog.Title>Your name</Dialog.Title>
+            <input value={name} onChange={event => setName(event.target.value)}/>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    );
+  }
+
+  createRoot(document.getElementById("app")).render(<App/>);
 </script>
-<script type="text/jsx" src="./App.jsx"></script>
 ```
+
+[`examples/cdn-library.html`](https://github.com/arashkazemi/lilact/blob/HEAD/examples/cdn-library.html) is a complete page that does this.
+
+- The import map should be before all the modules of the page.
+- `lilact` in the import map and the script of the page should have exactly the same address. Otherwise there are two copies of `Lilact`, and the hooks don't work.
+- The CDN shouldn't put its own copy of React in a library. This is what `?external=react,react-dom` does for `esm.sh`. You can also keep the files on your own server.
+- Files that import `react` make the elements of React, as its libraries expect. So do the ones that only import other packages of the import map. In a file that imports `lilact` and not `react`, they are the ones of `Lilact`. Most of the libraries accept them too, but not the ones that change their children, like `asChild` of `Radix UI`.
+- It works for the scripts of the page, the files that they import, and what is loaded by `lazy`. A package that is only added by a [hot reload](#hot-reload) needs a reload of the page.
+- A package can have many files. What they import is found from the address of each file, as in the browser: `./../x.jsx` in `https://x.com/lib/yy/y.jsx` is `https://x.com/lib/x.jsx`. The names that they import, like `clsx`, should be in the import map too, except if the CDN replaces them with addresses, as `esm.sh` does. The packages that only have `require()` need a CDN that converts them.
+- An address can also be written in the import itself, as in `import confetti from "https://esm.sh/canvas-confetti"`. A library that needs React still needs the import map, to find the one of `Lilact`.
+- `Lilact.importObjectPaths` and the `resolver` come first. See [Configuration](#configuration).
 
 ### What is tested
 
@@ -587,7 +620,7 @@ The known differences are:
 
 `npm run benchmark` does the same things with React 19 and with `Lilact`, in Chromium. These are the medians in milliseconds, with the layout of the page, on a server with a 2.3 GHz processor. A usual computer is faster, but the ratios are similar.
 
-| | React 19.3 | Lilact 1.4.8 |
+| | React 19.3 | Lilact 1.4.9 |
 | --- | --- | --- |
 | Create 1,000 rows | 25 | 26 |
 | Replace all of them | 30 | 32 |

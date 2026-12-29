@@ -852,8 +852,8 @@ export function memo(component, isEqual)
 }
 
 
-/** @ignore What is added by lilact/react: the components that are symbols, and a function for the elements that are made by others. */
-export const foreign = { types: {}, adopt: undefined, rootOf: element => rootOf(element), drawAsText };
+/** @ignore What is added by lilact/react: the components that are symbols, a function for the elements that are made by others, and its createElement. */
+export const foreign = { types: {}, adopt: undefined, createElement: undefined, rootOf: element => rootOf(element), drawAsText };
 
 /** @ignore For the classes of lilact/react. See react.js. */
 export const createCore = (component, props)=>new ComponentCore(component, props);

@@ -499,7 +499,7 @@ function parseXML(code, index, container, look_behind=false)
 		const [i] = lookBehind(code, index, container);
 
 		if( i>=0 && "=,(&|?:{[;".indexOf(code[i])===-1 && code.slice(i-1,i+1)!=='=>' &&
-			!/(^|[^\w$.])(return|yield|throw|default)$/.test(code.slice(Math.max(0,i-7), i+1)) ) return;
+			!/(^|[^\w$.])(return|yield|throw|default|case|else|do|in|void|typeof)$/.test(code.slice(Math.max(0,i-7), i+1)) ) return;
 	}
 
 	// delimiters

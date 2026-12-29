@@ -100,6 +100,7 @@ function loadModule(path, options = {}) {
 		return object === Lilact.emotion ? emotionOf(options.requirer) : object;
 	}
 
+	const name = path;
 	if (options.requirer?.path) {
 		path = joinPaths(options.requirer.path, path);
 	}
@@ -147,14 +148,14 @@ function loadModule(path, options = {}) {
 	const isResolved = Lilact.resolver?.(path) != null;
 
 	return run(
-		sourceOf(path),
+		sourceOf(path, package_errors.get(name)),
 		path,
 		{forceReload: options.forceReload || !isResolved, isImported}
 	);
 }
 
 /** @ignore Gives the source of a module from the resolver, or loads it from the server. */
-export function sourceOf(path) {
+export function sourceOf(path, packageError) {
 	const resolved = Lilact.resolver?.(path);
 	if (resolved != null) return String(resolved);
 
@@ -173,13 +174,13 @@ export function sourceOf(path) {
 
 	throw report(
 		new Error(
-		`Unable to load ${path}: HTTP ${request.status || 0}`
+		`Unable to load ${path}: HTTP ${request.status || 0}${packageError ? `. It can't be imported as a package either: ${packageError.message}` : ""}`
 	),
 		path
 	);
 }
 
-// The files that are loaded ahead by runScripts. Each of them is used once, so a reload always goes to the server.
+// The files that are loaded ahead. Each of them is used once, so a reload always goes to the server.
 const sources = new Map();
 
 function takeSource(path) {
@@ -188,24 +189,73 @@ function takeSource(path) {
 	return source;
 }
 
-const imports = /(?:^|;)[ \t]*(?:import\s*(?!type\s+[\w{*])(?:[^"'`;()]*?\sfrom\s*)?|export\s[^"'`;()]*?\sfrom\s*)["']([^"'\n]+\.\w+)["']/gm;
+const imports = /(?:^|;)[ \t]*(?:import\s*(?!type\s+[\w{*])(?:[^"'`;()]*?\sfrom\s*)?|export\s[^"'`;()]*?\sfrom\s*)["']([^"'\n]+)["']/gm;
+const importsOf = code => Array.from(code.matchAll(imports), x => x[1]);
 
-// Loads the files that a code imports, and the ones that they import, all at the same time. What can't be loaded is left to sourceOf,
-// that reports it when it is really needed.
-async function loadAhead(code, path, known) {
-	await Promise.all(Array.from(code.matchAll(imports), ([, name]) => loadFileAhead(joinPaths(path, name), known, name)));
+// Whether the browser should load it: a name, that the import map of the page may have, or a module of another server, like a CDN.
+function isPackage(name) {
+	if (!/^(?:https?:)?\/\//.test(name)) return !/^(?:[./#]|\w[\w+.-]*:)/.test(name);
+	return new URL(name, location.href).origin !== location.origin && !/\.(?:jsx|tsx?|css)(?:[?#]|$)/.test(name);
 }
 
-async function loadFileAhead(path, known, name = path) {
-	if (known.has(path) || required_scripts[path] || Lilact.importObjectPaths?.[name] || Lilact.resolver?.(path) != null) return;
+// The ones that the browser has loaded, and the errors of the ones that it couldn't.
+const packages = new Set();
+const package_errors = new Map();
+
+async function loadPackage(name) {
+	try {
+		const module = await import(/* webpackIgnore: true */ /* @vite-ignore */ name);
+		Lilact.importObjectPaths[name] ??= module;
+		packages.add(name);
+	} catch (error) {
+		package_errors.set(name, error);
+		return false;
+	}
+
+	if (name === "react" && !Lilact.foreign.createElement) {
+		console.warn(`The "react" of the import map should be lilact.react.min.js, and its "lilact" should have the same address as the script of the page.`);
+	}
+	return true;
+}
+
+// Loads what a code imports, and what that imports, all at the same time. What can't be loaded is left to sourceOf, that reports it
+// when it is really needed.
+async function loadAhead(code, path, known) {
+	await Promise.all(importsOf(code).map(async name => {
+		if (Lilact.importObjectPaths?.[name]) return;
+
+		const file = name.startsWith("#") ? name : joinPaths(path, name);
+
+		if (isPackage(name) && Lilact.resolver?.(file) == null && await loadPackage(name)) return;
+		await loadFileAhead(file, known);
+	}));
+}
+
+async function loadFileAhead(path, known) {
+	if (known.has(path) || required_scripts[path]) return;
 	known.add(path);
 
-	const response = await fetch(path).catch(() => {});
-	if (!response?.ok) return;
+	let code = path.startsWith("#") ? document.getElementById(path.slice(1))?.textContent : Lilact.resolver?.(path);
+	if (code == null) {
+		if (!/\.\w+$/.test(path)) return;
 
-	const code = await response.text();
-	sources.set(path, code);
-	if (!isStylesheet(path)) await loadAhead(code, path, known);
+		const response = await fetch(path).catch(() => {});
+		if (!response?.ok) return;
+
+		code = await response.text();
+		sources.set(path, code);
+	}
+	if (!isStylesheet(path)) await loadAhead(String(code), path, known);
+}
+
+const forgetSources = known => known.forEach(path => sources.delete(path));
+
+// The libraries of React need its elements. Lilact's own ones are used in the files that import lilact, but not react.
+function needsReactElements(code) {
+	if (!packages.size || !Lilact.foreign.createElement) return false;
+
+	const names = importsOf(code);
+	return names.includes("react") && packages.has("react") || !names.includes("lilact") && names.some(name => packages.has(name));
 }
 
 
@@ -364,7 +414,7 @@ export function run(
 			sourceURL: script.name,
 			mappings: module.mappings,
 			meta: module.meta,
-			factory: "createComponent",
+			factory: needsReactElements(module.code) ? "Lilact.foreign.createElement" : "createComponent",
 			appendSourcemap: true,
 			injectTraceLabels: true,
 			produceCJS: true,
@@ -488,10 +538,16 @@ function loadAsyncResource(path, module, options = {})
 	let request;
 
 	request = Promise.resolve(source)
-		.then(sourceText => {
+		.then(async sourceText => {
 			module.code = String(sourceText);
 
-			return run(module.code, path, {...options, isImported: true});
+			const known = new Set([path]);
+			await loadAhead(module.code, path, known);
+			try {
+				return run(module.code, path, {...options, isImported: true});
+			} finally {
+				forgetSources(known);
+			}
 		})
 		.then(result => result?.default ?? result)
 		.catch(error => {
@@ -610,6 +666,6 @@ export async function runScripts() {
 			}
 		}
 	} finally {
-		sources.clear();
+		forgetSources(known);
 	}
 }
