@@ -58,7 +58,7 @@ const urgent_events = [
 ];
 let updated_event;
 
-const updateAfter = event=>queueMicrotask(()=>{
+const updateAfter = event=>Lilact.isBeforeChange(event) || queueMicrotask(()=>{
 	// it also reaches the window, where only what was requested in the meantime is made
 	if(event!==updated_event || Lilact.default.update_set.size) update();
 	updated_event = event;
@@ -396,14 +396,20 @@ function portalTo(container)
 	if(!entity) {
 		entity = function Portal(props) { return Lilact.Portal.call(this, props); };
 		portals.set(container, entity);
+		for(const type of portal_events) container.addEventListener(type, sendFromPortal);
 		updateAt(container);
 	}
 	return entity;
 }
 
+const portal_events = [
+	...urgent_events, ...change_events, "mousemove", "mouseover", "mouseout", "pointermove", "pointerover", "pointerout", "touchmove", "wheel",
+	"drag", "dragenter", "dragleave", "dragover", "animationstart", "animationiteration", "animationend", "transitionend", "compositionupdate"
+];
 const watched = new WeakSet; // there may be portals in other windows
 
-// In React, the events of a portal also reach the parents of its component, wherever they are in the page.
+// In React, the events of a portal also reach the parents of its component, wherever they are in the page. They receive it when it leaves the
+// element of the portal, so they can stop it before it reaches the document.
 function watchPortals(view)
 {
 	if(watched.has(view)) return;
@@ -415,13 +421,7 @@ function watchPortals(view)
 		for(const x of ["enter", "leave"]) view.addEventListener(kind+x, event=>{ event.is_sent_by_react = true; }, true); // the browser's own ones
 	}
 
-	for(const type of [
-		...urgent_events, ...change_events, "mousemove", "mouseover", "mouseout", "pointermove", "pointerover", "pointerout", "touchmove", "wheel",
-		"drag", "dragenter", "dragleave", "dragover", "animationstart", "animationiteration", "animationend", "transitionend", "compositionupdate"
-	]) {
-		view.addEventListener(type, event=>sendToParents(event, true), true);
-		view.addEventListener(type, event=>sendToParents(event, false));
-	}
+	for(const type of portal_events) view.addEventListener(type, event=>sendToParents(event, true), true);
 }
 
 const ownerOf = node=>{
@@ -456,6 +456,14 @@ function sendHover(event)
 	};
 	send("leave", from.filter(x=>!to.includes(x)));
 	send("enter", to.filter(x=>!from.includes(x)).reverse());
+}
+
+// A portal can be inside of another one. Only the inner one sends it.
+function sendFromPortal(event)
+{
+	let core = ownerOf(event.target);
+	while(core && !core.portal) core = core.parent;
+	if(core?.portal===event.currentTarget) sendToParents(event, false);
 }
 
 function sendToParents(event, is_capture)

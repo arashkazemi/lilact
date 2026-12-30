@@ -116,6 +116,7 @@ function loadModule(path, options = {}) {
 	const isImported = true; // addImport should not be called again by run
 
 	addImport(module, options.requirer);
+	if (options.requirer) module.is_in_react = options.requirer.is_react; // the JSX of an app of React usually doesn't import it
 
 	// the files that import each other get what is exported until now
 	if (module.is_running || module.loaded && !options.forceReload) {
@@ -256,10 +257,11 @@ const forgetSources = known => known.forEach(path => sources.delete(path));
 
 // The libraries of React need its elements. Lilact's own ones are used in the files that import lilact, but not react.
 function needsReactElements(code) {
-	if (!packages.size || !Lilact.foreign.createElement) return false;
+	const { createElement } = Lilact.foreign;
+	if (!createElement) return false;
 
 	const names = importsOf(code);
-	return names.includes("react") && packages.has("react") || !names.includes("lilact") && names.some(name => packages.has(name));
+	return names.includes("react") && Lilact.importObjectPaths.react?.createElement === createElement || !names.includes("lilact") && names.some(name => packages.has(name));
 }
 
 
@@ -285,18 +287,21 @@ export function require(path, options)
 
 	const exports = loadModule(path, options);
 	if(options.checkExport && !isThenable(exports)) checkExports(path, exports, options);
-	return exports;
+	return exports ?? (options.checkExport && {}); // a file that has only types
 }
 
 // Throws an error if an import names something that the other file doesn't export.
 function checkExports(path, exports, { checkExport, requirer })
 {
 	const names = exports && /^(object|function)$/.test(typeof exports)? exports : {};
-	const missing = checkExport.find(x=>!(x in names));
+	const file = required_scripts[joinPaths(requirer?.path ?? "", path)];
+	// a type can be imported and exported without the word "type"
+	const isType = x=>/\.tsx?$/.test(file?.path) && RegExp(`\\b(type|interface)\\s+${x}\\b`).test(file.code);
+	const missing = checkExport.find(x=>!(x in names) && !isType(x));
 	if(missing===undefined) return;
 
 	const all = Object.keys(names);
-	const is_circular = required_scripts[joinPaths(requirer?.path ?? "", path)]?.is_running;
+	const is_circular = file?.is_running;
 
 	const error = new Error(is_circular
 		? `"${path}" and this file import each other, so its "${missing}" isn't ready yet.`
@@ -403,6 +408,8 @@ export function run(
 
 	if (!options.isImported) addImport(module);
 
+	module.is_react = needsReactElements(module.code) || module.is_in_react && !importsOf(module.code).includes("lilact");
+
 	const script = registerScript({
 		path,
 		code: module.code,
@@ -418,7 +425,7 @@ export function run(
 			sourceURL: script.name,
 			mappings: module.mappings,
 			meta: module.meta,
-			factory: needsReactElements(module.code) ? "Lilact.foreign.createElement" : "createComponent",
+			factory: module.is_react ? "Lilact.foreign.createElement" : "createComponent",
 			appendSourcemap: true,
 			injectTraceLabels: true,
 			produceCJS: true,

@@ -33,6 +33,13 @@ for (const mode of ["development", "production"]) for (const option of ["", "--r
 }
 check("bundler: --runtime makes it smaller", sizes["production--runtime"] < sizes.production * .65);
 
+// Emotion is only included once
+fs.writeFileSync(path.join(out, "styles.jsx"), `import { css as own } from "@emotion/css"; import { emotion } from "lilact"; import * as all from "@emotion/css";\nglobalThis.checked = [own === emotion.css, all.cx === emotion.cx, own({ color: "red" }) === emotion.css("color:red;"), Object.values(all).every(Boolean)];`);
+for (const option of ["", "--runtime"]) {
+	execFileSync(process.execPath, ["bin/bundle.cjs", "--entry", `${out}/styles.jsx`, "--mode", "production", "--name", `styles${option}`, "--minify", "--out", out, ...option ? [option] : []], { cwd: project, stdio: "pipe" });
+	check(`bundler: @emotion/css is the one of Lilact ${option}`, execFileSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(path.join(out, `styles${option}.js`))}); console.log(checked.join());`], { encoding: "utf8" }).trim() === "true,true,true,true" && read(`styles${option}.js`).length - sizes[`production${option}`] < 4000);
+}
+
 // TypeScript
 fs.writeFileSync(path.join(out, "types.ts"), `export type Size = "s" | "m"; export interface Props { size: Size; title?: string }`);
 fs.writeFileSync(path.join(out, "Box.tsx"), `import type { Props } from "./types"; export enum Color { Red = 7 } export const Box = ({ size, title }: Props) => <p title={title}>{size as string}</p>;`);

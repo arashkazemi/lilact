@@ -497,8 +497,10 @@ function parseXML(code, index, container, look_behind=false)
 	if(look_behind) {
 		// valid code before the start of an xml in js code (not in xml content)
 		const [i] = lookBehind(code, index, container);
+		// on a line after the end of a function or a block, it begins a statement
+		const is_statement = code[i]==="}" && /^[\w$>]/.test(code[index+1] ?? "") && code.slice(i, index).includes("\n");
 
-		if( i>=0 && "=,(&|?:{[;".indexOf(code[i])===-1 && code.slice(i-1,i+1)!=='=>' &&
+		if( i>=0 && !is_statement && "=,(&|?:{[;".indexOf(code[i])===-1 && code.slice(i-1,i+1)!=='=>' &&
 			!/(^|[^\w$.])(return|yield|throw|default|case|else|do|in|void|typeof)$/.test(code.slice(Math.max(0,i-7), i+1)) ) return;
 	}
 
@@ -964,6 +966,9 @@ function joinPieces(pieces, eols, mappings)
 }
 
 
+// In one piece, the tools that read the maps would take it for the map of this file
+const MAPPING = ["source", "MappingURL"].join("");
+
 function generateSourceMap(path, source_url, mappings)
 {
 	let out = '';
@@ -990,7 +995,7 @@ function generateSourceMap(path, source_url, mappings)
 		"mappings": out
 	}).replace(/[^\x00-\x7f]/g, x=>'\\u'+x.charCodeAt(0).toString(16).padStart(4,'0')); // btoa only accepts latin1
 
-	return `\n\n//# sourceMappingURL=data:application/json;charset=utf-8;base64,${btoa(json)}\n//# sourceURL=eval:/${encodeURI(source_url)}`;
+	return `\n\n//# ${MAPPING}=data:application/json;charset=utf-8;base64,${btoa(json)}\n//# sourceURL=eval:/${encodeURI(source_url)}`;
 }
 
 

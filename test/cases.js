@@ -1025,6 +1025,22 @@ export const cases = {
 		equal(list, ["object", "a", true, true, undefined]);
 	},
 
+	"transpiler: JSX on a line after a block"({ Lilact, run, equal }) {
+		equal(["function A() { return 1; }\n<A/>", "class A {}\n\n<A x={1}>b</A>", "const A = () => { return 1; } // one\n<A/>", "if(1) { let x; }\n<><i/></>"].map(x => run(x, "x.tsx")?.entity?.name.replace(/\d/, "")), ["A", "A", "A", "Fragment"]);
+		const same = ["const a = {}, b = 1;\nconst c = {}\n< b;", "const b = 2, a = `${1}\n<b>`;", "let x = {} <b"];
+		equal(same.map(x => Lilact.transpileJSX(x, { appendSourcemap: false }).trim()), same);
+	},
+
+	async "errors: the syntax in a closed frame"({ equal }) {
+		const code = await (await fetch(new URL(new URLSearchParams(location.search).get("lib") || "../dist/lilact.js", location.href))).text();
+		const frame = Object.assign(document.createElement("iframe"), { srcdoc: `<!doctype html><script type="module">${code.replace(/<\/script/g, "<\\/script").replace(/^export\s*\{[^]*?\};?$/m, "")}\nLilact.debug = false; try { Lilact.run("const a = 1;\\nconst b = = 2;", "a.jsx"); } catch(error) { parent.postMessage([error.message, error.lineNumber], "*"); }</script>` });
+		frame.setAttribute("sandbox", "allow-scripts");
+		const answer = new Promise(resolve => addEventListener("message", event => resolve(event.data), { once: true }));
+		document.body.append(frame);
+		const [message, line] = await answer;
+		equal([/document|frame/.test(message), /unexpected|expected|expression/i.test(message), line], [false, true, 1]);
+	},
+
 	async "transpiler: comments and regular expressions before JSX"({ run, equal }) {
 		const { all, text, half } = run(`
 			const a = 1;
@@ -2041,7 +2057,7 @@ export const cases = {
 		page.querySelector("button").click();
 		for(let i = 0; i < 100 && !(page.querySelector("i") && page.querySelector("button").textContent === "1"); i++) await pause();
 
-		equal(list, [true, false, "of the resolver", "given"]);
+		equal(list, [true, "true,true,false", false, false, "of the resolver", "given"]);
 		equal([page.getElementById("react").innerHTML, page.getElementById("lilact").innerHTML], [`<button id="made">1</button><b>b</b>`, `<i title="later">later</i>`]);
 		equal(/^Unable to load @some\/missing: HTTP 404\. It can't be imported as a package either: .*missing/.test(failure.message.split("\n")[0]), true);
 		frame.remove();
@@ -2159,11 +2175,16 @@ export const cases = {
 			"plain.jsx": "const x = 1;",
 			"again.jsx": `export { lookk as other } from "./look.jsx";`,
 			"p.css": "p { color: red }",
+			"types.ts": "export interface Slot { a: number }\nexport type Name = string;\nexport const real = 1;",
+			"only.ts": "export type Only = number;",
+			"all.ts": "export { Slot, Name, real } from \"./types.ts\"; export { Only } from \"./only.ts\";",
 		});
 		const message = async code => (await errors(() => run(code, "main.jsx"))).map(x => [x.file, x.line, x.text.match(/"[^"]*" doesn't export "\w+"\.( It exports [^.]*\.)?/)?.[0]])[0];
 		equal(await message(`const a = 1;\nimport { look, lookk } from "./look.jsx";`), ["main.jsx", 2, `"./look.jsx" doesn't export "lookk". It exports look, nothing, draw.`]);
 		equal(await message(`import look from "./look.jsx";`), ["main.jsx", 1, `"./look.jsx" doesn't export "default". It exports look, nothing, draw.`]);
 		equal(await message(`import { b } from "./old.jsx";`), ["main.jsx", 1, `"./old.jsx" doesn't export "b". It exports a.`]);
+		equal(run(`import { Slot, Name, real } from "./types.ts"; import { Only } from "./only.ts"; import * as all from "./all.ts"; [all.real, real, all.Slot]`, "main.tsx"), [1, 1, undefined], "types without the word type");
+		equal((await message(`import { Other } from "./types.ts";`))[2], `"./types.ts" doesn't export "Other". It exports real.`);
 		equal(await message(`import { x } from "./plain.jsx";`), ["main.jsx", 1, `"./plain.jsx" doesn't export "x".`]);
 		equal((await message(`import { other } from "./again.jsx";`)).slice(0, 2), ["again.jsx", 1]);
 		equal((await message(`import { useStat } from "lilact";`))[2].startsWith(`"lilact" doesn't export "useStat". It exports `), true);
@@ -2407,6 +2428,25 @@ export const cases = {
 		const App = () => null, Theme = Lilact.createContext(1), Kept = Lilact.memo(App);
 		const h = Lilact.createElement;
 		equal([h(App, {}).type === App, h(Theme, { value: 1 }).type === Theme, h(Kept, {}).type === Kept, h("p", { key: 5 }).key, h("p", {}).key, Lilact.cloneElement(h("p", { key: "a" }), { key: "b" }).key], [true, true, true, 5, null, "b"]);
+	},
+
+	async "act draws everything before it returns"({ Lilact, mount, root, equal }) {
+		globalThis.log = [];
+		await mount(`import { useState, useEffect } from "lilact";
+			export default () => { const [n, setN] = useState(0); globalThis.setN = setN; useEffect(() => { log.push(n); if(n % 5) setN(n + 1); }, [n]); return n; };`);
+		log.length = 0;
+		const result = Lilact.act(() => { setN(3); Lilact.act(() => { setN(x => x + 5); }); log.push(root.textContent); return 7; });
+		equal([root.textContent, log], ["10", ["0", 8, 9, 10]]); // the inner one leaves it to the outer one
+		equal(await result, 7);
+
+		let error;
+		try { Lilact.act(() => { throw new Error("own"); }); } catch(e) { ({ message: error } = e); }
+		equal(error, "own");
+		Lilact.act(() => { setN(11); });
+		equal(root.textContent, "15"); // it works after an error too
+
+		await Lilact.act(async () => { await null; setN(16); });
+		equal(root.textContent, "20");
 	},
 
 	async "effects that always change the state"({ mount, root, settle, equal }) {

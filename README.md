@@ -59,7 +59,7 @@ What is not available, and what works in another way, is listed in [Differences 
 
 In addition to the API itself, it bundles the official `Redux` library (see the `redux.jsx` example). As a result, it has Redux support and provides all necessary functions and hooks for working with it.
 
-It also includes the amazing `@emotion/css` library to ease working with styles. You can access it via `Lilact.emotion` or by importing `@emotion/css`.
+It also includes the amazing `@emotion/css` library to ease working with styles. You can access it via `Lilact.emotion`, or by `import { emotion } from "lilact"`. In a page, and with `lilact-bundler`, it can also be imported from `@emotion/css`.
 
 For convenience, it already includes components such as:
 
@@ -542,16 +542,16 @@ The libraries can also be used in a page that has no build step. Tell the browse
 <script type="importmap">
 {
   "imports": {
-    "lilact": "https://unpkg.com/lilact@1.4.10/dist/lilact.min.js",
-    "react": "https://unpkg.com/lilact@1.4.10/dist/lilact.react.min.js",
-    "react-dom": "https://unpkg.com/lilact@1.4.10/dist/lilact.react.min.js",
-    "react-dom/client": "https://unpkg.com/lilact@1.4.10/dist/lilact.react.min.js",
-    "react/jsx-runtime": "https://unpkg.com/lilact@1.4.10/dist/lilact.react.min.js",
+    "lilact": "https://unpkg.com/lilact@1.4.11/dist/lilact.min.js",
+    "react": "https://unpkg.com/lilact@1.4.11/dist/lilact.react.min.js",
+    "react-dom": "https://unpkg.com/lilact@1.4.11/dist/lilact.react.min.js",
+    "react-dom/client": "https://unpkg.com/lilact@1.4.11/dist/lilact.react.min.js",
+    "react/jsx-runtime": "https://unpkg.com/lilact@1.4.11/dist/lilact.react.min.js",
     "@radix-ui/react-dialog": "https://esm.sh/@radix-ui/react-dialog?external=react,react-dom"
   }
 }
 </script>
-<script type="module" src="https://unpkg.com/lilact@1.4.10/dist/lilact.min.js"></script>
+<script type="module" src="https://unpkg.com/lilact@1.4.11/dist/lilact.min.js"></script>
 
 <div id="app"></div>
 <script type="text/tsx">
@@ -589,6 +589,24 @@ The libraries can also be used in a page that has no build step. Tell the browse
 - An address can also be written in the import itself, as in `import confetti from "https://esm.sh/canvas-confetti"`. A library that needs React still needs the import map, to find the one of `Lilact`.
 - `Lilact.importObjectPaths` and the `resolver` come first. See [Configuration](#configuration).
 
+### The Testing Library
+
+`@testing-library/react` works with Lilact, also for components that import `lilact` itself. This is the configuration of [Vitest](https://vitest.dev) for it, with `vitest`, `jsdom`, `@testing-library/react`, `react` and `react-dom` installed:
+
+```js
+// vitest.config.js
+export default {
+	resolve: {
+		alias: [{ find: /^react(-dom)?(?=$|\/)/, replacement: "lilact/react" }],
+		mainFields: ["module", "main"], // the Testing Library should come as a module, so it gets lilact/react too
+	},
+	esbuild: { jsx: "automatic" },
+	test: { environment: "jsdom", globals: true, server: { deps: { inline: [/@testing-library/, "lilact"] } } },
+};
+```
+
+`react` and `react-dom` are only there because the Testing Library asks for them while it is installed. Without it, `act` does the same: what the function changes is drawn, and its effects are run, before it returns.
+
 ### What is tested
 
 These are in the tests, and are compared with React 19 after every step:
@@ -615,6 +633,21 @@ The known differences are:
 - `renderToString` and `renderToStaticMarkup` of `react-dom/server` only work in the browser, for the libraries that make the HTML of an icon or a tooltip.
 
 ---
+
+## Documentation of Your Package
+
+A package that uses Lilact has a documentation platform right away. Its command comes with Lilact, and there is nothing to configure:
+
+```bash
+npx lilact-doc          # writes the site into the folder `site`
+npx lilact-doc --watch  # shows it, and makes it again after every change
+npx lilact-doc --edit   # opens it for writing, also the comments of your code
+npx lilact-doc --check  # tells what isn't described, or is wrong
+```
+
+[lilact-doc](https://www.npmjs.com/package/lilact-doc) reads what your package exports, with its types and comments, and also your `README.md` and the folder `docs`. The examples in the texts run in the page with Lilact, and they can import your own package. The pages are drawn by templates that are Lilact components, so you can replace any of them. While you write, an assistant can propose texts, with a model of your choice. The [documentation of Lilact](https://lilact.dev) is made in the same way.
+
+It is a separate package that is only used by this command, so nothing of it gets into your pages.
 
 ## Speed
 
@@ -700,12 +733,22 @@ The source is in `src`:
 import React, { useState } from "lilact";
 ```
 
-`redux` and `@emotion/css` are included, and are imported as usual:
+`redux` and `@emotion/css` are included:
+
+```jsx
+import { emotion, redux } from "lilact";
+
+const { css } = emotion;
+```
+
+In a page, and with `lilact-bundler`, they can also be imported by their own names:
 
 ```jsx
 import * as redux from "redux";
 import { css } from "@emotion/css";
 ```
+
+With another bundler, like Vite or webpack, or for the types of TypeScript, install `@emotion/css` for the last line: `npm i @emotion/css`.
 
 The [documentation](https://arashkazemi.github.io/lilact/) has all of the API, and the [examples](https://arashkazemi.github.io/lilact/static) can be edited in the page.
 

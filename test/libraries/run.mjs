@@ -162,7 +162,7 @@ const browser = await playwright.chromium.launch();
 const waiting = [...names];
 const failed = new Set;
 
-await Promise.all(Array.from({ length: 4 }, async () => {
+await Promise.all(Array.from({ length: Number(process.env.JOBS ?? 4) }, async () => {
 	for (let name; name = waiting.shift(); ) {
 		const difference = await compare(name) && await compare(name); // some of the animations depend on how busy the machine is
 		if (difference) failed.add(name);

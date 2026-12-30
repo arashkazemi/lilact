@@ -4242,7 +4242,8 @@ function raiseUnclosed(block) {
 function parseXML(code, index, container, look_behind = false) {
   if (look_behind) {
     const [i2] = lookBehind(code, index, container);
-    if (i2 >= 0 && "=,(&|?:{[;".indexOf(code[i2]) === -1 && code.slice(i2 - 1, i2 + 1) !== "=>" && !/(^|[^\w$.])(return|yield|throw|default|case|else|do|in|void|typeof)$/.test(code.slice(Math.max(0, i2 - 7), i2 + 1))) return;
+    const is_statement = code[i2] === "}" && /^[\w$>]/.test(code[index + 1] ?? "") && code.slice(i2, index).includes("\n");
+    if (i2 >= 0 && !is_statement && "=,(&|?:{[;".indexOf(code[i2]) === -1 && code.slice(i2 - 1, i2 + 1) !== "=>" && !/(^|[^\w$.])(return|yield|throw|default|case|else|do|in|void|typeof)$/.test(code.slice(Math.max(0, i2 - 7), i2 + 1))) return;
   }
   const delims = [
     " ",
@@ -4610,6 +4611,7 @@ function joinPieces(pieces, eols, mappings) {
   write(pieces);
   return chunks.join("");
 }
+var MAPPING = ["source", "MappingURL"].join("");
 function generateSourceMap(path, source_url, mappings) {
   let out = "";
   let line2 = 0, last = [0, 0, 0];
@@ -4632,7 +4634,7 @@ function generateSourceMap(path, source_url, mappings) {
   }).replace(/[^\x00-\x7f]/g, (x) => "\\u" + x.charCodeAt(0).toString(16).padStart(4, "0"));
   return `
 
-//# sourceMappingURL=data:application/json;charset=utf-8;base64,${btoa(json)}
+//# ${MAPPING}=data:application/json;charset=utf-8;base64,${btoa(json)}
 //# sourceURL=eval:/${encodeURI(source_url)}`;
 }
 function transpileJSX(jsx, {
@@ -6477,6 +6479,7 @@ function loadModule(path, options = {}) {
   const module = getOrCreateModule(path, {});
   const isImported = true;
   addImport(module, options.requirer);
+  if (options.requirer) module.is_in_react = options.requirer.is_react;
   if (module.is_running || module.loaded && !options.forceReload) {
     return module.exports;
   }
@@ -6583,22 +6586,25 @@ async function loadFileAhead(path, known) {
 }
 var forgetSources = (known) => known.forEach((path) => sources.delete(path));
 function needsReactElements(code) {
-  if (!packages.size || !lilact_default.foreign.createElement) return false;
+  const { createElement: createElement2 } = lilact_default.foreign;
+  if (!createElement2) return false;
   const names = importsOf(code);
-  return names.includes("react") && packages.has("react") || !names.includes("lilact") && names.some((name) => packages.has(name));
+  return names.includes("react") && lilact_default.importObjectPaths.react?.createElement === createElement2 || !names.includes("lilact") && names.some((name) => packages.has(name));
 }
 function require2(path, options) {
   if (!options || typeof options !== "object") options = {};
   const exports = loadModule(path, options);
   if (options.checkExport && !isThenable(exports)) checkExports(path, exports, options);
-  return exports;
+  return exports ?? (options.checkExport && {});
 }
 function checkExports(path, exports, { checkExport, requirer }) {
   const names = exports && /^(object|function)$/.test(typeof exports) ? exports : {};
-  const missing = checkExport.find((x) => !(x in names));
+  const file = required_scripts[joinPaths(requirer?.path ?? "", path)];
+  const isType = (x) => /\.tsx?$/.test(file?.path) && RegExp(`\\b(type|interface)\\s+${x}\\b`).test(file.code);
+  const missing = checkExport.find((x) => !(x in names) && !isType(x));
   if (missing === void 0) return;
   const all = Object.keys(names);
-  const is_circular = required_scripts[joinPaths(requirer?.path ?? "", path)]?.is_running;
+  const is_circular = file?.is_running;
   const error2 = new Error(is_circular ? `"${path}" and this file import each other, so its "${missing}" isn't ready yet.` : `"${path}" doesn't export "${missing}".${all.length ? ` It exports ${all.slice(0, 10).join(", ")}${all.length > 10 ? ", ..." : ""}.` : ""}`);
   const begin = requirer?.meta.import_places?.[path]?.[missing];
   if (begin !== void 0) {
@@ -6647,6 +6653,7 @@ function run(jsx, path = `InlineJSX-${++lilact_default.eval_num}`, options = {})
     module.meta = {};
   }
   if (!options.isImported) addImport(module);
+  module.is_react = needsReactElements(module.code) || module.is_in_react && !importsOf(module.code).includes("lilact");
   const script = registerScript({
     path,
     code: module.code,
@@ -6660,7 +6667,7 @@ function run(jsx, path = `InlineJSX-${++lilact_default.eval_num}`, options = {})
       sourceURL: script.name,
       mappings: module.mappings,
       meta: module.meta,
-      factory: needsReactElements(module.code) ? "Lilact.foreign.createElement" : "createComponent",
+      factory: module.is_react ? "Lilact.foreign.createElement" : "createComponent",
       appendSourcemap: true,
       injectTraceLabels: true,
       produceCJS: true,
@@ -6984,7 +6991,7 @@ function locateSyntaxError(code, script) {
   };
   frame.hidden = true;
   document.documentElement.append(frame);
-  for (const target of [frame.contentWindow, window]) {
+  for (const target of frame.contentDocument ? [frame.contentWindow, window] : [window]) {
     if (location2) break;
     const element2 = target.document.createElement("script");
     element2.textContent = `${prefix2}${code}
@@ -7117,6 +7124,7 @@ __export(events_exports, {
   changeListener: () => changeListener,
   createSyntheticEvent: () => createSyntheticEvent,
   endChange: () => endChange,
+  isBeforeChange: () => isBeforeChange,
   releaseSyntheticEvent: () => releaseSyntheticEvent,
   wrapListener: () => wrapListener
 });
@@ -7233,12 +7241,32 @@ function flushSync(callback) {
   flushUpdates();
   return result;
 }
-async function act(callback) {
-  const result = await callback();
-  flushUpdates();
-  runPassiveEffects();
-  flushUpdates();
-  return result;
+var act_depth = 0;
+function act(callback) {
+  let result;
+  act_depth++;
+  try {
+    result = callback();
+  } finally {
+    act_depth--;
+  }
+  const is_async = isThenable(result);
+  if (!is_async && !act_depth) flushAll();
+  return (async () => {
+    const value = await result;
+    flushAll();
+    if (is_async) {
+      await new Promise((resolve) => NATIVE_TIMERS.setTimeout(resolve, 0));
+      flushAll();
+    }
+    return value;
+  })();
+}
+function flushAll() {
+  for (let i = 0; i < 25 && (lilact_default.update_set.size || waiting_effects.length); i++) {
+    flushUpdates();
+    runPassiveEffects();
+  }
 }
 var waiting_effects = [];
 var passive_timeout;
@@ -7715,7 +7743,13 @@ function addUrgentEvents(types, update) {
     globalThis.window?.addEventListener(type, update);
   }
 }
+function isBeforeChange({ type, target, defaultPrevented }) {
+  if (defaultPrevented || !["click", "input"].includes(type) || target.tagName !== "INPUT" || !["checkbox", "radio"].includes(target.type)) return false;
+  const { checked } = target[COMPONENT]?.[CORE].applied_props ?? {};
+  return checked == null ? target.type === "checkbox" : target.checked !== Boolean(checked);
+}
 function endChange(event) {
+  if (isBeforeChange(event)) return;
   flushUpdates();
   const field = event.composedPath()[0];
   if (isChange(event.type, field)) field?.[COMPONENT]?.[CORE].restoreField();
@@ -8107,7 +8141,7 @@ var ComponentCore = class _ComponentCore {
         if (is_same || this.isMemoized(next_props)) return must_pass && this.passOn();
       }
       const { entity, component } = this;
-      if (is_same) next_props = props;
+      if (is_same) next_props = this.is_react && component.constructor.defaultProps ? { ...props } : props;
       this.passContext();
       if (lilact_default.debug) this.checkPropTypes(next_props);
       if (!is_same) next_props = withDefaults(next_props, entity.defaultProps || component.constructor.defaultProps);
@@ -8488,6 +8522,7 @@ var ComponentCore = class _ComponentCore {
     const { element: element2 } = this;
     const given = value ?? defaultValue;
     const is_new = !previous;
+    if (is_new && this.entity === "textarea" && given) element2.value = element2.defaultValue = String(given).slice(0, maxLength);
     this.writeValue({ value: is_new ? given : value, maxLength });
     if (isGiven(given)) {
       const is_same = element2.type === "number" && isGiven(value) && Number(element2.value) === Number(value);
@@ -10516,7 +10551,7 @@ var clamp = function(v, min, max, size, splitterSize) {
 
 // .tmp/src/lilact.jsx
 var Lilact2 = {
-  VERSION: "1.4.10",
+  VERSION: "1.4.11",
   // it is replaced by the one of package.json, see build.mjs
   // Configuration
   // Shows the errors that are not caught in a dialog, and checks the PropTypes and the types of TypeScript. It can be changed at any time. It is on
@@ -10669,6 +10704,7 @@ export {
   id_num,
   insertion_effects,
   isAsync,
+  isBeforeChange,
   isClass,
   isEmpty,
   isError2 as isError,

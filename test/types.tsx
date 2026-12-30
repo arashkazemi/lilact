@@ -2,10 +2,17 @@
 import Lilact, {
 	Component, CSSTransition, PureComponent, StrictMode, ErrorBoundary, HashRouter, Link, NavLink, Outlet, Provider, Route, Routes, Spinner, SplitPane, Suspense, Transition, checkTypes, createContext,
 	Activity, Profiler, act, createRef, createRoot, flushSync, use, useEffectEvent, useFormStatus, useOptimistic, useSyncExternalStore, forwardRef, lazy, memo, pauseUpdates, render, useActionState, useCallback, useContext, useEffect, useImperativeHandle, useLocalStorage,
-	useMemo, useNavigate, useParams, useReducer, useRef, useSelector, useState, useTransition, type FC, type Node, type Ref,
+	emotion, type EmotionObject, useMemo, useNavigate, useParams, useReducer, useRef, useSelector, useState, useTransition, type FC, type Node, type Ref,
 } from "lilact";
 import { createStore } from "redux";
 import { css } from "@emotion/css";
+
+const boxed: EmotionObject = { color: "red", padding: [4, "1em"], "&:hover": { opacity: 0.5, "& > b": { "--gap": 2 } } };
+const names: string = emotion.cx("a", { b: true, c: undefined }, [emotion.css(boxed, false, emotion.css`color: ${"red"}; ${boxed}`), null], emotion.keyframes({ from: { top: 0 }, to: { top: 5 } }));
+emotion.injectGlobal`body { margin: ${0}; }`;
+emotion.cache.sheet.speedy(false);
+// @ts-expect-error a function isn't a style
+emotion.css(() => names);
 
 interface User { id: number; name: string; email?: string }
 type Action = { type: "add"; user: User } | { type: "remove"; id: number };

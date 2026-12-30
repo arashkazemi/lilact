@@ -1,42 +1,107 @@
 <!doctype html><meta charset="utf-8"><style>:root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif } body { margin: 0; padding: 20px }</style>
-<script type="importmap">{"imports":{"lilact":"./libraries/lilact.js","react":"./lilact/lilact.react.min.js","react-dom":"./lilact/lilact.react.min.js","react-dom/client":"./lilact/lilact.react.min.js","react/jsx-runtime":"./lilact/lilact.react.min.js"}}</script><div id="root"></div><script type="module">
+<div id="root"></div>
+<script type="text/plain" id="example">
 import Lilact from "lilact";
-const send = message => parent.postMessage({ lilactDoc: Number(window.name), ...message }, "*");
-const describe = error => ({ message: String(error?.message ?? error).split("\n")[0], line: error?.fileName === "example.tsx" ? error.lineNumber : undefined });
-const { name, entry } = {"name":"lilact"};
+const { send, page, settings: { name, entry, default_name, has_libraries } } = globalThis.liveExample;
+const wordsOf = text => { // a library that nobody has given
+	const missing = text.match(/Failed to load '.*?\/(?:@source|assets)\/(?:[^'@]*\/)?((?:@[\w.-]+\/)?\w[\w-]*)'/)?.[1];
+	return missing ? `The library ${missing} isn't given to the examples. Add it to "libraries" in lilact-doc.json, like "${missing}": "https://esm.sh/${missing}?external=react,react-dom".` : text;
+};
+const describe = error => {
+	const { message, fileName, lineNumber } = Lilact.traceError(error); // where it is thrown in the example
+	return { message: wordsOf(String(error?.message ?? message ?? error).split("\n")[0]), line: fileName === "example.tsx" ? lineNumber : undefined };
+};
 const root = Lilact.createRoot("#root");
-let code = "", failure;
+let code = "", sources = {}, failure;
 
 Lilact.debug = false;
+globalThis.process ??= { env: { NODE_ENV: "development" } }; // many packages ask for it, and their bundler gives it
 globalThis.render = element => { root.render(element); };
-Lilact.resolver = path => path === "example.tsx" ? code : undefined;
+Lilact.resolver = path => path === "example.tsx" ? code : path === "first.js" ? 'import "react"; import "react-dom";' : path.startsWith("/@source/") ? sources[path.slice(9)] : undefined;
 addEventListener("error", event => { event.preventDefault(); send({ error: failure = describe(event.error ?? event.message) }); });
 addEventListener("unhandledrejection", event => { event.preventDefault(); send({ error: failure = describe(event.reason) }); });
 new ResizeObserver(() => send({ height: document.documentElement.offsetHeight })).observe(document.documentElement);
 
-let turn = 0;
+// Many READMEs leave out the imports, or show only the inside of a component: some hooks and a return. What is missing is completed, on the first line.
+function completed(code) {
+	const isUsed = (x, code) => new RegExp(`(?<![\\w$.])${x.replaceAll("$", "\\$")}(?![\\w$])`).test(code);
+	const plain = code.replace(/\/\*[^]*?\*\/|^\s*\/\/.*/gm, ""), made = [...plain.matchAll(/\b(?:function\s*\*?|class|(?:const|let|var)\b[^=;]*|import\b[^;"']*)/g)].map(([x], i, all) => /^(?:function|class)/.test(x) ? `${x} ${plain.slice(all[i].index + x.length).match(/^\s*[\w$]*/)[0]}` : x).join(" ");
+	const isMissing = x => /^[A-Za-z_$][\w$]*$/.test(x) && isUsed(x, plain) && !isUsed(x, made);
+
+	const own = Lilact.importObjectPaths[name], from = is_react ? "react" : "lilact", imports = [];
+	if (is_react) imports.push('import "react"'); // so its elements are the ones of React
+	if (is_react && isMissing("React")) imports.push('import * as React from "react"');
+	if (default_name && own?.default && isMissing(default_name) && !(default_name in own)) imports.push(`import ${default_name} from ${JSON.stringify(name)}`);
+	for (const [x, names] of [[name, Object.keys(own ?? {}).filter(x => x !== "default")], [from, Object.keys(Lilact).filter(x => /^use[A-Z]/.test(x) && !(x in (own ?? {})))]]) {
+		const missing = names.filter(isMissing);
+		if (missing.length) imports.push(`import { ${missing.join(", ")} } from ${JSON.stringify(x)}`);
+	}
+	const begin = imports.map(x => `${x}; `).join("");
+	if (!/^return\b/m.test(code)) return begin + code;
+	const [head] = /^(?:\s+|\/\/.*|\/\*[^]*?\*\/|import\b[^;"']*["'][^"'\n]*["'];?)*/.exec(code);
+	return `${begin}${head}; export default function Example() { ${code.slice(head.length)}\n}`;
+}
+
+let turn = 0, is_react = false;
 addEventListener("message", async ({ data, source }) => {
-	if (source !== parent) return;
+	if (source !== page) return;
 	if (data.scheme) document.documentElement.style.colorScheme = data.scheme;
 	if (data.code === undefined) return;
 	const own = ++turn;
 	try {
-		if (entry && !Lilact.importObjectPaths[name] && data.code.includes(name)) { // the package that is documented
-			const path = new URL("source/", location.href).href + entry;
-			await Lilact.require(path, { isLazy: true });
-			Lilact.importObjectPaths[name] = Lilact.require(path);
+		if (has_libraries) await Lilact.require("first.js", { isLazy: true }); // some of them need it as soon as they are loaded
+		if (data.sources && !Lilact.importObjectPaths[name]) { // the package that is documented
+			({ sources } = data);
+			is_react = Object.values(sources).some(x => /\bfrom\s*["']react["']/.test(x));
+			await Lilact.require(`/@source/${entry}`, { isLazy: true });
+			Lilact.importObjectPaths[name] = Lilact.require(`/@source/${entry}`);
 		}
 		if (own !== turn) return;
-		code = data.code;
+		code = completed(data.code);
 		failure = undefined;
 		const value = await Lilact.require("example.tsx", { isLazy: true, forceReload: true });
 		if (own !== turn) return;
 		if (typeof value === "function") root.render(Lilact.createElement(value));
 		else if (value !== undefined && value !== null && typeof value !== "object" || value?.entity || value?.$$typeof || Array.isArray(value)) root.render(value);
 		await Lilact.act(() => {});
-		if (!failure) send({ error: null });
+		if (!failure) send({ error: null, text: document.body.innerText.slice(0, 4000) });
 	}
 	catch (error) { if (own === turn) send({ error: describe(error) }); }
 });
 send({ ready: true });
+</script>
+<script>
+{
+	// Where the editor is, the frame is closed: it can't reach the page, its storage or its server. So the page gives it what it needs.
+	const is_tried = window.name.startsWith("try-"), page = is_tried ? parent.parent : parent;
+	if (is_tried) { // an example that nobody has read yet can't send anything away
+		const { from } = JSON.parse(decodeURIComponent(location.hash.slice(1)) || "{}"), sources = (from ?? []).join(" ");
+		document.head.append(Object.assign(document.createElement("meta"), { httpEquiv: "Content-Security-Policy", content: `default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob: data: ${sources}; connect-src blob: data: ${sources}; style-src 'unsafe-inline' ${sources}; img-src blob: data:; media-src blob: data:; font-src blob: data:; worker-src blob:` }));
+		delete window.RTCPeerConnection;
+		delete window.webkitRTCPeerConnection;
+	}
+	const send = message => parent.postMessage({ lilactDoc: Number(window.name), ...message }, "*");
+	for (const name of ["localStorage", "sessionStorage"]) try { window[name]; } catch { // an example that uses them should still run
+		const kept = new Map, own = {
+			getItem: x => kept.get(String(x)) ?? null, setItem: (x, value) => { kept.set(String(x), String(value)); }, removeItem: x => { kept.delete(String(x)); },
+			clear: () => kept.clear(), key: i => [...kept.keys()][i] ?? null,
+		};
+		const value = new Proxy(own, {
+			get: (_, x) => x === "length" ? kept.size : own[x] ?? kept.get(x), set: (_, x, value) => (kept.set(x, String(value)), true), deleteProperty: (_, x) => (kept.delete(x), true),
+			has: (_, x) => x in own || kept.has(x), ownKeys: () => [...kept.keys()], getOwnPropertyDescriptor: (_, x) => kept.has(x) ? { value: kept.get(x), enumerable: true, configurable: true, writable: true } : undefined,
+		});
+		Object.defineProperty(window, name, { value });
+	}
+	addEventListener("message", function begin({ data, source }) {
+		if (source !== page || !data.modules) return;
+		removeEventListener("message", begin);
+		globalThis.liveExample = { send, page, settings: data.settings };
+		const addresses = new Map; // two names can stand for the same file, and it should run once
+		const addressOf = ({ url, text }) => { if (text === undefined) return url; if (!addresses.has(url)) addresses.set(url, URL.createObjectURL(new Blob([text], { type: "text/javascript" }))); return addresses.get(url); };
+		const add = (type, textContent) => document.body.append(Object.assign(document.createElement("script"), { type, textContent }));
+		add("importmap", JSON.stringify({ imports: Object.fromEntries(Object.entries(data.modules).map(([x, module]) => [x, addressOf(module)])) }));
+		add("module", document.getElementById("example").textContent);
+	});
+	send({ begins: true });
+}
 </script>

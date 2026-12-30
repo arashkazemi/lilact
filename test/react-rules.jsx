@@ -362,4 +362,23 @@ export const rules = {
 		button.focus();
 		send(button, "keyup");
 	},
+
+	// react-select finds out by this if it is drawn by its parent
+	async "classes: the props are a new object in every render only with defaultProps"({ draw, log }) {
+		let own;
+		const make = defaultProps => class extends Component {
+			static defaultProps = defaultProps;
+			state = { seen: undefined };
+			static getDerivedStateFromProps(props, { seen }) { log("same", props === seen, props.b); return { seen: props }; }
+			componentDidUpdate(previous) { log("previous", previous === this.props); }
+			render() { own = this; return this.props.a; }
+		};
+		for (const Part of [make(undefined), make({ b: 1 })]) {
+			const element = <Part a="x"/>;
+			await draw(element);
+			own.setState({ n: 1 });
+			await draw(element);
+			await draw(<Part a="x"/>);
+		}
+	},
 };

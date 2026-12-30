@@ -305,7 +305,8 @@ export function locateSyntaxError(code, script) {
 
 	// The frame hides the event from the listeners of the page, but Safari only gives the line in the page itself,
 	// where the capturing listeners are called first.
-	for (const target of [frame.contentWindow, window]) {
+	// In a closed frame (sandbox), the inner one can't be reached.
+	for (const target of frame.contentDocument ? [frame.contentWindow, window] : [window]) {
 		if (location) break;
 
 		const element = target.document.createElement("script");

@@ -86,7 +86,7 @@ function search(items, query, kind = "", limit = 40) {
 
 /* What moves in the pages: the search, the colors, the index at the side. It works without a server, also from a disk. */
 {
-	const root = document.documentElement.dataset.root ?? "";
+	const root = new URL(document.documentElement.dataset.root || "./", location.href).href; // the editor can go to another page without loading it
 	const $ = (selector, from = document) => from.querySelector(selector);
 	const $$ = (selector, from = document) => [...from.querySelectorAll(selector)];
 	const isNarrow = () => matchMedia("(max-width: 960px)").matches;
@@ -114,16 +114,20 @@ function search(items, query, kind = "", limit = 40) {
 	if (current && current.offsetTop > sidebar.clientHeight * 0.7) sidebar.scrollTop = current.offsetTop - sidebar.clientHeight / 3;
 
 	// What is being read, in both of the indexes
-	const contents = $(".contents");
-	const links = new Map;
-	for (const x of $$(".contents a, #sidebar .entry-link")) {
-		const url = new URL(x.href);
-		if (url.pathname !== location.pathname) continue;
-		const id = decodeURIComponent(url.hash.slice(1));
-		links.set(id, [...links.get(id) ?? [], x]);
-	}
-	const targets = [...links.keys()].map(x => document.getElementById(x)).filter(Boolean).sort((a, b) => a.compareDocumentPosition(b) & 4 ? -1 : 1);
-	let marked;
+	let contents, links, targets, marked;
+	const follow = () => {
+		contents = $(".contents");
+		links = new Map;
+		marked = undefined;
+		for (const x of $$(".contents a, #sidebar .entry-link")) {
+			const url = new URL(x.href);
+			if (url.pathname !== location.pathname) continue;
+			const id = decodeURIComponent(url.hash.slice(1));
+			links.set(id, [...links.get(id) ?? [], x]);
+		}
+		targets = [...links.keys()].map(x => document.getElementById(x)).filter(Boolean).sort((a, b) => a.compareDocumentPosition(b) & 4 ? -1 : 1);
+		mark();
+	};
 	const mark = () => {
 		const line = innerHeight * 0.3;
 		let now = targets[0];
@@ -137,11 +141,10 @@ function search(items, query, kind = "", limit = 40) {
 			if (contents?.contains(x) && contents.scrollHeight > contents.clientHeight) contents.scrollTop = x.offsetTop - contents.clientHeight / 2;
 		}
 	};
-	if (targets.length) {
-		let is_waiting = false;
-		addEventListener("scroll", () => { if (!is_waiting) { is_waiting = true; requestAnimationFrame(() => { is_waiting = false; mark(); }); } }, { passive: true });
-		mark();
-	}
+	let is_waiting = false;
+	addEventListener("scroll", () => { if (!is_waiting) { is_waiting = true; requestAnimationFrame(() => { is_waiting = false; mark(); }); } }, { passive: true });
+	follow();
+	globalThis.lilactDoc = { follow }; // for the editor, that changes the page
 
 	// Copying a code
 	addEventListener("click", async event => {
@@ -274,6 +277,21 @@ function search(items, query, kind = "", limit = 40) {
 
 	// Browsers don't run modules from a disk
 	if (location.protocol === "file:") for (const x of document.querySelectorAll("[data-live]")) x.insertAdjacentHTML("beforeend", "<p class=\"problem hint\">This example runs when the page comes from a server, like the one of <code>npx lilact-doc --watch</code>.</p>");
+
+	// The editor, if it is turned on. It is only loaded when it is used, or if something that was written waits here.
+	const { edit, token } = document.documentElement.dataset;
+	if (edit && location.protocol !== "file:") {
+		const start = is_asked => import("./editor.js").then(x => x.startEditing({ kind: edit, token, is_asked }));
+		const has_drafts = (() => { try { return localStorage.getItem(`lilact-doc-edits:${root}`); } catch {} })();
+		if (edit === "server" || has_drafts) start(false);
+		else {
+			const button = document.createElement("button");
+			Object.assign(button, { type: "button", className: "round pen", innerHTML: "<svg class=\"icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 20l1-4L16.5 4.5l3 3L8 19zM14 7l3 3\"/></svg>" });
+			button.setAttribute("aria-label", "Edit");
+			$(".tools")?.prepend(button);
+			button.addEventListener("click", async () => { button.disabled = true; try { await start(true); button.remove(); } catch (error) { console.error(error); button.disabled = false; } });
+		}
+	}
 
 	// Reading without a connection
 	if ("serviceWorker" in navigator && $("link[rel=manifest]") && (location.protocol === "https:" || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) ) {

@@ -50,7 +50,7 @@ import Lilact from './lilact.jsx';
 import { ComponentCore, ElementCore, ROOT_ENTITY, inTreeOrder, markPath, renderCores, rootOf, throwAll } from './core.jsx';
 
 import { CORE, COMPONENT, MEMOIZED, SLOTS } from "./symbols.jsx"
-import { shallowEqual, isSameProps } from "./misc.jsx"
+import { isSameProps, isThenable, shallowEqual } from "./misc.jsx"
 import { attempt, passive_removals } from "./effects.jsx"
 
 
@@ -195,24 +195,48 @@ export function flushSync(callback)
 	return result;
 }
 
+let act_depth = 0;
+
 /**
- * Calls a function, and waits until its updates are drawn and their effects are run. It is for the tests.
+ * Calls a function, draws its updates, and runs their effects. It is for the tests, and it is what the Testing Library uses.
+ *
+ * If the function isn't asynchronous, everything is drawn when `act` returns. What throws while it is drawn is thrown by `act`.
  *
  * @param {Function} callback - It can be asynchronous.
  * @returns {Promise} What the function returns.
  *
  * @example
- * await act(() => button.click());
+ * act(() => button.click());
+ * await act(async () => { await save(); });
  */
-export async function act(callback)
+export function act(callback)
 {
-	const result = await callback();
+	let result;
+	act_depth++;
+	try { result = callback(); }
+	finally { act_depth--; }
 
-	flushUpdates();
-	runPassiveEffects();
-	flushUpdates();
+	const is_async = isThenable(result);
+	if(!is_async && !act_depth) flushAll(); // the outer one draws what the inner ones change
 
-	return result;
+	return (async()=>{
+		const value = await result;
+		flushAll();
+		if(is_async) {
+			await new Promise(resolve=>NATIVE_TIMERS.setTimeout(resolve, 0)); // for the promises that the updates wait for
+			flushAll();
+		}
+		return value;
+	})();
+}
+
+// The effects can request new updates, and these can have effects.
+function flushAll()
+{
+	for(let i=0; i<25 && (Lilact.update_set.size || waiting_effects.length); i++) {
+		flushUpdates();
+		runPassiveEffects();
+	}
 }
 
 const waiting_effects = [];
@@ -549,11 +573,8 @@ export class HTMLComponent extends Component
  * // Or accept a selector string
  * const app2 = new RootComponent('#app', { children: [...] })
  *
- * @param {HTMLElement|string} rootElement - Root HTML element (or a selector string resolved via `document.querySelector`).
+ * @param {HTMLElement|string} element - Root HTML element (or a selector string resolved via `document.querySelector`).
  * @param {Object} props - Root props used to configure how children are provided and attached (typically includes `props.children`).
- *
- * @property {HTMLElement|string} rootElement - The root element reference (or tag/type/selector depending on how you pass it in).
- * @property {Object} props - Root props used to build/receive children.
  */
 
 export class RootComponent extends HTMLComponent

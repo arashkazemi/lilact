@@ -191,7 +191,7 @@ export const cases = {
 		const App = () => {
 			const [n, setN] = useState(0);
 			const [list, setList] = useState([1]);
-			useEffect(() => { setN(5); setList(x => x); });
+			useLayoutEffect(() => { setN(5); setList(x => x); }); // before the page is looked at
 			useEffect(() => { log(`effect ${n}`); });
 			return <p>{n}{list}</p>;
 		};

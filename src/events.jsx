@@ -108,8 +108,19 @@ export function addUrgentEvents(types, update) {
 	}
 }
 
+/**
+ * @ignore The change event of a checkbox or a radio comes right after its click and its input event. It is lost if what these have requested is
+ * drawn before it, as the field shows its older choice again. As in React, they all belong to the same update.
+ */
+export function isBeforeChange({ type, target, defaultPrevented }) {
+	if (defaultPrevented || !["click", "input"].includes(type) || target.tagName !== "INPUT" || !["checkbox", "radio"].includes(target.type)) return false;
+	const { checked } = target[COMPONENT]?.[CORE].applied_props ?? {};
+	return checked == null ? target.type === "checkbox" : target.checked !== Boolean(checked); // a radio that was already chosen has no change
+}
+
 /** @ignore Makes the updates of a field that is changed by the user. If they don't accept the change, it is undone. */
 export function endChange(event) {
+	if (isBeforeChange(event)) return;
 	flushUpdates();
 
 	const field = event.composedPath()[0];

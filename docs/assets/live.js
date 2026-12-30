@@ -49,11 +49,11 @@ function highlightHTML(code) {
 	const result = [];
 	for (const part of code.split(/(<!--[^]*?-->|<(script|style)\b[^>]*>[^]*?<\/\2>|<\/?[a-zA-Z][^>]*>)/gi).filter((x, i) => i % 3 !== 2 && x)) {
 		if (part.startsWith("<!--")) result.push({ text: part, kind: "comment" });
-		else if (/^<(?:script|style)\b/i.test(part)) {
+		else if (/^<(script|style)\b[^>]*>[^]*<\/\1>$/i.test(part)) {
 			const [, open, inner, close] = part.match(/^(<[^>]*>)([^]*)(<\/[^>]*>)$/);
 			result.push(...tagOf(open), ...highlight(inner, /^<style/i.test(open) ? "css" : /json|importmap/.test(open) ? "json" : "js"), ...tagOf(close));
 		}
-		else if (/^<\/?[a-zA-Z]/.test(part)) result.push(...tagOf(part));
+		else if (/^<\/?[a-zA-Z][\w:.-]*[^>]*>$/.test(part)) result.push(...tagOf(part));
 		else result.push({ text: part });
 	}
 	return result;
@@ -173,6 +173,27 @@ function joined(tokens) {
 */
 
 const page = new URL("live.html", import.meta.url).href;
+const { imports, sources, name, entry, names, default_name } = {"imports":{"lilact":"./libraries/lilact.js","react":"./lilact/lilact.react.min.js","react-dom":"./lilact/lilact.react.min.js","react-dom/client":"./lilact/lilact.react.min.js","react/jsx-runtime":"./lilact/lilact.react.min.js"},"name":"lilact","sources":[],"names":["PureComponent","HTMLComponent","flushSync","act","createComponent","createRoot","createPortal","cloneComponent","cloneElement","render","pauseUpdates","resumeUpdates","memo","createElement","Component","RootComponent","useHook","useState","useCallback","useContext","useSyncExternalStore","useId","useTransition","useLocalStorage","useRef","useLayoutEffect","useEffect","useInsertionEffect","useMemo","useActionState","useReducer","useDeferredValue","useImperativeHandle","useDebugValue","useOptimistic","useFormStatus","useEffectEvent","createContext","use","startTransition","StrictMode","Profiler","Activity","Portal","isValidComponent","isValidElement","findDOMNode","Fragment","createRef","forwardRef","getComponentUnderPointer","isEmpty","shallowEqual","deepEqual","isClass","isAsync","isThenable","isError","toBool","Children","Spinner","ErrorBoundary","Suspense","DragHandle","SplitPane","Transition","CSSTransition","SwitchTransition","TransitionGroup","HashRouter","Link","NavLink","Route","Routes","useLocation","useNavigate","useParams","Outlet","Provider","useStore","useDispatch","useSelector","connect","combineReducers","resetTimers","pauseTimers","resumeTimers","setTimeout","setInterval","clearTimeout","clearInterval","grabTimers","releaseTimers","timeoutPromise","animationFramePromise","require","run","lazy","runScripts","asError","traceError","globalErrorHandler","error","checkTypes","typeErrorHandler"]}; // only these files are given to a frame, whatever it asks for
+
+const settings = { name, entry, default_name, has_libraries: Object.keys(imports).length > 5 };
+const textOf = path => fetch(new URL(path, import.meta.url)).then(x => { if (!x.ok) throw new Error(`${path} can't be loaded.`); return x.text(); });
+let loaded, package_sources;
+const loadModules = () => loaded ??= Promise.all(Object.entries(imports).map(async ([x, url]) => [x, { url, text: /^https?:/.test(url) ? undefined : await textOf(url) }])).then(Object.fromEntries);
+const loadSources = code => entry && (code.includes(name) || names.some(x => code.includes(x))) ? package_sources ??= Promise.all(sources.map(async x => [x, await textOf(`source/${x}`)])).then(Object.fromEntries) : undefined;
+
+/**
+ * Makes a frame for an example. Where the page can be edited, the frame is closed: what runs in it can't read what the page keeps, and
+ * can't ask the server for anything.
+ */
+function makeFrame(id, title) {
+	const view = Object.assign(document.createElement("iframe"), { title, name: String(id), src: page });
+	if (document.documentElement.dataset.edit !== undefined) view.setAttribute("sandbox", "allow-scripts allow-forms allow-modals allow-popups");
+	return view;
+}
+async function run(view, code) {
+	const sources = await loadSources(code);
+	view.contentWindow?.postMessage({ scheme: schemeNow(), code, sources }, "*");
+}
 
 const boxes = new Map;
 const schemeNow = () => document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
@@ -181,7 +202,8 @@ new MutationObserver(() => { for (const x of boxes.values()) x.view.contentWindo
 addEventListener("message", ({ data, source }) => {
 	const box = boxes.get(data?.lilactDoc);
 	if (!box || source !== box.view.contentWindow) return;
-	if (data.ready) { source.postMessage({ scheme: schemeNow(), code: box.input.value }, "*"); }
+	if (data.begins) loadModules().then(modules => source.postMessage({ modules, settings }, "*"), error => { box.problem.textContent = error.message; box.problem.hidden = false; });
+	if (data.ready) run(box.view, box.input.value);
 	if (data.height !== undefined) box.view.style.height = `${Math.min(1200, data.height)}px`;
 	if (data.error !== undefined) {
 		box.problem.textContent = data.error ? `${data.error.message}${data.error.line !== undefined ? ` (line ${data.error.line + 1})` : ""}` : "";
@@ -199,7 +221,7 @@ function start(element) {
 	const shown = own_code.querySelector("pre code");
 	const code = shown.textContent.replace(/\n$/, "");
 
-	const view = Object.assign(document.createElement("iframe"), { title: "The result of the example", name: String(id), src: page });
+	const view = makeFrame(id, "The result of the example");
 	const problem = Object.assign(document.createElement("p"), { className: "problem", hidden: true });
 	problem.setAttribute("role", "status");
 	const input = Object.assign(document.createElement("textarea"), { value: code, rows: 1, spellcheck: false, autocapitalize: "off", autocomplete: "off", readOnly: options.includes("fixed") });
@@ -218,7 +240,7 @@ function start(element) {
 	input.addEventListener("input", () => {
 		shown.innerHTML = `${colored(input.value, language)}\n`;
 		clearTimeout(timeout);
-		timeout = setTimeout(() => view.contentWindow.postMessage({ code: input.value }, "*"), 250);
+		timeout = setTimeout(() => run(view, input.value), 250);
 	});
 	input.addEventListener("keydown", event => {
 		if (event.key === "Escape") { is_leaving = true; return; }
@@ -236,4 +258,41 @@ function start(element) {
 const observer = new IntersectionObserver(entries => {
 	for (const x of entries) if (x.isIntersecting) { observer.unobserve(x.target); start(x.target); }
 }, { rootMargin: "400px" });
-for (const x of document.querySelectorAll("[data-live]")) observer.observe(x);
+const watch = from => { for (const x of from.querySelectorAll("[data-live]:not(.is-running)")) observer.observe(x); };
+watch(document);
+
+/**
+ * Runs an example without showing it, for the editor. Gives its text, or what is wrong.
+ *
+ * The example can come from an assistant, so it can't send anything away: its frame loads only what the options `imports` have, and as
+ * it is inside of a second frame, whose policy allows only live.html, it can't leave for another address either.
+ */
+function tryExample(code, { signal, time = 15000 } = {}) {
+	return new Promise(resolve => {
+		const from = [...new Set(Object.values(imports).filter(x => /^https?:/.test(x)).map(x => new URL(x).origin))];
+		const outer = Object.assign(document.createElement("iframe"), { title: "", tabIndex: -1, srcdoc: `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src ${page.replace(/[;,"'&<\s]/g, encodeURIComponent)}">` });
+		Object.assign(outer.style, { position: "fixed", left: "-2000px", top: 0, width: "800px", height: "600px", border: 0, visibility: "hidden" });
+		outer.setAttribute("aria-hidden", "true");
+		let view;
+		const finish = result => { clearTimeout(timeout); outer.remove(); resolve(result); };
+		const listen = ({ data, source }) => {
+			if (!view || source !== view.contentWindow || !data) return;
+			if (data.begins) loadModules().then(modules => source.postMessage({ modules, settings }, "*"), error => finish({ error: { message: error.message } }));
+			if (data.ready) run(view, code).catch(error => finish({ error: { message: error.message } }));
+			if (data.error) finish({ error: { message: String(data.error.message).slice(0, 500), line: Number.isInteger(data.error.line) ? data.error.line : undefined } });
+			else if (data.error === null) setTimeout(finish, 150, { text: String(data.text ?? "") }); // an effect can still fail
+		};
+		const timeout = setTimeout(finish, time, { error: { message: "It didn't finish." } });
+		signal?.addEventListener("abort", () => finish({ error: { message: "It was stopped." } }));
+		outer.addEventListener("load", () => {
+			if (view) return;
+			outer.contentWindow.addEventListener("message", listen);
+			view = outer.contentDocument.createElement("iframe");
+			view.setAttribute("sandbox", "allow-scripts");
+			Object.assign(view, { name: `try-${crypto.randomUUID()}`, width: 800, height: 600, src: `${page}#${encodeURIComponent(JSON.stringify({ from }))}` });
+			outer.contentDocument.body.append(view);
+		});
+		document.body.append(outer);
+	});
+}
+globalThis.lilactDocLive = { watch, tryExample }; // for the editor

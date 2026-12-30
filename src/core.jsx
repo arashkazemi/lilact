@@ -439,8 +439,8 @@ export class ComponentCore
 
 			const { entity, component } = this;
 
-			// as in React, it is the same object if nothing is given again
-			if(is_same) next_props = props;
+			// as in React, it is the same object if nothing is given again, but not in a class that has default ones. react-select looks at this.
+			if(is_same) next_props = this.is_react && component.constructor.defaultProps? { ...props } : props;
 
 			this.passContext();
 
@@ -966,6 +966,8 @@ export class ComponentCore
 		const given = value ?? defaultValue;
 		const is_new = !previous;
 
+		// a new textarea has its caret at the beginning, as in React
+		if(is_new && this.entity==="textarea" && given) element.value = element.defaultValue = String(given).slice(0, maxLength);
 		this.writeValue({ value: is_new? given : value, maxLength });
 
 		if(isGiven(given)) {

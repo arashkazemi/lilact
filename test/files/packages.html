@@ -10,9 +10,15 @@
 	document.write(`<script type="module" src="${lilact}"><\/script>`);
 </script>
 <script type="module">
-	Lilact.resolver = path => path === "known" ? `export const name = "of the resolver";` : undefined;
 	Lilact.debug = false; // the test receives the error itself
 	Lilact.importObjectPaths.given = { name: "given" };
+	Lilact.resolver = path => ({
+		known: `export const name = "of the resolver";`,
+		"in-react.jsx": `import { Deep } from "in-react-too.jsx"; export const element = <p>{<Deep/>}</p>;`,
+		"in-react-too.jsx": `export const Deep = () => null; export const deep = <Deep/>;`,
+		"in-lilact.jsx": `import { lazy } from "lilact"; export const element = <p/>;`,
+		"alone.jsx": `export const element = <p/>;`,
+	})[path];
 </script>
 <div id="react"></div>
 <div id="lilact"></div>
@@ -28,6 +34,10 @@
 	};
 	createRoot(document.getElementById("react")).render(<><App/><b>b</b></>);
 	list.push(Slot === Same);
+
+	// what a file of React imports has its elements too, if it isn't made for Lilact
+	const isOfReact = x => typeof x.$$typeof === "symbol" && x.type !== undefined;
+	list.push([require("in-react.jsx").element, require("in-react-too.jsx").deep, require("in-lilact.jsx").element].map(isOfReact).join());
 </script>
 <script type="text/jsx">
 	import { lazy, render, Suspense } from "lilact";
@@ -37,6 +47,7 @@
 
 	const Later = lazy(() => require("parts/later.jsx"));
 	render(<Suspense fallback="wait"><Later/></Suspense>, document.getElementById("lilact"));
+	list.push("$$typeof" in require("alone.jsx").element);
 	list.push(isElement(<p/>) && "$$typeof" in <p/>, name, given); // it imports lilact, so it makes the elements of Lilact
 </script>
 <script type="text/jsx">

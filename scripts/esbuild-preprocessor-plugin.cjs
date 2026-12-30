@@ -4,6 +4,8 @@ const { transpileJSX } = require("../src/jsx.js");
 const { parseTypeScript } = require("../src/typescript.js");
 const { findTypeErrors, lilactTypes } = require("../src/typecheck.js");
 
+const EMOTION = "cache, css, cx, flush, getRegisteredStyles, hydrate, injectGlobal, keyframes, merge, sheet";
+
 const isTypeScript = file => /\.tsx?$/.test(file) && !/\.d\.ts$/.test(file);
 
 // Checks the types of the TypeScript files of the bundle, as esbuild messages. The files are kept as { code, tree }.
@@ -38,6 +40,14 @@ function createLilactJsxPlugin({ mode, factory }) {
     name: "lilact-transpile-jsx",
     setup(build) {
       const files = new Map;
+
+      // Emotion is already in Lilact. What the packages import is their own one
+      build.onResolve({ filter: /^@emotion\/css$/ }, ({ importer, namespace }) =>
+        namespace === "file" && !/[\\/]node_modules[\\/]/.test(importer) ? { path: "@emotion/css", namespace: "lilact-emotion" } : undefined);
+      build.onLoad({ filter: /.*/, namespace: "lilact-emotion" }, () => ({
+        contents: `import { emotion } from "lilact"; export const { ${EMOTION} } = emotion;`,
+        resolveDir: build.initialOptions.absWorkingDir ?? process.cwd(),
+      }));
 
       build.onStart(() => files.clear());
 

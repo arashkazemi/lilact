@@ -3,6 +3,7 @@
 	component, and what is done with it.
 */
 import React, { Component, Suspense, createContext, use, useContext, useEffect, useReducer, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Menu from "@radix-ui/react-dropdown-menu";
@@ -117,6 +118,46 @@ const kits = {
 		}, [count]);
 		return <section onClick={() => see(x => `${x} parent ${count}`)}><button id="more" onClick={() => setCount(x => x + 1)}>more</button><p>{seen}</p></section>;
 	}, [["click", "#more"], ["click", "#more"], ["click", "p"]]],
+
+	"events: a click that changes a state, before the change of a checkbox or a radio": [() => {
+		const [value, choose] = useState("a"), [is_on, turn] = useState(false), [rating, rate] = useState(2);
+		const [log, setLog] = useState([]);
+		const say = x => setLog(list => [...list, x]);
+		return <div onClick={() => say("parent")}>
+			{["a", "b"].map(x => <label key={x} id={x}><input type="radio" name="one" checked={value === x} onClick={() => say(`click ${value}`)} onChange={() => { say(`change ${value}`); choose(x); }}/>{x}</label>)}
+			<label id="on"><input type="checkbox" checked={is_on} onClick={event => { event.stopPropagation(); say("on"); }} onChange={event => { say(event.target.checked); turn(event.target.checked); }}/></label>
+			<label id="kept"><input type="checkbox" checked={false} onClick={() => say("kept")} onChange={() => {}}/></label>
+			<label id="free"><input type="checkbox" onClick={() => say("free")} onChange={event => say(event.target.checked)}/></label>
+			{[1, 2, 3].map(x => <label key={x} id={`star${x}`}><input type="radio" name="star" checked={rating === x} onClick={() => { if (rating === x) rate(null); }} onChange={() => rate(x)}/></label>)}
+			<p>{log.join(" ")}. {value} {String(is_on)} {rating}</p>
+			<button id="state" onClick={() => say([...document.querySelectorAll("input")].map(x => Number(x.checked)).join(""))}/>
+		</div>;
+	}, ["#b", "#state", "#b", "#a", "#on", "#state", "#on", "#kept", "#state", "#free", "#free", "#star3", "#state", "#star3", "#state", "#star1", "#state"].map(x => ["click", x])],
+
+	"events: a parent of a portal can stop them before the document": [() => {
+		const [log, setLog] = useState([]), [inner, setInner] = useState(null);
+		const say = x => setLog(list => [...list, x]);
+		useEffect(() => {
+			const tell = event => { if (event.target.closest("[data-far]")) say(`document ${event.type}`); };
+			for (const x of ["click", "keydown"]) document.addEventListener(x, tell);
+			return () => { for (const x of ["click", "keydown"]) document.removeEventListener(x, tell); };
+		}, []);
+		return <section onClick={() => say("outer")} onKeyDown={event => { say("key"); event.stopPropagation(); }}>
+			{createPortal(<div data-far="" onClick={() => say("far")}>
+				<button id="far">far</button><div ref={setInner}/>
+				<div onClick={event => { say("stopped"); event.stopPropagation(); }}>{inner && createPortal(<button id="inner" onClick={() => say("inner")}>inner</button>, inner)}</div>
+			</div>, document.body)}
+			<p>{log.join(" ")}</p>
+		</section>;
+	}, [["click", "#far"], ["press", "k"], ["click", "#inner"], ["press", "k"]]],
+
+	"fields: where the caret begins": [() => {
+		const [log, setLog] = useState("");
+		return <>
+			<textarea defaultValue={"one\ntwo"}/><textarea value="abc" readOnly/><input defaultValue="abc"/><input value="abc" readOnly/>
+			<button id="go" onClick={() => setLog([...document.querySelectorAll("input, textarea")].map(x => { x.focus(); return x.selectionStart; }).join())}>{log}</button>
+		</>;
+	}, [["click", "#go"]]],
 };
 
 function Fading({ children, ...props })

@@ -2,7 +2,6 @@
 
 import * as reduxModule from "redux";
 import type { Action, Dispatch as ReduxDispatch, Store, UnknownAction } from "redux";
-import * as emotionModule from "@emotion/css";
 
 export {};
 
@@ -176,7 +175,26 @@ export function useParams<T extends Record<string, string | undefined> = Record<
 // Redux and Emotion
 
 export const redux: typeof reduxModule;
-export const emotion: typeof emotionModule;
+export type EmotionClass = string | boolean | null | undefined | { [name: string]: boolean | null | undefined } | EmotionClass[];
+export type EmotionStyle = string | number | boolean | null | undefined | EmotionObject | readonly EmotionStyle[];
+/** The names of the styles, and the selectors with their own styles, like `"&:hover"`. */
+export type EmotionObject = { [name: string]: EmotionStyle } & { [K in keyof CSSProperties]?: EmotionStyle };
+type EmotionTag<T> = { (template: TemplateStringsArray, ...values: EmotionStyle[]): T; (...styles: EmotionStyle[]): T };
+export interface EmotionSheet { key: string; nonce?: string; container: globalThis.Node; tags: HTMLStyleElement[]; insert(rule: string): void; hydrate(tags: HTMLStyleElement[]): void; flush(): void; speedy(value: boolean): void; [name: string]: any }
+
+/** `@emotion/css`, as it is included in Lilact. */
+export const emotion: {
+	css: EmotionTag<string>;
+	keyframes: EmotionTag<string>;
+	injectGlobal: EmotionTag<void>;
+	cx(...names: EmotionClass[]): string;
+	merge(names: string): string;
+	getRegisteredStyles(registered: string[], names: string): string;
+	hydrate(ids: string[]): void;
+	flush(): void;
+	sheet: EmotionSheet;
+	cache: { key: string; nonce?: string; sheet: EmotionSheet; inserted: Record<string, string | true | undefined>; registered: Record<string, string | undefined>; insert(...values: any[]): any; compat?: true };
+};
 export const Provider: FC<{ store: Store<any, any>; children?: Node }>;
 export function useStore<S = any, A extends Action = UnknownAction>(): Store<S, A>;
 export function useDispatch(): ReduxDispatch<any>;

@@ -1,5 +1,38 @@
 # Changes
 
+## 1.4.11
+
+The own tests of seven packages (`vaul`, `sonner`, `cmdk`, `input-otp`, `react-hot-toast`, `react-use-measure` and `react-textarea-autosize`) give the
+same results with `Lilact` as with React, from their built files and from their source. The 370 UI libraries were also used in random ways, by thousands
+of clicks, keys and drags.
+
+- The command `lilact-doc` comes with Lilact, for the documentation of a package that uses it.
+- Lilact doesn't install `@emotion/css` anymore, as it is already included in its files. This makes the installation about 10 MB smaller. `lilact-bundler`
+  uses the included one, so it isn't in a bundle twice. **If you import `@emotion/css` by its name with Vite, webpack or in TypeScript**, run
+  `npm i @emotion/css` once, or use `import { emotion } from "lilact"`.
+- `act` draws everything before it returns, as in React. So the [Testing Library](README.md#the-testing-library) works with Lilact.
+
+**Checkboxes, radios and text areas**
+
+- The choice of a controlled checkbox or radio was lost if `onClick` also changed a state. This was the case in `Lilact` and in `lilact/react`.
+- The caret of a new textarea is at the beginning of its text, and not at the end.
+
+**JSX and TypeScript in the page**
+
+- An element can begin a line after the end of a function, a class or a block, like `function App() { … }` and then `<App/>`.
+- In TypeScript files, a type can be imported and exported again without the word `type`, like `export { Props } from "./types"`. It was reported as a name
+  that isn't exported.
+- The errors of the syntax are also told in a closed frame (`sandbox`). Another error of the browser took their place.
+- The files of an app that is made for React have React's elements also if they don't import it, as it is usual there. This is also the case if `react` is
+  given by `Lilact.importObjectPaths`.
+- Other tools don't take the text of the source maps that Lilact makes for the map of Lilact itself.
+
+**In `lilact/react`**
+
+- The parents of a portal receive its events when they leave the element of the portal. So they can stop them before they reach the document, like Escape
+  in the submenu of a menu.
+- A class that has `defaultProps` receives a new object of props in every render.
+
 ## 1.4.10
 
 125 more UI libraries were tested with React and with `Lilact`. In 1.4.9, 8 of the 72 pages that use them were different. Now all of them are the same,
