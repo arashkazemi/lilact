@@ -46,6 +46,11 @@
 */
 
 
+// The similar parts are beside each other in this order, so the compressed file is smaller
+import "@emotion/css";
+import "./typecheck.js";
+import "./jsx.js";
+
 import * as redux from "redux";
 import { emotion } from "./styles.jsx";
 import { PropTypes } from './proptypes.jsx';

@@ -27,6 +27,11 @@
 
 */
 
+/**
+ * The components that draw nothing by themselves, like {@link Fragment} and {@link Activity}, the references, and small functions for checking
+ * values and elements.
+ */
+
 import { CORE, COMPONENT, FORWARDED } from "./symbols.jsx"
 import { setHidden } from "./effects.jsx"
 

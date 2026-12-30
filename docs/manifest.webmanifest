@@ -1,0 +1,18 @@
+{
+  "name": "Lilact",
+  "short_name": "Lilact",
+  "description": "A little React runtime for the browser, in one script: JSX and TypeScript without a build step, type checking, hooks, Suspense, hot reload, routing, Redux, transitions and CSS-in-JS. It also runs the libraries that are made for React.",
+  "start_url": "index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#08090a",
+  "theme_color": "#08090a",
+  "icons": [
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

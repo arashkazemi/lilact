@@ -56,12 +56,31 @@ const urgent_events = [
 	"touchcancel", "keydown", "keypress", "keyup", "focusin", "focusout", "submit", "reset", "copy", "cut", "paste", "dragstart", "dragend", "drop",
 	"beforeinput", "compositionstart", "compositionend"
 ];
-Lilact.addUrgentEvents(urgent_events, ()=>queueMicrotask(update));
+let updated_event;
 
-Lilact.addUrgentEvents(["input", "change"], event=>{
-	Lilact.endChange(event); // the fields can't wait
-	queueMicrotask(update);
+const updateAfter = event=>queueMicrotask(()=>{
+	// it also reaches the window, where only what was requested in the meantime is made
+	if(event!==updated_event || Lilact.default.update_set.size) update();
+	updated_event = event;
 });
+const updateSoon = event=>{
+	watchSelection(event);
+	updateAfter(event);
+};
+const endChange = event=>{
+	Lilact.endChange(event); // the fields can't wait
+	updateAfter(event);
+};
+const change_events = ["input", "change"];
+Lilact.addUrgentEvents(urgent_events, updateSoon);
+Lilact.addUrgentEvents(change_events, endChange);
+
+// They are made when an event leaves the root, or the element of a portal. So what listens to the document already sees the new page.
+function updateAt(container)
+{
+	for(const x of urgent_events) container.addEventListener(x, updateSoon);
+	for(const x of change_events) container.addEventListener(x, endChange);
+}
 
 
 // Elements
@@ -117,7 +136,10 @@ const withChildren = (props, children)=>children.length? { ...props, children: c
 
 export function createElement(type, config, ...children)
 {
-	return jsx(type, withChildren({ ...config }, children));
+	const props = withChildren({ ...config }, children);
+	const defaults = type?.defaultProps; // some libraries read them from the element
+	for(const x in defaults) if(props[x]===undefined) props[x] = defaults[x];
+	return jsx(type, props);
 }
 Lilact.foreign.createElement = createElement; // for the JSX that is transpiled in the page
 
@@ -211,12 +233,21 @@ const fiberOf = core=>core && (core.fiber ??= {
 
 const own = name=>function(value) { Object.defineProperty(this, name, { value, writable: true, configurable: true }); };
 
-const member = name=>({ configurable: true, get() { return this[CORE][name]; }, set(value) { this[CORE][name] = value; } });
+// Some libraries copy the members of a prototype to another one, where there is no component
+const member = name=>({ configurable: true, get() { return this[CORE]?.[name]; }, set(value) { if(this[CORE]) this[CORE][name] = value; } });
+
+const members = { props: member("props"), state: member("state"), context: member("context") };
+
+// A class that only has the members of Component, and is not made from it
+Lilact.foreign.adoptComponent = (component, props, context)=>{
+	const { state } = component;
+	Component.call(component, props, context);
+	Object.defineProperties(component, members);
+	if(state!==undefined) component.state = state;
+};
 
 Object.defineProperties(Component.prototype, {
-	props: member("props"),
-	state: member("state"),
-	context: member("context"),
+	...members,
 	isReactComponent: { value: {} },
 	displayName: { configurable: true, get() { return this.constructor.displayName || this.constructor.name || "Component"; }, set: own("displayName") },
 	_reactInternals: { configurable: true, get() { return fiberOf(this[CORE]); }, set: own("_reactInternals") }
@@ -353,7 +384,21 @@ export const captureOwnerStack = ()=>null;
 export function createPortal(children, container, key)
 {
 	watchPortals((container.ownerDocument ?? document).defaultView ?? window);
-	return makeElement(Lilact.Portal, keyFrom(key), { children, view: container }, PORTAL);
+	return makeElement(portalTo(container), keyFrom(key), { children, view: container }, PORTAL);
+}
+
+const portals = new WeakMap;
+
+// The portals of two elements are different components, so what is in them starts over in the other one
+function portalTo(container)
+{
+	let entity = portals.get(container);
+	if(!entity) {
+		entity = function Portal(props) { return Lilact.Portal.call(this, props); };
+		portals.set(container, entity);
+		updateAt(container);
+	}
+	return entity;
 }
 
 const watched = new WeakSet; // there may be portals in other windows
@@ -371,7 +416,7 @@ function watchPortals(view)
 	}
 
 	for(const type of [
-		...urgent_events, "input", "change", "mousemove", "mouseover", "mouseout", "pointermove", "pointerover", "pointerout", "touchmove", "wheel",
+		...urgent_events, ...change_events, "mousemove", "mouseover", "mouseout", "pointermove", "pointerover", "pointerout", "touchmove", "wheel",
 		"drag", "dragenter", "dragleave", "dragover", "animationstart", "animationiteration", "animationend", "transitionend", "compositionupdate"
 	]) {
 		view.addEventListener(type, event=>sendToParents(event, true), true);
@@ -434,9 +479,55 @@ function sendToParents(event, is_capture)
 	if(parents.length) queueMicrotask(update);
 }
 
+// In React, onSelect is not the event of the browser. It tells about every change of the selection in a field, or in what can be edited,
+// and also when only the caret is moved.
+const text_types = new Set("text search url tel email password number date datetime-local month week time color range".split(" "));
+const isEditable = ({ localName, type, contentEditable })=>contentEditable==="true" || localName==="textarea" || localName==="input" && text_types.has(type);
+
+let field, selection, is_pressed;
+
+function watchSelection(event)
+{
+	const { type, target } = event;
+
+	if(type==="focusin") {
+		if(isEditable(target)) [field, selection] = [target, undefined];
+	}
+	else if(type==="focusout") field = undefined;
+	else if(type==="mousedown") is_pressed = true;
+	else if(["mouseup", "contextmenu", "dragend", "keydown", "keyup", "selectionchange"].includes(type)) {
+		if(!type.startsWith("key") && type!=="selectionchange") is_pressed = false;
+		if(is_pressed || !field || field.getRootNode().activeElement!==field) return;
+
+		const { anchorNode, anchorOffset, focusNode, focusOffset } = field.ownerDocument.getSelection() ?? {};
+		const current = "selectionStart" in field? [field.selectionStart, field.selectionEnd] : [anchorNode, anchorOffset, focusNode, focusOffset];
+		if(selection && shallowEqual(selection, current)) return;
+		selection = current;
+
+		const cores = [];
+		for(let core = ownerOf(field); core; core = core.parent) if(core.listeners) cores.push(core);
+
+		let is_stopped = false;
+		const send = (name, list)=>{
+			for(const { element, listeners } of list) {
+				if(!listeners[name] || is_stopped) continue;
+				Lilact.wrapListener(x=>{
+					Object.assign(x, { type: "select", target: field });
+					listeners[name].listener(x);
+					is_stopped = x.isPropagationStopped();
+				}).call(element, event);
+			}
+		};
+		send("onselectcapture", [...cores].reverse());
+		send("onselect", cores);
+	}
+}
+globalThis.document?.addEventListener("selectionchange", updateSoon);
+
 // The options are onCaughtError and onUncaughtError
 export const createRoot = (container, options)=>{
 	const root = Lilact.createRoot(container, options);
+	updateAt(container);
 	return { render: element=>{ root.render(element); }, unmount: root.unmount };
 };
 

@@ -27,6 +27,10 @@
 
 */
 
+/**
+ * Loading and running the code in the page: files, packages from other servers, and texts. JSX and TypeScript are transpiled on the way.
+ */
+
 import Lilact from "./lilact.jsx";
 import { isEmpty, isThenable } from "./misc.jsx";
 import { LAZY, MEMOIZED } from "./symbols.jsx";

@@ -1,0 +1,19 @@
+{
+	"name": "Lilact",
+	"out": "docs",
+	"entryPoints": [
+		"src/components.jsx",
+		"src/hooks.jsx",
+		"src/misc.jsx",
+		"src/accessories.jsx",
+		"src/transition.jsx",
+		"src/router.jsx",
+		"src/redux.jsx",
+		"src/timers.jsx",
+		"src/run.jsx",
+		"src/errors.jsx",
+		"src/types.jsx"
+	],
+	"links": { "Examples": "static/index.html", "npm": "https://www.npmjs.com/package/lilact" },
+	"libraries": { "lilact": "dist/lilact.min.js" }
+}

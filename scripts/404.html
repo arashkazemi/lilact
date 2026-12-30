@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Lilact</title>
+<style>:root { color-scheme: light dark; font: 17px/1.6 system-ui, sans-serif } body { margin: 20vh 24px; text-align: center }</style>
+<script>
+	// The addresses of the documentation before 1.4.10, like functions/hooks.useState.html
+	const [, root, folder, name] = location.pathname.match(/^(.*?\/)(functions|classes|variables|modules|hierarchy)[/.](.*)html$/) ?? [];
+	const [file, member] = (name ?? "").replace(/\.$/, "").split(".");
+
+	if (folder) location.replace(`${root}api/${file || "index"}.html${member ? `#${member}` : ""}`);
+</script>
+<p>There is no page at this address. The documentation begins <a href="/lilact/">here</a>.</p>

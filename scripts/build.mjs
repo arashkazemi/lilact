@@ -93,6 +93,16 @@ THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 const { version } = JSON.parse(fs.readFileSync("package.json", "utf8"));
 
+// The members of the cores and the hooks have long names, and nothing outside sees them, so they are shorter in the minified files. The
+// other ones stay: what is in Lilact itself, in the trees that the parser gives, in lilact/react, and the ones that AUV uses.
+const read = name => fs.readFileSync(`src/${name}`, "utf8");
+const seen = ["jsx.js", "typescript.js", "typecheck.js", "expscan.js", "types.jsx", "react.js"].map(read).join("\n");
+const sources = fs.readdirSync("src").map(read).join("\n");
+const inner = [...new Set(sources.match(/(?<=\.)[a-z]+(?:_[a-z]+)+\b/g))].filter(x => !new RegExp(`\\b${x}\\b`).test(seen)
+  && !new RegExp(`\\bLilact\\.${x}\\b|["'\`]${x}["'\`]|export \\w+ ${x}\\b`).test(sources)
+  && !["set_func", "last_exports"].includes(x));
+const mangleProps = new RegExp(`^(?:${inner.join("|")})$`);
+
 async function build(outfile, { entry = "lilact.jsx", isMinified = true, isRuntime = false } = {}) {
   await esbuild.build({
     entryPoints: [`.tmp/src/${entry}`],
@@ -108,13 +118,14 @@ async function build(outfile, { entry = "lilact.jsx", isMinified = true, isRunti
     sourcemap: true,
 
     minify: isMinified,
+    mangleProps: isMinified && entry !== "react.js" ? mangleProps : undefined,
 
     plugins: [{
       name: "replacements",
       setup(build) {
         const replace = (filter, name) => build.onResolve({ filter }, ({ resolveDir }) => ({ path: path.join(resolveDir, name) }));
         replace(/^\.\/entities\.js$/, "entities.browser.js");
-        if (isRuntime) replace(/^\.\/(jsx\.js|types\.jsx|evaluate\.js)$/, "runtime.js");
+        if (isRuntime) replace(/^\.\/(jsx\.js|types\.jsx|typecheck\.js|evaluate\.js)$/, "runtime.js");
       },
     }],
 
@@ -136,7 +147,7 @@ async function build(outfile, { entry = "lilact.jsx", isMinified = true, isRunti
   const { code, map } = await minify(fs.readFileSync(outfile, "utf8"), {
     module: true,
     ecma: 2020,
-    compress: { passes: 2 },
+    compress: { passes: 3 },
     format: { comments: /^!/ },
     sourceMap: { content: fs.readFileSync(`${outfile}.map`, "utf8"), url: `${path.basename(outfile)}.map` },
   });

@@ -27,6 +27,10 @@
 
 */
 
+/**
+ * Checking the types of the TypeScript files that are loaded in the page, while the debug mode is on.
+ */
+
 /* Checks the types of the TypeScript modules that are loaded in the page. See typecheck.js for the checker itself. */
 
 import Lilact from "./lilact.jsx";

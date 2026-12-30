@@ -53,7 +53,8 @@ const mouse_events = new Set(["click", "dblclick", "mousedown", "mousemove", "mo
 const isDisabled = ({ type, currentTarget })=>currentTarget.disabled && mouse_events.has(type) && currentTarget.matches("button,input,select,textarea");
 
 // In the browser, these don't reach the parents of their target, but in React they do.
-const target_events = new Set(`load error invalid cancel close toggle beforetoggle abort canplay canplaythrough durationchange emptied encrypted ended loadeddata
+/** @ignore */
+export const target_events = new Set(`load error invalid cancel close toggle beforetoggle abort canplay canplaythrough durationchange emptied encrypted ended loadeddata
 	loadedmetadata loadstart pause play playing progress ratechange resize seeked seeking stalled suspend timeupdate volumechange waiting`.split(/\s+/));
 
 const waiting_listeners = new WeakMap; // for each event

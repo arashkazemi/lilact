@@ -27,6 +27,23 @@
 
 */
 
+/**
+ * Animating what enters the page and what leaves it. These are the components of `react-transition-group`.
+ *
+ * ```jsx live
+ * import { CSSTransition, useState } from "lilact";
+ *
+ * export default function App() {
+ *   const [is_open, setOpen] = useState(true);
+ *   return <>
+ *     <style>{`.fade { transition: opacity .4s, transform .4s } .fade-enter, .fade-exit-active { opacity: 0; transform: translateX(30px) } .fade-enter-active { opacity: 1; transform: none }`}</style>
+ *     <button onClick={() => setOpen(!is_open)}>{is_open ? "Hide" : "Show"}</button>
+ *     <CSSTransition in={is_open} timeout={400} classNames="fade" unmountOnExit><p className="fade">Here it is.</p></CSSTransition>
+ *   </>;
+ * }
+ * ```
+ */
+
 import Lilact from './lilact.jsx';
 
 //import { setTimeout, clearTimeout } from "./timers.jsx"

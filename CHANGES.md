@@ -1,5 +1,33 @@
 # Changes
 
+## 1.4.10
+
+125 more UI libraries were tested with React and with `Lilact`. In 1.4.9, 8 of the 72 pages that use them were different. Now all of them are the same,
+and 370 of the most used UI libraries are in the tests. The script is also 1 KB smaller than before, though it does more.
+
+**In `lilact/react`**
+
+- `onSelect` tells about every change of the selection, also when only the caret is moved by the mouse or the keyboard, and in the elements that can be
+  edited. It was only the event of the browser. In `react-draft-wysiwyg`, the text that was typed after a click was put at the beginning.
+- The updates of an event are made when it leaves the root, as in React. So the listeners of the document already see the new page. They were made after
+  them, and a popup could act with its older state.
+- If a library puts an element into another one that it has made, it stays there when what is beside it is updated.
+- A class that only has a copy of the members of `Component` can be drawn. Syncfusion makes its components like this.
+- `createElement` puts the `defaultProps` into the props of the element, where some libraries read them.
+- What is in a portal starts over when the portal is moved to another element.
+- `true` is written to the attributes of a custom element, like `is-open`.
+- An `<input>` that isn't given a `type` or a `name` loses the ones that are written by others, when it is updated.
+
+**Fixed**
+
+- An element whose component is `undefined`, usually because of a wrong name in an import, gave the error "Maximum call stack size exceeded" in
+  `lilact/react`. It is a clear one now, and so is the one of `createElement`.
+- What is in a `<noscript>` isn't drawn, as in React.
+- A few more styles are written without `px`, like `flexOrder` and `gridRowSpan`, as in React.
+
+**The documentation is made by [lilact-doc](https://www.npmjs.com/package/lilact-doc)**, and has live examples, a better search and a dark theme. The links to the
+older pages lead to the new ones.
+
 ## 1.4.9
 
 **The libraries of React can be imported in the pages without a build step.** Give their addresses in an import map, and import them by their names:

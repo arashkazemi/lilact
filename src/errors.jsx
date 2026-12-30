@@ -27,6 +27,10 @@
 
 */
 
+/**
+ * Showing the errors, with the place in the source where they happened. In the debug mode, the ones that nobody catches are shown in a dialog.
+ */
+
 /*
 Lilact
 Copyright (C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>

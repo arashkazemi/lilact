@@ -27,6 +27,25 @@
 
 */
 
+/**
+ * The state, the effects and the other abilities of the function components. They work as in React.
+ *
+ * ```jsx live
+ * import { useEffect, useState } from "lilact";
+ *
+ * export default function Clock() {
+ *   const [time, setTime] = useState(() => new Date());
+ *
+ *   useEffect(() => {
+ *     const timer = setInterval(() => setTime(new Date()), 1000);
+ *     return () => clearInterval(timer);
+ *   }, []);
+ *
+ *   return <h1>{time.toLocaleTimeString()}</h1>;
+ * }
+ * ```
+ */
+
 import Lilact from './lilact.jsx';
 import { isEmpty, isThenable, shallowEqual } from "./misc.jsx"
 import { onRollBack, catchLateError, markPath } from "./core.jsx"

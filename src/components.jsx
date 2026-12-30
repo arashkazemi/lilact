@@ -27,6 +27,25 @@
 
 */
 
+/**
+ * Making elements and roots, drawing them, and the classes of the components.
+ *
+ * Most of the time only {@link createRoot} is needed here, as the elements are written in JSX:
+ *
+ * ```jsx live
+ * import { Component } from "lilact";
+ *
+ * export default class Counter extends Component {
+ *   state = { count: 0 };
+ *
+ *   render() {
+ *     const { count } = this.state;
+ *     return <button onClick={() => this.setState({ count: count + 1 })}>Pressed {count} times</button>;
+ *   }
+ * }
+ * ```
+ */
+
 import Lilact from './lilact.jsx';
 import { ComponentCore, ElementCore, ROOT_ENTITY, inTreeOrder, markPath, renderCores, rootOf, throwAll } from './core.jsx';
 
@@ -583,7 +602,7 @@ export function createComponent(entity, props, ...children)
 	if (typeof(entity)!=='string' && typeof(entity)!=='function' )
 	{
 		if(!entity?.[MEMOIZED]) {
-			throw new Error("Invalid entity for createComponent.");
+			throw new Error(`An element can't be of the type ${String(entity)}. Its component may not be exported, or be imported by a wrong name.`);
 		}
 	}
 
@@ -652,6 +671,8 @@ export function createRoot(element, options) // the options are only for lilact/
 // is being drawn, so what is waiting is put aside.
 function drawAsText(children)
 {
+	const { is_text } = foreign;
+	foreign.is_text = true;
 	const lists = ["update_set", "update_cbs", "insertion_effects", "layout_effects", "passive_effects"];
 	const kept = lists.map(x=>Lilact[x]);
 	for(const x of lists) Lilact[x] = new Set;
@@ -662,6 +683,7 @@ function drawAsText(children)
 		return core.element.innerHTML;
 	}
 	finally {
+		foreign.is_text = is_text;
 		core.cleanup();
 		lists.forEach((x, i)=>{ Lilact[x] = kept[i]; });
 	}

@@ -27,16 +27,6 @@
 
 */
 
-import {
-	IDX,
-	DUE,
-	REPEAT,
-	CLEARED,
-	INTERVAL,
-	CALLBACK,
-	ARGS
-} from "./symbols.jsx";
-
 /**
  * Timer helpers for a promise-friendly timer framework.
  *
@@ -48,6 +38,16 @@ import {
  * helpers are also provided through `timeoutPromise` and
  * `animationFramePromise`.
  */
+
+import {
+	IDX,
+	DUE,
+	REPEAT,
+	CLEARED,
+	INTERVAL,
+	CALLBACK,
+	ARGS
+} from "./symbols.jsx";
 
 let timer_pause_time;
 let timer_list = [];

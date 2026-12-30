@@ -2,18 +2,7 @@
 // Adapted from murzwin.com/base64vlq.html by Alexander Pavlov.
 // License: MIT
 
-/** @type {Record<string, number>} */
-let char_to_integer = {};
-
-/** @type {Record<number, string>} */
-let integer_to_char = {};
-
-'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/='
-	.split('')
-	.forEach(function (char, i) {
-		char_to_integer[char] = i;
-		integer_to_char[i] = char;
-	});
+const CHARACTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 /** @param {string} string */
 export function decode(string) {
@@ -24,9 +13,9 @@ export function decode(string) {
 	let value = 0;
 
 	for (let i = 0; i < string.length; i += 1) {
-		let integer = char_to_integer[string[i]];
+		let integer = CHARACTERS.indexOf(string[i]);
 
-		if (integer === undefined) {
+		if (integer < 0) {
 			throw new Error('Invalid character (' + string[i] + ')');
 		}
 
@@ -55,17 +44,10 @@ export function decode(string) {
 	return result;
 }
 
-/** @param {number | number[]} value */
-export function encode(...value) {
-	if (typeof value === 'number') {
-		return encode_integer(value);
-	}
-
+/** @param {...number} values */
+export function encode(...values) {
 	let result = '';
-	for (let i = 0; i < value.length; i += 1) {
-		result += encode_integer(value[i]);
-	}
-
+	for (const x of values) result += encode_integer(x);
 	return result;
 }
 
@@ -87,7 +69,7 @@ function encode_integer(num) {
 			clamped |= 32;
 		}
 
-		result += integer_to_char[clamped];
+		result += CHARACTERS[clamped];
 	} while (num > 0);
 
 	return result;

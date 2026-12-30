@@ -106,6 +106,17 @@ const kits = {
 			<TransitionGroup>{list.map(x => <Fading key={x}>{x}</Fading>)}</TransitionGroup>
 		</>;
 	}, [["click", "#turn"], ["click", "#cut"]]],
+
+	"events: what listens to the document sees the new page": [() => {
+		const [count, setCount] = useState(0);
+		const [seen, see] = useState("");
+		useEffect(() => {
+			const tell = event => { if (event.target.closest("section")) see(x => `${x} ${count}`); };
+			document.addEventListener("click", tell);
+			return () => document.removeEventListener("click", tell);
+		}, [count]);
+		return <section onClick={() => see(x => `${x} parent ${count}`)}><button id="more" onClick={() => setCount(x => x + 1)}>more</button><p>{seen}</p></section>;
+	}, [["click", "#more"], ["click", "#more"], ["click", "p"]]],
 };
 
 function Fading({ children, ...props })

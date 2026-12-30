@@ -82,379 +82,6 @@ var page = {
 };
 var { document = page } = globalThis;
 
-// node_modules/redux/dist/redux.mjs
-var redux_exports = {};
-__export(redux_exports, {
-  __DO_NOT_USE__ActionTypes: () => actionTypes_default,
-  applyMiddleware: () => applyMiddleware,
-  bindActionCreators: () => bindActionCreators,
-  combineReducers: () => combineReducers,
-  compose: () => compose,
-  createStore: () => createStore,
-  isAction: () => isAction,
-  isPlainObject: () => isPlainObject,
-  legacy_createStore: () => legacy_createStore
-});
-var $$observable = /* @__PURE__ */ (() => typeof Symbol === "function" && Symbol.observable || "@@observable")();
-var symbol_observable_default = $$observable;
-var randomString = () => Math.random().toString(36).substring(7).split("").join(".");
-var ActionTypes = {
-  INIT: `@@redux/INIT${/* @__PURE__ */ randomString()}`,
-  REPLACE: `@@redux/REPLACE${/* @__PURE__ */ randomString()}`,
-  PROBE_UNKNOWN_ACTION: () => `@@redux/PROBE_UNKNOWN_ACTION${randomString()}`
-};
-var actionTypes_default = ActionTypes;
-function isPlainObject(obj) {
-  if (typeof obj !== "object" || obj === null)
-    return false;
-  let proto = obj;
-  while (Object.getPrototypeOf(proto) !== null) {
-    proto = Object.getPrototypeOf(proto);
-  }
-  return Object.getPrototypeOf(obj) === proto || Object.getPrototypeOf(obj) === null;
-}
-function miniKindOf(val) {
-  if (val === void 0)
-    return "undefined";
-  if (val === null)
-    return "null";
-  const type = typeof val;
-  switch (type) {
-    case "boolean":
-    case "string":
-    case "number":
-    case "symbol":
-    case "function": {
-      return type;
-    }
-  }
-  if (Array.isArray(val))
-    return "array";
-  if (isDate(val))
-    return "date";
-  if (isError(val))
-    return "error";
-  const constructorName = ctorName(val);
-  switch (constructorName) {
-    case "Symbol":
-    case "Promise":
-    case "WeakMap":
-    case "WeakSet":
-    case "Map":
-    case "Set":
-      return constructorName;
-  }
-  return Object.prototype.toString.call(val).slice(8, -1).toLowerCase().replace(/\s/g, "");
-}
-function ctorName(val) {
-  return typeof val.constructor === "function" ? val.constructor.name : null;
-}
-function isError(val) {
-  return val instanceof Error || typeof val.message === "string" && val.constructor && typeof val.constructor.stackTraceLimit === "number";
-}
-function isDate(val) {
-  if (val instanceof Date)
-    return true;
-  return typeof val.toDateString === "function" && typeof val.getDate === "function" && typeof val.setDate === "function";
-}
-function kindOf(val) {
-  let typeOfVal = typeof val;
-  if (true) {
-    typeOfVal = miniKindOf(val);
-  }
-  return typeOfVal;
-}
-function createStore(reducer, preloadedState, enhancer) {
-  if (typeof reducer !== "function") {
-    throw new Error(false ? formatProdErrorMessage(2) : `Expected the root reducer to be a function. Instead, received: '${kindOf(reducer)}'`);
-  }
-  if (typeof preloadedState === "function" && typeof enhancer === "function" || typeof enhancer === "function" && typeof arguments[3] === "function") {
-    throw new Error(false ? formatProdErrorMessage(0) : "It looks like you are passing several store enhancers to createStore(). This is not supported. Instead, compose them together to a single function. See https://redux.js.org/tutorials/fundamentals/part-4-store#creating-a-store-with-enhancers for an example.");
-  }
-  if (typeof preloadedState === "function" && typeof enhancer === "undefined") {
-    enhancer = preloadedState;
-    preloadedState = void 0;
-  }
-  if (typeof enhancer !== "undefined") {
-    if (typeof enhancer !== "function") {
-      throw new Error(false ? formatProdErrorMessage(1) : `Expected the enhancer to be a function. Instead, received: '${kindOf(enhancer)}'`);
-    }
-    return enhancer(createStore)(reducer, preloadedState);
-  }
-  let currentReducer = reducer;
-  let currentState = preloadedState;
-  let currentListeners = /* @__PURE__ */ new Map();
-  let nextListeners = currentListeners;
-  let listenerIdCounter = 0;
-  let isDispatching = false;
-  function ensureCanMutateNextListeners() {
-    if (nextListeners === currentListeners) {
-      nextListeners = /* @__PURE__ */ new Map();
-      currentListeners.forEach((listener, key) => {
-        nextListeners.set(key, listener);
-      });
-    }
-  }
-  function getState() {
-    if (isDispatching) {
-      throw new Error(false ? formatProdErrorMessage(3) : "You may not call store.getState() while the reducer is executing. The reducer has already received the state as an argument. Pass it down from the top reducer instead of reading it from the store.");
-    }
-    return currentState;
-  }
-  function subscribe(listener) {
-    if (typeof listener !== "function") {
-      throw new Error(false ? formatProdErrorMessage(4) : `Expected the listener to be a function. Instead, received: '${kindOf(listener)}'`);
-    }
-    if (isDispatching) {
-      throw new Error(false ? formatProdErrorMessage(5) : "You may not call store.subscribe() while the reducer is executing. If you would like to be notified after the store has been updated, subscribe from a component and invoke store.getState() in the callback to access the latest state. See https://redux.js.org/api/store#subscribelistener for more details.");
-    }
-    let isSubscribed = true;
-    ensureCanMutateNextListeners();
-    const listenerId = listenerIdCounter++;
-    nextListeners.set(listenerId, listener);
-    return function unsubscribe() {
-      if (!isSubscribed) {
-        return;
-      }
-      if (isDispatching) {
-        throw new Error(false ? formatProdErrorMessage(6) : "You may not unsubscribe from a store listener while the reducer is executing. See https://redux.js.org/api/store#subscribelistener for more details.");
-      }
-      isSubscribed = false;
-      ensureCanMutateNextListeners();
-      nextListeners.delete(listenerId);
-      currentListeners = null;
-    };
-  }
-  function dispatch(action) {
-    if (!isPlainObject(action)) {
-      throw new Error(false ? formatProdErrorMessage(7) : `Actions must be plain objects. Instead, the actual type was: '${kindOf(action)}'. You may need to add middleware to your store setup to handle dispatching other values, such as 'redux-thunk' to handle dispatching functions. See https://redux.js.org/tutorials/fundamentals/part-4-store#middleware and https://redux.js.org/tutorials/fundamentals/part-6-async-logic#using-the-redux-thunk-middleware for examples.`);
-    }
-    if (typeof action.type === "undefined") {
-      throw new Error(false ? formatProdErrorMessage(8) : 'Actions may not have an undefined "type" property. You may have misspelled an action type string constant.');
-    }
-    if (typeof action.type !== "string") {
-      throw new Error(false ? formatProdErrorMessage(17) : `Action "type" property must be a string. Instead, the actual type was: '${kindOf(action.type)}'. Value was: '${action.type}' (stringified)`);
-    }
-    if (isDispatching) {
-      throw new Error(false ? formatProdErrorMessage(9) : "Reducers may not dispatch actions.");
-    }
-    try {
-      isDispatching = true;
-      currentState = currentReducer(currentState, action);
-    } finally {
-      isDispatching = false;
-    }
-    const listeners = currentListeners = nextListeners;
-    listeners.forEach((listener) => {
-      listener();
-    });
-    return action;
-  }
-  function replaceReducer(nextReducer) {
-    if (typeof nextReducer !== "function") {
-      throw new Error(false ? formatProdErrorMessage(10) : `Expected the nextReducer to be a function. Instead, received: '${kindOf(nextReducer)}`);
-    }
-    currentReducer = nextReducer;
-    dispatch({
-      type: actionTypes_default.REPLACE
-    });
-  }
-  function observable() {
-    const outerSubscribe = subscribe;
-    return {
-      /**
-       * The minimal observable subscription method.
-       * @param observer Any object that can be used as an observer.
-       * The observer object should have a `next` method.
-       * @returns An object with an `unsubscribe` method that can
-       * be used to unsubscribe the observable from the store, and prevent further
-       * emission of values from the observable.
-       */
-      subscribe(observer) {
-        if (typeof observer !== "object" || observer === null) {
-          throw new Error(false ? formatProdErrorMessage(11) : `Expected the observer to be an object. Instead, received: '${kindOf(observer)}'`);
-        }
-        function observeState() {
-          const observerAsObserver = observer;
-          if (observerAsObserver.next) {
-            observerAsObserver.next(getState());
-          }
-        }
-        observeState();
-        const unsubscribe = outerSubscribe(observeState);
-        return {
-          unsubscribe
-        };
-      },
-      [symbol_observable_default]() {
-        return this;
-      }
-    };
-  }
-  dispatch({
-    type: actionTypes_default.INIT
-  });
-  const store = {
-    dispatch,
-    subscribe,
-    getState,
-    replaceReducer,
-    [symbol_observable_default]: observable
-  };
-  return store;
-}
-function legacy_createStore(reducer, preloadedState, enhancer) {
-  return createStore(reducer, preloadedState, enhancer);
-}
-function warning(message) {
-  if (typeof console !== "undefined" && typeof console.error === "function") {
-    console.error(message);
-  }
-  try {
-    throw new Error(message);
-  } catch (e) {
-  }
-}
-function getUnexpectedStateShapeWarningMessage(inputState, reducers, action, unexpectedKeyCache) {
-  const reducerKeys = Object.keys(reducers);
-  const argumentName = action && action.type === actionTypes_default.INIT ? "preloadedState argument passed to createStore" : "previous state received by the reducer";
-  if (reducerKeys.length === 0) {
-    return "Store does not have a valid reducer. Make sure the argument passed to combineReducers is an object whose values are reducers.";
-  }
-  if (!isPlainObject(inputState)) {
-    return `The ${argumentName} has unexpected type of "${kindOf(inputState)}". Expected argument to be an object with the following keys: "${reducerKeys.join('", "')}"`;
-  }
-  const unexpectedKeys = Object.keys(inputState).filter((key) => !reducers.hasOwnProperty(key) && !unexpectedKeyCache[key]);
-  unexpectedKeys.forEach((key) => {
-    unexpectedKeyCache[key] = true;
-  });
-  if (action && action.type === actionTypes_default.REPLACE)
-    return;
-  if (unexpectedKeys.length > 0) {
-    return `Unexpected ${unexpectedKeys.length > 1 ? "keys" : "key"} "${unexpectedKeys.join('", "')}" found in ${argumentName}. Expected to find one of the known reducer keys instead: "${reducerKeys.join('", "')}". Unexpected keys will be ignored.`;
-  }
-}
-function assertReducerShape(reducers) {
-  Object.keys(reducers).forEach((key) => {
-    const reducer = reducers[key];
-    const initialState = reducer(void 0, {
-      type: actionTypes_default.INIT
-    });
-    if (typeof initialState === "undefined") {
-      throw new Error(false ? formatProdErrorMessage(12) : `The slice reducer for key "${key}" returned undefined during initialization. If the state passed to the reducer is undefined, you must explicitly return the initial state. The initial state may not be undefined. If you don't want to set a value for this reducer, you can use null instead of undefined.`);
-    }
-    if (typeof reducer(void 0, {
-      type: actionTypes_default.PROBE_UNKNOWN_ACTION()
-    }) === "undefined") {
-      throw new Error(false ? formatProdErrorMessage(13) : `The slice reducer for key "${key}" returned undefined when probed with a random type. Don't try to handle '${actionTypes_default.INIT}' or other actions in "redux/*" namespace. They are considered private. Instead, you must return the current state for any unknown actions, unless it is undefined, in which case you must return the initial state, regardless of the action type. The initial state may not be undefined, but can be null.`);
-    }
-  });
-}
-function combineReducers(reducers) {
-  const reducerKeys = Object.keys(reducers);
-  const finalReducers = {};
-  for (let i = 0; i < reducerKeys.length; i++) {
-    const key = reducerKeys[i];
-    if (true) {
-      if (typeof reducers[key] === "undefined") {
-        warning(`No reducer provided for key "${key}"`);
-      }
-    }
-    if (typeof reducers[key] === "function") {
-      finalReducers[key] = reducers[key];
-    }
-  }
-  const finalReducerKeys = Object.keys(finalReducers);
-  let unexpectedKeyCache;
-  if (true) {
-    unexpectedKeyCache = {};
-  }
-  let shapeAssertionError;
-  try {
-    assertReducerShape(finalReducers);
-  } catch (e) {
-    shapeAssertionError = e;
-  }
-  return function combination(state = {}, action) {
-    if (shapeAssertionError) {
-      throw shapeAssertionError;
-    }
-    if (true) {
-      const warningMessage = getUnexpectedStateShapeWarningMessage(state, finalReducers, action, unexpectedKeyCache);
-      if (warningMessage) {
-        warning(warningMessage);
-      }
-    }
-    let hasChanged = false;
-    const nextState = {};
-    for (let i = 0; i < finalReducerKeys.length; i++) {
-      const key = finalReducerKeys[i];
-      const reducer = finalReducers[key];
-      const previousStateForKey = state[key];
-      const nextStateForKey = reducer(previousStateForKey, action);
-      if (typeof nextStateForKey === "undefined") {
-        const actionType = action && action.type;
-        throw new Error(false ? formatProdErrorMessage(14) : `When called with an action of type ${actionType ? `"${String(actionType)}"` : "(unknown type)"}, the slice reducer for key "${key}" returned undefined. To ignore an action, you must explicitly return the previous state. If you want this reducer to hold no value, you can return null instead of undefined.`);
-      }
-      nextState[key] = nextStateForKey;
-      hasChanged = hasChanged || nextStateForKey !== previousStateForKey;
-    }
-    hasChanged = hasChanged || finalReducerKeys.length !== Object.keys(state).length;
-    return hasChanged ? nextState : state;
-  };
-}
-function bindActionCreator(actionCreator, dispatch) {
-  return function(...args) {
-    return dispatch(actionCreator.apply(this, args));
-  };
-}
-function bindActionCreators(actionCreators, dispatch) {
-  if (typeof actionCreators === "function") {
-    return bindActionCreator(actionCreators, dispatch);
-  }
-  if (typeof actionCreators !== "object" || actionCreators === null) {
-    throw new Error(false ? formatProdErrorMessage(16) : `bindActionCreators expected an object or a function, but instead received: '${kindOf(actionCreators)}'. Did you write "import ActionCreators from" instead of "import * as ActionCreators from"?`);
-  }
-  const boundActionCreators = {};
-  for (const key in actionCreators) {
-    const actionCreator = actionCreators[key];
-    if (typeof actionCreator === "function") {
-      boundActionCreators[key] = bindActionCreator(actionCreator, dispatch);
-    }
-  }
-  return boundActionCreators;
-}
-function compose(...funcs) {
-  if (funcs.length === 0) {
-    return (arg) => arg;
-  }
-  if (funcs.length === 1) {
-    return funcs[0];
-  }
-  return funcs.reduce((a, b) => (...args) => a(b(...args)));
-}
-function applyMiddleware(...middlewares) {
-  return (createStore2) => (reducer, preloadedState) => {
-    const store = createStore2(reducer, preloadedState);
-    let dispatch = () => {
-      throw new Error(false ? formatProdErrorMessage(15) : "Dispatching while constructing your middleware is not allowed. Other middleware would not be applied to this dispatch.");
-    };
-    const middlewareAPI = {
-      getState: store.getState,
-      dispatch: (action, ...args) => dispatch(action, ...args)
-    };
-    const chain = middlewares.map((middleware2) => middleware2(middlewareAPI));
-    dispatch = compose(...chain)(store.dispatch);
-    return {
-      ...store,
-      dispatch
-    };
-  };
-}
-function isAction(action) {
-  return isPlainObject(action) && "type" in action && typeof action.type === "string";
-}
-
 // node_modules/@emotion/css/dist/emotion-css.esm.js
 var emotion_css_esm_exports = {};
 __export(emotion_css_esm_exports, {
@@ -1698,1226 +1325,6 @@ var keyframes = _createEmotion.keyframes;
 var css = _createEmotion.css;
 var sheet = _createEmotion.sheet;
 var cache = _createEmotion.cache;
-
-// .tmp/src/symbols.jsx
-var symbols_exports = {};
-__export(symbols_exports, {
-  ARGS: () => ARGS,
-  CALLBACK: () => CALLBACK,
-  CHILD_CLASS_ADDENDUM: () => CHILD_CLASS_ADDENDUM,
-  CLEARED: () => CLEARED,
-  CLONED_STYLE: () => CLONED_STYLE,
-  COMPONENT: () => COMPONENT,
-  CORE: () => CORE,
-  DUE: () => DUE,
-  FORWARDED: () => FORWARDED,
-  IDX: () => IDX,
-  INTERVAL: () => INTERVAL,
-  LAZY: () => LAZY,
-  LOCATION: () => LOCATION,
-  MEMOIZED: () => MEMOIZED,
-  REPEAT: () => REPEAT,
-  SLOTS: () => SLOTS,
-  TEXT: () => TEXT
-});
-var [
-  LOCATION,
-  CORE,
-  COMPONENT,
-  TEXT,
-  IDX,
-  CHILD_CLASS_ADDENDUM,
-  MEMOIZED,
-  LAZY,
-  CLONED_STYLE,
-  SLOTS,
-  FORWARDED,
-  DUE,
-  REPEAT,
-  CLEARED,
-  INTERVAL,
-  CALLBACK,
-  ARGS
-] = [
-  /* @__PURE__ */ Symbol.for("LILACT:LOCATION"),
-  /* @__PURE__ */ Symbol.for("LILACT:CORE"),
-  /* @__PURE__ */ Symbol.for("LILACT:COMPONENT"),
-  /* @__PURE__ */ Symbol.for("LILACT:TEXT"),
-  /* @__PURE__ */ Symbol.for("LILACT:IDX"),
-  /* @__PURE__ */ Symbol.for("LILACT:CHILD_CLASS_ADDENDUM"),
-  /* @__PURE__ */ Symbol.for("LILACT:MEMOIZED"),
-  /* @__PURE__ */ Symbol.for("LILACT:LAZY"),
-  /* @__PURE__ */ Symbol.for("LILACT:CLONED_STYLE"),
-  /* @__PURE__ */ Symbol.for("LILACT:SLOTS"),
-  /* @__PURE__ */ Symbol.for("LILACT:FORWARDED"),
-  /* @__PURE__ */ Symbol.for("LILACT:TIMERS:DUE"),
-  /* @__PURE__ */ Symbol.for("LILACT:TIMERS:REPEAT"),
-  /* @__PURE__ */ Symbol.for("LILACT:TIMERS:CLEARED"),
-  /* @__PURE__ */ Symbol.for("LILACT:TIMERS:INTERVAL"),
-  /* @__PURE__ */ Symbol.for("LILACT:TIMERS:CALLBACK"),
-  /* @__PURE__ */ Symbol.for("LILACT:TIMERS:ARGS")
-];
-
-// .tmp/src/cache.jsx
-function getComponentEntity(entity) {
-  return entity?.[MEMOIZED] ? entity.component : entity;
-}
-var hotEntityTokens = /* @__PURE__ */ new WeakMap();
-function getHotEntityToken(entity) {
-  entity = getComponentEntity(entity);
-  if (typeof entity !== "function") return entity;
-  let token2 = hotEntityTokens.get(entity);
-  if (!token2) hotEntityTokens.set(entity, token2 = { latest: void 0 });
-  return token2;
-}
-function resolveHotEntity(entity) {
-  if (typeof entity === "string") return entity;
-  entity = getComponentEntity(entity);
-  return typeof entity === "function" ? hotEntityTokens.get(entity)?.latest ?? entity : entity;
-}
-var mounted_roots = /* @__PURE__ */ new Set();
-function findInstances(entities) {
-  const instances = new Map([...entities].map((entity) => [entity, []]));
-  const visit = (cores) => {
-    for (const core of cores) {
-      instances.get(getComponentEntity(core.entity))?.push(core);
-      if (core.outlet) visit(core.outlet);
-    }
-  };
-  visit(mounted_roots);
-  return instances;
-}
-function shareToken(oldEntity, newEntity, is_replaced = false) {
-  const token2 = hotEntityTokens.get(oldEntity) ?? getHotEntityToken(newEntity);
-  hotEntityTokens.set(oldEntity, token2);
-  hotEntityTokens.set(newEntity, token2);
-  if (is_replaced || token2.latest) token2.latest = newEntity;
-}
-function replaceComponentEntity(componentCore, nextEntity) {
-  if (!componentCore || typeof nextEntity !== "function") {
-    return false;
-  }
-  const oldEntity = getComponentEntity(componentCore.entity);
-  const newEntity = resolveHotEntity(nextEntity);
-  shareToken(oldEntity, newEntity);
-  if (oldEntity === newEntity) {
-    return true;
-  }
-  const component = componentCore.component;
-  if (!component) {
-    return false;
-  }
-  if (typeof oldEntity !== "function" || typeof newEntity !== "function" || isClass(oldEntity) !== isClass(newEntity)) {
-    return false;
-  }
-  if (isClass(newEntity)) {
-    Object.setPrototypeOf(component, newEntity.prototype);
-  } else {
-    component.render = newEntity.bind(component);
-  }
-  componentCore.entity = newEntity;
-  componentCore.must_render = true;
-  componentCore.is_refreshing = true;
-  return true;
-}
-function replaceAllComponentInstances(replacements) {
-  const updated = /* @__PURE__ */ new Set();
-  const instances = findInstances([...replacements].map(([oldEntity]) => getComponentEntity(oldEntity)));
-  let count = 0;
-  for (let [oldEntity, newEntity] of replacements) {
-    oldEntity = getComponentEntity(oldEntity);
-    newEntity = resolveHotEntity(newEntity);
-    if (typeof oldEntity !== "function" || typeof newEntity !== "function" || oldEntity === newEntity) {
-      continue;
-    }
-    shareToken(oldEntity, newEntity, true);
-    for (const core of instances.get(oldEntity)) {
-      updated.add(core.container || core);
-      if (replaceComponentEntity(core, newEntity)) count++;
-    }
-  }
-  const errors = renderCores(updated, true);
-  if (errors.length) throwAll(errors);
-  return count;
-}
-function isCompatible(oldEntity, newEntity, is_reloading2) {
-  if (oldEntity === newEntity) return true;
-  return typeof oldEntity === "function" && typeof newEntity === "function" && isClass(oldEntity) === isClass(newEntity) && (is_reloading2 && oldEntity.name === newEntity.name || resolveHotEntity(oldEntity) === newEntity);
-}
-var round_num = 0;
-var NOTHING = [];
-var CorePicker = class {
-  owner;
-  cores;
-  // the ones of the previous render, in their order
-  count;
-  // how many of them are picked in the same order, from the first one
-  picked;
-  // all the ones of this render. it is only made when they are not the same as before.
-  round;
-  position;
-  // the one that is expected next, when the order isn't changed
-  places;
-  // where the ones with the same key are. it is only made when the order is changed.
-  has_twins;
-  // whether some of them have the same key, by mistake
-  begin(owner, cores) {
-    this.owner = owner;
-    this.cores = cores;
-    this.round = ++round_num;
-    this.count = this.position = 0;
-    this.picked = this.places = this.has_twins = void 0;
-    return this;
-  }
-  /**
-   * Gives the core that was in the same place in the previous render, or makes a new one.
-   *
-   * @param {any} key - The key of the element, or its type if it has no key.
-   * @param {boolean} is_keyed - Whether the key is given by the user. Otherwise, the element is matched by its place.
-   * @param {string} list - The place of the list that it is in.
-   * @param {number} index - Its place in the list.
-   * @param {any} entity - The type of the element.
-   * @param {boolean} is_reloading - Whether the code is reloaded. The elements without a key are matched by their order then.
-   * @param {Function} make - Makes the new one. It receives the element, and the owner of the cache.
-   * @param {Object} element
-   */
-  pick(key, is_keyed, list, index, entity, is_reloading2, make, element2) {
-    const { cores, round, position: position2 } = this;
-    const is_ordered = is_keyed || is_reloading2;
-    entity = resolveHotEntity(entity);
-    let core = cores[position2];
-    const is_expected = core && core.round !== round && core.item_key === key && core.item_list === list && (is_ordered || core.item_index === index);
-    if (is_expected && core.entity === entity && !is_reloading2 && !this.has_twins && core.is_keyed === is_keyed) {
-      core.round = round;
-      if (core.item_index !== index) core.item_index = index;
-      this.position++;
-      this.add(core);
-      return core;
-    }
-    if (cores.length && (!is_expected || is_reloading2 || this.has_twins)) {
-      const place = this.placesOf(key, is_keyed, list).find((i) => {
-        const core2 = cores[i];
-        return core2.round !== round && (is_ordered || core2.item_index === index && core2.item_list === list);
-      });
-      core = cores[place];
-      if (core) this.position = place;
-    }
-    if (core && (core.entity === entity || isCompatible(getComponentEntity(core.entity), entity, is_reloading2))) {
-      this.position++;
-      if (entity && core.entity !== entity) replaceComponentEntity(core, entity);
-    } else {
-      this.position = position2;
-      core = make(element2, this.owner);
-    }
-    core.item_key = key;
-    core.item_list = list;
-    core.item_index = index;
-    core.is_keyed = is_keyed;
-    core.round = round;
-    core.parent ??= this.owner;
-    this.add(core);
-    return core;
-  }
-  add(core) {
-    if (this.picked) this.picked.push(core);
-    else if (core === this.cores[this.count]) this.count++;
-    else this.picked = this.count ? [...this.cores.slice(0, this.count), core] : [core];
-  }
-  /** The cores of this render, in their order. It is the same list if nothing is changed. */
-  end() {
-    const { cores, count, picked } = this;
-    this.owner = this.cores = this.picked = this.places = void 0;
-    free_pickers.push(this);
-    if (picked) return picked.length > 1 ? picked.slice() : picked;
-    return count === cores.length ? cores : cores.slice(0, count);
-  }
-  placesOf(key, is_keyed, list) {
-    if (!this.places) {
-      this.places = /* @__PURE__ */ new Map();
-      this.cores.forEach((core, i) => {
-        if (core.round === this.round) return;
-        const id = placeKey(core.item_key, core.is_keyed, core.item_list);
-        const places2 = this.places.get(id);
-        if (places2 !== void 0 && core.is_keyed) this.has_twins = true;
-        if (places2 === void 0) this.places.set(id, i);
-        else if (typeof places2 === "number") this.places.set(id, [places2, i]);
-        else places2.push(i);
-      });
-    }
-    const places = this.places.get(placeKey(key, is_keyed, list)) ?? NOTHING;
-    return typeof places === "number" ? [places] : places;
-  }
-};
-function placeKey(key, is_keyed, list) {
-  return is_keyed && list && typeof key !== "object" ? `${list}/${String(key)}` : key;
-}
-var free_pickers = [];
-var takePicker = (owner, cores) => (free_pickers.pop() ?? new CorePicker()).begin(owner, cores);
-
-// .tmp/src/misc.jsx
-var misc_exports = {};
-__export(misc_exports, {
-  Activity: () => Activity,
-  Children: () => Children,
-  Fragment: () => Fragment2,
-  Portal: () => Portal,
-  Profiler: () => Profiler,
-  StrictMode: () => StrictMode,
-  createRef: () => createRef,
-  deepEqual: () => deepEqual,
-  eval_num: () => eval_num,
-  findDOMNode: () => findDOMNode,
-  forwardRef: () => forwardRef,
-  getComponentUnderPointer: () => getComponentUnderPointer,
-  id_num: () => id_num,
-  isAsync: () => isAsync,
-  isClass: () => isClass,
-  isEmpty: () => isEmpty,
-  isError: () => isError2,
-  isKeyed: () => isKeyed,
-  isSameProps: () => isSameProps,
-  isThenable: () => isThenable,
-  isValidComponent: () => isValidComponent,
-  isValidElement: () => isValidElement,
-  keyOf: () => keyOf,
-  shallowEqual: () => shallowEqual,
-  toBool: () => toBool
-});
-
-// .tmp/src/effects.jsx
-var is_hiding_used = false;
-var are_gates_used = false;
-var isHidingUsed = () => is_hiding_used;
-var passive_removals = [];
-function scheduleEffects() {
-  lilact_default.effect_timeout ??= NATIVE_TIMERS.setTimeout(lilact_default.processEffects, 0);
-}
-var ScheduledEffect = class {
-  constructor(core, hk, effects, effect) {
-    this.core = core;
-    this.hk = hk;
-    this.effects = effects;
-    this.effect = effect;
-    this.kind = effects === lilact_default.layout_effects ? "layout" : effects === lilact_default.passive_effects ? "passive" : void 0;
-    this.previous_deps = hk.deps;
-    this.previous_ref = hk.ref;
-  }
-  add() {
-    this.effects.add(this);
-  }
-  cancel() {
-    this.hk.deps = this.previous_deps;
-    this.hk.ref = this.previous_ref;
-    this.effects.delete(this);
-  }
-  cleanup() {
-    const { cleanup } = this.hk;
-    this.hk.cleanup = void 0;
-    if (typeof cleanup === "function") attempt(this.core, cleanup);
-  }
-  run() {
-    const { core, hk } = this;
-    if (core.is_unmounted || hk.is_dropped) return;
-    if (this.kind && are_gates_used) {
-      hk.scheduled = this;
-      if (hk.is_off = isOff(core, this.kind)) return;
-    }
-    if (hk.cleanup) this.cleanup();
-    attempt(core, this.effect, (result) => {
-      hk.cleanup = result;
-      if (core.is_unmounted || hk.is_dropped) this.cleanup();
-    });
-  }
-};
-function attempt(core, func, callback) {
-  const fail = (e) => {
-    if (!catchLateError(core, e)) Promise.reject(e);
-  };
-  try {
-    const result = func();
-    if (isThenable(result)) result.then(callback).then(void 0, fail);
-    else callback?.(result);
-  } catch (e) {
-    fail(e);
-  }
-}
-function setHidden(core, is_hidden, suspense) {
-  const { is_hidden_outlet } = core;
-  if (Boolean(is_hidden_outlet) !== is_hidden) {
-    onRollBack(() => {
-      core.is_hidden_outlet = is_hidden_outlet;
-    });
-    core.is_hidden_outlet = is_hidden;
-    is_hiding_used = true;
-    core.change(() => forElements(core.outlet, updateVisibility));
-  }
-  core.gate ??= { layout: false, passive: false, was_closed: false };
-  are_gates_used = true;
-  core.change(() => {
-    const { gate } = core;
-    const layout = !is_hidden && (gate.layout || !suspense?._pending.size);
-    setGate(core, "layout", layout);
-    setGate(core, "passive", layout || Boolean(suspense) && gate.passive);
-  });
-}
-function setGate(core, kind, is_open) {
-  const { gate } = core;
-  if (gate[kind] === is_open) gate.was_closed ||= !is_open;
-  else if (!is_open) {
-    gate[kind] = false;
-    gate.was_closed = true;
-    if (kind === "layout") disconnect(core, kind);
-    else schedule(core, kind, { cleanup: () => disconnect(core, kind) });
-  } else if (!gate.was_closed) gate[kind] = true;
-  else schedule(core, kind, {
-    run() {
-      if (core.is_unmounted || core.is_hidden_outlet) return;
-      gate[kind] = true;
-      if (!isOff(core, kind)) connect(core, kind);
-    }
-  });
-}
-function schedule(core, kind, { cleanup = () => {
-}, run: run2 = () => {
-} }) {
-  lilact_default[`${kind}_effects`].add({ core, cleanup, run: run2 });
-  scheduleEffects();
-}
-function isOff(core, kind) {
-  if (are_gates_used) {
-    while (core = core.parent) if (core.gate && !core.gate[kind]) return true;
-  }
-  return false;
-}
-function forChildren(core, kind, func) {
-  for (const child of core.outlet ?? []) {
-    if (child instanceof ComponentCore && (!child.gate || child.gate[kind])) func(child);
-  }
-}
-function forHooks(core, kind, func) {
-  core.hooks?.forEach((hk) => {
-    if (hk.scheduled?.kind === kind) func(hk);
-  });
-}
-function disconnect(core, kind) {
-  forChildren(core, kind, (child) => {
-    if (kind === "layout" && !child.is_off) {
-      child.is_off = true;
-      if (child.applied_ref) attempt(child, () => child.updateRef(null));
-      if (child.component.componentWillUnmount) attempt(child, () => child.component.componentWillUnmount());
-    }
-    forHooks(child, kind, (hk) => {
-      if (!hk.is_off) hk.scheduled.cleanup();
-      hk.is_off = true;
-    });
-    disconnect(child, kind);
-  });
-}
-function connect(core, kind) {
-  forChildren(core, kind, (child) => {
-    connect(child, kind);
-    forHooks(child, kind, (hk) => {
-      if (hk.is_off) hk.scheduled.run();
-    });
-    if (kind === "layout" && child.is_off) {
-      child.is_off = false;
-      if (child.component.componentDidMount) attempt(child, () => child.component.componentDidMount());
-      attempt(child, () => child.attachRef());
-    }
-  });
-}
-function updateVisibility(core) {
-  const { element: element2, props, was_hidden } = core;
-  let parent = core.parent;
-  while (parent && !parent.is_hidden_outlet && (!parent.element || parent.portal)) parent = parent.parent;
-  const is_hidden = Boolean(parent?.is_hidden_outlet);
-  if (!is_hidden && !was_hidden) return;
-  core.was_hidden = is_hidden;
-  if (core[TEXT] !== void 0) element2.textContent = is_hidden ? "" : core[TEXT];
-  else if (is_hidden) element2.style.setProperty("display", "none", "important");
-  else if (typeof props.style === "string") element2.style = props.style;
-  else {
-    element2.style.removeProperty("display");
-    if (props.style?.display) element2.style.display = props.style.display;
-  }
-}
-
-// .tmp/src/misc.jsx
-var typeOf = (input) => {
-  if (Array.isArray(input)) return "array";
-  if (isPlain(input)) return "object";
-  return Object.prototype.toString.call(input).slice(8, -1).toLowerCase();
-};
-var isPlain = (x) => typeof x === "object" && x !== null && Object.getPrototypeOf(x) === Object.prototype && !(Symbol.toStringTag in x);
-var isValidComponent = (value) => {
-  return Boolean(
-    value && value[CORE] !== void 0
-  );
-};
-var isValidElement = isValidComponent;
-var findDOMNode = (component) => {
-  const first = (cores) => {
-    for (const x of cores ?? []) {
-      const element2 = x.portal ? null : x.element ?? first(x.outlet);
-      if (element2) return element2;
-    }
-    return null;
-  };
-  const core = component?.[CORE];
-  if (component?.nodeType) return component;
-  if (!core?.outlet || core.is_unmounted) throw new Error("findDOMNode only works on mounted components.");
-  return first([core]);
-};
-function Fragment2({ children }) {
-  return children;
-}
-Fragment2.displayName = "Fragment";
-function StrictMode({ children }) {
-  return children;
-}
-function Profiler({ children }) {
-  return children;
-}
-function Activity({ children, mode, suspense }) {
-  setHidden(this[CORE], mode === "hidden", suspense);
-  return children;
-}
-function createRef() {
-  return { current: null };
-}
-function Portal({ children, view }) {
-  this[CORE].portal = view;
-  return children;
-}
-Portal.displayName = "Portal";
-var Children = {
-  /**
-   * @param {any} x
-   * @returns {boolean}
-   */
-  _isNil(x) {
-    return x === null || x === void 0 || typeof x === "boolean";
-  },
-  /**
-   * Recursively flattens nested arrays into `out`, omitting what draws nothing.
-   * @param {Array<any>} out
-   * @param {any} input
-   */
-  _flattenInto(out, input) {
-    if (this._isNil(input)) return;
-    if (typeof input !== "string" && input[Symbol.iterator]) {
-      for (const v of input) this._flattenInto(out, v);
-      return;
-    }
-    out.push(input);
-  },
-  /**
-   * Converts an iterable children collection into a flat array,
-   * omitting what draws nothing.
-   *
-   * @param {Iterable<any>} children
-   * @returns {Array<any>}
-   */
-  toArray(children) {
-    const out = [];
-    this._flattenInto(out, children);
-    return out;
-  },
-  /**
-   * Returns the number of the children that draw something (after flattening).
-   * @param {Iterable<any>} children
-   * @returns {number}
-   */
-  count(children) {
-    return this.toArray(children).length;
-  },
-  /**
-   * Returns the single child from a children collection (after flattening & omitting nil),
-   * or throws if the remaining count is not exactly 1.
-   *
-   * @param {Iterable<any>} children
-   * @returns {any}
-   */
-  only(children) {
-    const arr = this.toArray(children);
-    if (arr.length !== 1) {
-      throw new Error(
-        arr.length === 0 ? "Expected exactly one child, but received none." : "Expected exactly one child, but received more than one."
-      );
-    }
-    return arr[0];
-  },
-  /**
-   * Maps over children (after flattening & omitting nil).
-   *
-   * @param {Iterable<any>} children
-   * @param {(child:any, index:number)=>any} fn
-   * @returns {Array<any>}
-   */
-  map(children, fn) {
-    const arr = this.toArray(children);
-    const out = [];
-    for (let i = 0; i < arr.length; i++) out.push(fn(arr[i], i));
-    return out;
-  },
-  /**
-   * Iterates over children (after flattening & omitting nil).
-   * @param {Iterable<any>} children
-   * @param {(child:any, index:number)=>void} fn
-   */
-  forEach(children, fn) {
-    const arr = this.toArray(children);
-    for (let i = 0; i < arr.length; i++) fn(arr[i], i);
-  },
-  /**
-   * Finds the first child for which predicate returns true.
-   *
-   * @param {Iterable<any>} children
-   * @param {(child:any, index:number)=>boolean} predicate
-   * @returns {any|undefined}
-   */
-  find(children, predicate) {
-    const arr = this.toArray(children);
-    for (let i = 0; i < arr.length; i++) {
-      if (predicate(arr[i], i)) return arr[i];
-    }
-    return void 0;
-  },
-  /**
-   * Finds exactly one matching child.
-   * Throws if matched count is not exactly 1.
-   *
-   * @param {Iterable<any>} children
-   * @param {(child:any, index:number)=>boolean} predicate
-   * @returns {any}
-   */
-  pickOne(children, predicate) {
-    const arr = this.toArray(children);
-    let found;
-    let matches = 0;
-    for (let i = 0; i < arr.length; i++) {
-      if (predicate(arr[i], i)) {
-        matches++;
-        found = arr[i];
-        if (matches > 1) break;
-      }
-    }
-    if (matches !== 1) {
-      throw new Error(
-        matches === 0 ? "pickOne expected exactly one matching child, but matched none." : "pickOne expected exactly one matching child, but matched multiple."
-      );
-    }
-    return found;
-  },
-  /**
-   * Returns the first non-nil child (after flattening), or undefined.
-   * @param {Iterable<any>} children
-   * @returns {any|undefined}
-   */
-  first(children) {
-    const arr = this.toArray(children);
-    return arr[0];
-  },
-  /**
-   * Returns the last non-nil child (after flattening), or undefined.
-   * @param {Iterable<any>} children
-   * @returns {any|undefined}
-   */
-  last(children) {
-    const arr = this.toArray(children);
-    return arr.length ? arr[arr.length - 1] : void 0;
-  }
-};
-var forwardRef = (render2) => {
-  const forwarded = function(props, ref) {
-    return render2({ ...props, ref: void 0 }, ref);
-  };
-  forwarded[FORWARDED] = true;
-  forwarded.render = render2;
-  forwarded.displayName = "Forwarded " + (render2.displayName || render2.name || "Component");
-  Object.defineProperty(forwarded, "name", { value: render2.name });
-  return forwarded;
-};
-function getComponentUnderPointer() {
-  let resolve_func;
-  const pr = new Promise((res, rej) => {
-    resolve_func = res;
-  });
-  const overlay = document.createElement("div");
-  overlay.style.cssText = "position:fixed;inset:0;z-index:2147483647;cursor:crosshair;background:transparent;";
-  function click_handler(event) {
-    event.stopImmediatePropagation();
-    window.removeEventListener("click", click_handler, true);
-    overlay.style.display = "none";
-    let t = document.elementFromPoint(event.clientX, event.clientY);
-    overlay.remove();
-    while (!t[COMPONENT] && t.parentNode) {
-      t = t.parentNode;
-    }
-    resolve_func(t[COMPONENT]);
-    return false;
-  }
-  setTimeout(() => {
-    document.body.appendChild(overlay);
-    window.addEventListener("click", click_handler, true);
-  }, 50);
-  return pr;
-}
-function isEmpty(value) {
-  for (let i in value) return false;
-  return true;
-}
-var isSameProps = (props, next_props) => shallowEqual(props, next_props, "children") && isSameChildren(props?.children, next_props?.children);
-var isSameChildren = (list, next_list) => Array.isArray(list) && Array.isArray(next_list) ? list.length === next_list.length && list.every((x, i) => Object.is(x, next_list[i])) : Object.is(list, next_list);
-var shallowEqual = (source, target, ignore) => {
-  if (Object.is(source, target)) {
-    return true;
-  }
-  const type = typeOf(source);
-  if (type !== typeOf(target)) {
-    return false;
-  }
-  if (type === "array") {
-    if (source.length !== target.length) {
-      return false;
-    }
-    return source.every(
-      (value, index) => index === ignore || Object.is(value, target[index])
-    );
-  }
-  if (type === "object") {
-    let count = 0;
-    for (const key of Object.keys(source)) {
-      if (key === ignore) continue;
-      if (!Object.is(source[key], target[key]) || !Object.hasOwn(target, key)) return false;
-      count++;
-    }
-    for (const key of Object.keys(target)) if (key !== ignore) count--;
-    return count === 0;
-  }
-  if (type === "date") {
-    return source.getTime() === target.getTime();
-  }
-  return Object.is(source, target);
-};
-function deepEqual(source, target) {
-  const type = typeOf(source);
-  if (type !== typeOf(target)) {
-    return false;
-  }
-  if (type === "array") {
-    return source.length === target.length && source.every((entry, index) => deepEqual(entry, target[index]));
-  }
-  if (type === "object") {
-    const keys = Object.keys(source);
-    return keys.length === Object.keys(target).length && keys.every((key) => deepEqual(source[key], target[key]));
-  }
-  if (type === "date") {
-    return source.getTime() === target.getTime();
-  }
-  return source === target;
-}
-function isClass(value) {
-  if (!(value && value.constructor === Function) || value.prototype === void 0)
-    return false;
-  if (Function.prototype !== Object.getPrototypeOf(value))
-    return true;
-  return Object.getOwnPropertyNames(value.prototype).length > 1;
-}
-function isAsync(value) {
-  return typeof value === "function" && value.constructor && value.constructor.name === "AsyncFunction";
-}
-function isThenable(value) {
-  return value && (typeof value === "object" || typeof value === "function") && typeof value.then === "function";
-}
-function isError2(value) {
-  return value instanceof Error || Object.prototype.toString.call(value) === "[object Error]";
-}
-function toBool(value) {
-  if (typeof value === "boolean") return value;
-  if (typeof value === "number") return value !== 0;
-  if (typeof value === "string") {
-    value = value.trim().toLowerCase();
-    if (value === "true") return true;
-    if (value === "false") return false;
-  }
-  return Boolean(value);
-}
-var keyOf = (element2) => element2?.$$typeof ? element2.key : element2?.props?.key;
-function isKeyed(element2) {
-  const key = keyOf(element2);
-  return key !== void 0 && key !== null && !String(key).startsWith("::");
-}
-var id_num = Math.floor(Math.random() * 1e4);
-var eval_num = 0;
-
-// .tmp/src/hooks.jsx
-var hooks_exports = {};
-__export(hooks_exports, {
-  HOOKS_CHANGED: () => HOOKS_CHANGED,
-  createContext: () => createContext,
-  findContext: () => findContext,
-  readContext: () => readContext,
-  runTransition: () => runTransition,
-  startTransition: () => startTransition,
-  use: () => use,
-  useActionState: () => useActionState,
-  useCallback: () => useCallback,
-  useContext: () => useContext,
-  useDebugValue: () => useDebugValue,
-  useDeferredValue: () => useDeferredValue,
-  useEffect: () => useEffect,
-  useEffectEvent: () => useEffectEvent,
-  useFormStatus: () => useFormStatus,
-  useHook: () => useHook,
-  useId: () => useId,
-  useImperativeHandle: () => useImperativeHandle,
-  useInsertionEffect: () => useInsertionEffect,
-  useLayoutEffect: () => useLayoutEffect,
-  useLocalStorage: () => useLocalStorage,
-  useMemo: () => useMemo,
-  useOptimistic: () => useOptimistic,
-  useReducer: () => useReducer,
-  useRef: () => useRef,
-  useState: () => useState,
-  useSyncExternalStore: () => useSyncExternalStore,
-  useTransition: () => useTransition
-});
-var HOOKS_CHANGED = new Error("The hooks are changed.");
-function currentCore() {
-  const core = lilact_default.current_component[0];
-  if (!core) throw new Error("A hook can only be called while a function component is rendered, not in its events and effects.");
-  return core;
-}
-function useHook(kind) {
-  const core = currentCore();
-  const index = core.hook_index++;
-  const is_new = core.hooks[index] === void 0;
-  if (core.must_match_hooks && (is_new || core.hook_kinds[index] !== kind)) throw HOOKS_CHANGED;
-  if (is_new) {
-    core.hooks.push({});
-    core.hook_kinds.push(kind);
-  }
-  return core.hooks[index];
-}
-function requestRender(core) {
-  if (lilact_default.current_component?.[0] === core) core.must_repeat = true;
-  else {
-    core.component.scheduleUpdate();
-    core.has_new_state = true;
-  }
-}
-var isKept = (deps, hk) => deps && hk.deps && !lilact_default.current_component[0].is_refreshing && shallowEqual(deps, hk.deps);
-function useState(initialValue) {
-  const hk = useHook("useState");
-  if (isEmpty(hk)) {
-    if (typeof initialValue === "function") hk.value = initialValue();
-    else hk.value = initialValue;
-    hk.set_func = function(core, hk2, value) {
-      if (typeof value === "function") value = value(hk2.value);
-      if (Object.is(value, hk2.value) && !core.is_crashed) return;
-      hk2.value = value;
-      requestRender(core);
-    }.bind(void 0, lilact_default.current_component[0], hk);
-  }
-  if (!Object.is(hk.rendered, hk.value)) {
-    const { rendered } = hk;
-    onRollBack(() => {
-      hk.rendered = rendered;
-    });
-    hk.rendered = hk.value;
-  }
-  return [hk.value, hk.set_func];
-}
-function useCallback(callback, deps) {
-  if (deps !== void 0 && !Array.isArray(deps) && deps !== null && typeof deps !== "object") {
-    throw new Error("Callback dependencies must be an array, object  or omitted.");
-  }
-  const hk = useHook("useCallback");
-  if (!isEmpty(hk)) {
-    if (isKept(deps, hk)) {
-      return hk.callback;
-    }
-  }
-  if (hk?.cleanup) {
-    hk.cleanup();
-  }
-  hk.deps = deps;
-  hk.callback = callback;
-  return hk.callback;
-}
-function createContext(defaultValue) {
-  const prov = function({ value, children }) {
-    const core = this[CORE];
-    for (const [consumer, seen] of core.consumers ?? []) {
-      if (Object.is(seen, value)) continue;
-      markPath(consumer.parent, core);
-      consumer.must_render = true;
-    }
-    return children;
-  };
-  const context = {
-    default: defaultValue,
-    own_provider: prov,
-    // some libraries replace Provider with their own component
-    Provider: prov,
-    Consumer({ children }) {
-      const draw = [children].flat().find((x) => typeof x === "function");
-      if (!draw) throw new Error("The child of a Consumer should be a function that receives the value.");
-      return draw(useContext(context));
-    }
-  };
-  context.Provider.displayName = "Context.Provider";
-  context.Consumer.displayName = "Context.Consumer";
-  return context;
-}
-function useContext(context) {
-  return readContext(context, currentCore());
-}
-function readContext(context, consumer) {
-  const provider = providerOf(context, consumer?.parent);
-  if (provider) {
-    (provider.consumers ??= /* @__PURE__ */ new Map()).set(consumer, provider.props.value);
-    (consumer.providers ??= /* @__PURE__ */ new Set()).add(provider);
-  }
-  return valueOf(context, provider);
-}
-var findContext = (context, core) => valueOf(context, providerOf(context, core));
-function providerOf(context, core) {
-  while (core && core.entity !== context.own_provider) core = core.parent;
-  return core;
-}
-function valueOf(context, provider) {
-  if (!provider) return context.default;
-  const { value } = provider.props;
-  return value === void 0 && !provider.is_react ? context.default : value;
-}
-function use(resource) {
-  if (resource?.Provider) return useContext(resource);
-  if (!isThenable(resource)) throw new Error("use only accepts a promise or a context.");
-  if (resource.status === "fulfilled") return resource.value;
-  if (resource.status === "rejected") throw resource.reason;
-  if (resource.status === void 0) {
-    resource.status = "pending";
-    resource.then(
-      (value) => {
-        resource.status = "fulfilled";
-        resource.value = value;
-      },
-      (reason) => {
-        resource.status = "rejected";
-        resource.reason = reason;
-      }
-    );
-  }
-  throw resource;
-}
-function useSyncExternalStore(subscribe, getSnapshot) {
-  const latest = useRef();
-  const { component } = lilact_default.current_component[0];
-  const value = getSnapshot();
-  useInsertionEffect(() => {
-    latest.current = { value, getSnapshot };
-  });
-  useEffect(() => {
-    const check = () => {
-      const { value: value2, getSnapshot: getSnapshot2 } = latest.current;
-      let is_same = false;
-      try {
-        is_same = Object.is(value2, getSnapshot2());
-      } catch (e) {
-      }
-      if (!is_same) component.forceUpdate();
-    };
-    check();
-    return subscribe(check);
-  }, [subscribe]);
-  return value;
-}
-function useId(prefix2 = "N") {
-  const hk = useHook("useId");
-  if (isEmpty(hk)) {
-    hk.id = prefix2 + lilact_default.id_num++;
-  }
-  return hk.id;
-}
-function useTransition() {
-  const hk = useHook("useTransition");
-  if (isEmpty(hk)) {
-    hk.count = 0;
-    hk.func = (async function(core, hk2, fn) {
-      if (hk2.count === 0) {
-        core.component.forceUpdate();
-      }
-      hk2.count++;
-      try {
-        return await runTransition(fn);
-      } catch (e) {
-        if (!core.is_react || !catchLateError(core, e)) throw e;
-      } finally {
-        hk2.count--;
-        if (hk2.count === 0) {
-          core.component.forceUpdate();
-        }
-      }
-    }).bind(void 0, lilact_default.current_component[0], hk);
-  }
-  return [hk.count != 0, hk.func];
-}
-function useLocalStorage(key, initialValue) {
-  if (Array.isArray(key)) key = key.join(":");
-  const hk = useHook("useLocalStorage");
-  const core = lilact_default.current_component[0];
-  if (hk.key !== key) {
-    let value;
-    try {
-      value = JSON.parse(localStorage[key]);
-    } catch (e) {
-    }
-    if (value === void 0) {
-      value = typeof initialValue === "function" ? initialValue() : initialValue;
-      localStorage[key] = JSON.stringify(value);
-    }
-    hk.key = key;
-    hk.value = value;
-  }
-  hk.set_func ??= (value) => {
-    if (typeof value === "function") value = value(hk.value);
-    if (value === hk.value) return;
-    localStorage[hk.key] = JSON.stringify(value);
-    hk.value = value;
-    core.component.forceUpdate();
-  };
-  return [hk.value, hk.set_func];
-}
-function useRef(initialValue) {
-  const hk = useHook("useRef");
-  if (!arguments.length) initialValue = null;
-  if (isEmpty(hk)) {
-    hk.current = initialValue;
-  }
-  return hk;
-}
-function checkDeps(name, deps) {
-  if (deps !== void 0 && !Array.isArray(deps) && deps !== null && typeof deps !== "object") {
-    throw new Error(`${name} dependencies must be an array, object or omitted.`);
-  }
-}
-function scheduleEffect(name, effects, effect, deps, ref) {
-  checkDeps(name, deps);
-  const hk = useHook(name);
-  const core = lilact_default.current_component[0];
-  if (!isEmpty(hk)) {
-    if (isKept(deps, hk) && hk.ref === ref) return;
-  }
-  const scheduled = new ScheduledEffect(core, hk, effects, effect);
-  hk.deps = deps;
-  if (ref !== void 0) hk.ref = ref;
-  onRollBack(() => scheduled.cancel());
-  core.scheduled_effects ??= [];
-  core.scheduled_effects.push(scheduled);
-  scheduleEffects();
-}
-function useLayoutEffect(effect, deps) {
-  scheduleEffect("Layout effect", lilact_default.layout_effects, effect, deps);
-}
-function useEffect(effect, deps) {
-  scheduleEffect("Effect", lilact_default.passive_effects, effect, deps);
-}
-function useInsertionEffect(effect, deps) {
-  scheduleEffect("Insertion effect", lilact_default.insertion_effects, effect, deps);
-}
-function useMemo(factory, deps) {
-  if (deps !== void 0 && !Array.isArray(deps) && deps !== null && typeof deps !== "object") {
-    throw new Error("Memo dependencies must be an array or omitted.");
-  }
-  const hk = useHook("useMemo");
-  if (!isEmpty(hk)) {
-    if (isKept(deps, hk)) {
-      return hk.value;
-    }
-  }
-  hk.deps = deps;
-  hk.value = factory();
-  return hk.value;
-}
-function useActionState(action, initialState) {
-  const hk = useHook("useActionState");
-  const [is_pending, tran_start_func] = useTransition();
-  if (isEmpty(hk)) {
-    hk.state = initialState;
-    hk.form_action = (event) => {
-      event.preventDefault();
-      return tran_start_func(
-        async () => {
-          const form_data = new FormData(event.target, event.submitter);
-          hk.state = await hk.action(hk.state, form_data);
-        }
-      );
-    };
-  }
-  hk.action = action;
-  return [hk.state, hk.form_action, is_pending];
-}
-function useReducer(reducer, initialArg, init) {
-  const hk = useHook("useReducer");
-  if (isEmpty(hk)) {
-    hk.value = init ? init(initialArg) : initialArg;
-    hk.dispatch = function(core, hk2, action) {
-      const { reducer: reducer2, queue: queue2 } = hk2;
-      const last = queue2?.at(-1);
-      const item = { action };
-      if (!queue2 || last.reducer) {
-        try {
-          item.value = reducer2(last ? last.value : hk2.value, action);
-          item.reducer = reducer2;
-        } catch (e) {
-        }
-      }
-      if (!queue2 && item.reducer && lilact_default.defaultIsEqual(item.value, hk2.value) && !core.is_crashed) return;
-      hk2.queue = [...queue2 ?? [], item];
-      requestRender(core);
-    }.bind(void 0, lilact_default.current_component[0], hk);
-  }
-  const { queue } = hk;
-  if (queue) {
-    const { value } = hk;
-    hk.queue = void 0;
-    let is_known = true;
-    for (const item of queue) {
-      is_known &&= item.reducer === reducer;
-      hk.value = is_known ? item.value : reducer(hk.value, item.action);
-    }
-    onRollBack(() => {
-      Object.assign(hk, { value, queue });
-    });
-  }
-  hk.reducer = reducer;
-  return [hk.value, hk.dispatch];
-}
-function useDeferredValue(value, initialValue) {
-  const [deferred, setDeferred] = useState(() => initialValue === void 0 ? value : initialValue);
-  useEffect(() => {
-    setDeferred(() => value);
-  }, [value]);
-  return deferred;
-}
-function useImperativeHandle(ref, factory, deps) {
-  const core = lilact_default.current_component[0];
-  const is_added = !core.entity[FORWARDED] && !core.is_react && (ref === core.own_ref || ref === core.props.ref);
-  scheduleEffect("Imperative handle", lilact_default.layout_effects, () => {
-    if (!ref) return;
-    const value = factory();
-    if (is_added) Object.assign(core.element || core.component, value);
-    else if (typeof ref === "function") {
-      const cleanup = ref(value);
-      return typeof cleanup === "function" ? cleanup : () => ref(null);
-    } else {
-      ref.current = value;
-      return () => {
-        if (ref.current === value) ref.current = null;
-      };
-    }
-  }, deps, ref);
-}
-function useDebugValue(val, formatter = (x) => x) {
-  if (lilact_default.debug) {
-    console.log(formatter(val));
-  }
-}
-function startTransition(transition) {
-  runTransition(transition);
-}
-var transition_ends = null;
-function runTransition(callback) {
-  const outer = transition_ends;
-  const own = transition_ends = /* @__PURE__ */ new Set();
-  const end = () => {
-    for (const x of own) x();
-  };
-  let result;
-  try {
-    result = callback();
-  } finally {
-    transition_ends = outer;
-    if (!isThenable(result)) end();
-  }
-  return isThenable(result) ? result.then((value) => {
-    end();
-    return value;
-  }, (error2) => {
-    end();
-    throw error2;
-  }) : result;
-}
-function useOptimistic(state, update = (state2, value) => typeof value === "function" ? value(state2) : value) {
-  const [values, setValues] = useState([]);
-  const add = useCallback((value) => {
-    const item = { value };
-    setValues((values2) => [...values2, item]);
-    const end = () => setValues((values2) => values2.filter((x) => x !== item));
-    if (transition_ends) transition_ends.add(end);
-    else end();
-  }, []);
-  return [values.reduce((state2, { value }) => update(state2, value), state), add];
-}
-var NO_FORM_STATUS = { pending: false, data: null, method: null, action: null };
-function useFormStatus() {
-  const reader = lilact_default.current_component[0];
-  let form = reader.parent;
-  while (form && form.entity !== "form") form = form.parent;
-  if (!form) return NO_FORM_STATUS;
-  (form.status_readers ??= /* @__PURE__ */ new Set()).add(reader);
-  return form.form_status ?? NO_FORM_STATUS;
-}
-function useEffectEvent(callback) {
-  const latest = useRef(callback);
-  useInsertionEffect(() => {
-    latest.current = callback;
-  });
-  return useCallback((...args) => latest.current(...args), []);
-}
-
-// .tmp/src/errors.jsx
-var errors_exports = {};
-__export(errors_exports, {
-  asError: () => asError,
-  blocksInfo: () => blocksInfo,
-  error: () => error,
-  escapeHtml: () => escapeHtml,
-  forgetScript: () => forgetScript,
-  globalErrorHandler: () => globalErrorHandler,
-  isTracedByBlock: () => isTracedByBlock,
-  locateSyntaxError: () => locateSyntaxError,
-  registerScript: () => registerScript,
-  scanBlockLabels: () => scanBlockLabels,
-  showDialog: () => showDialog,
-  traceBlock: () => traceBlock,
-  traceError: () => traceError
-});
-
-// .tmp/src/run.jsx
-var run_exports = {};
-__export(run_exports, {
-  joinPaths: () => joinPaths,
-  lazy: () => lazy,
-  require: () => require2,
-  required_scripts: () => required_scripts,
-  run: () => run,
-  runScripts: () => runScripts,
-  sourceOf: () => sourceOf
-});
-
-// .tmp/src/evaluate.js
-var evaluate = (module, code) => makeEvaluator()(module, code);
-var evaluator;
-function makeEvaluator() {
-  try {
-    return evaluator ??= globalThis.eval(`(function(module) { "use strict"; return eval(arguments[1]); })`);
-  } catch (cause) {
-    throw new Error(`The Content-Security-Policy of this page doesn't let Lilact run JSX in the browser. Add 'unsafe-eval' to its script-src, or bundle the code with lilact-bundler, that doesn't need it.`, { cause });
-  }
-}
 
 // .tmp/src/typescript.js
 function parseTypeScript(code, raise) {
@@ -5292,6 +3699,2671 @@ function checkTypes(path, tree, host2) {
   return errors.sort((a, b) => a.index - b.index);
 }
 
+// .tmp/src/vlq.js
+var CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+function encode(...values) {
+  let result = "";
+  for (const x of values) result += encode_integer(x);
+  return result;
+}
+function encode_integer(num) {
+  let result = "";
+  if (num < 0) {
+    num = -num << 1 | 1;
+  } else {
+    num <<= 1;
+  }
+  do {
+    let clamped = num & 31;
+    num >>>= 5;
+    if (num > 0) {
+      clamped |= 32;
+    }
+    result += CHARACTERS[clamped];
+  } while (num > 0);
+  return result;
+}
+
+// .tmp/src/expscan.js
+var continuing_keywords = /* @__PURE__ */ new Set(["in", "instanceof"]);
+var unary_keywords = /* @__PURE__ */ new Set(["typeof", "void", "delete", "new", "await", "yield", "extends", ...continuing_keywords]);
+var isIdentifier = (text) => /^[$_\p{ID_Start}][$_\u200C\u200D\p{ID_Continue}]*$/u.test(text);
+var isOperator = (text) => /^[^\w$\s\]})"'`#\\\u0080-\uffff]/.test(text) && text !== "++" && text !== "--";
+var hasNewline = (node2) => node2.type === "comment" || node2.text.includes("\n");
+function isBlank(node2) {
+  return node2.type === "comment" || node2.type === "token" && node2.text.trim() === "";
+}
+function expressionEnd(nodes, index, is_statement) {
+  let brackets = 0, conditions = 0, last, newline = -1;
+  for (let i = index; i < nodes.length; i++) {
+    const node2 = nodes[i];
+    if (isBlank(node2)) {
+      if (hasNewline(node2) && newline === -1) newline = i;
+      continue;
+    }
+    if (node2.type === "code") return i;
+    const text = node2.type === "token" ? node2.text : "";
+    if (is_statement && newline !== -1 && !brackets && last) {
+      const is_open = last.type === "token" && (isOperator(last.text) || unary_keywords.has(last.text));
+      const is_continued = text ? isOperator(text) && text !== "!" && text !== "~" || continuing_keywords.has(text) : node2.type === "parenthesis" || node2.is_template;
+      if (!is_open && !is_continued) return newline;
+    }
+    newline = -1;
+    if (text === "[") brackets++;
+    else if (text === "]" && --brackets < 0) return i;
+    else if (!brackets) {
+      if (text === "," || text === ";" || text === "}") return i;
+      if (text === "?" || text === "?." && /^\d/.test(nodes[i + 1]?.text)) conditions++;
+      else if (text === ":" && --conditions < 0) return i;
+    }
+    last = node2;
+  }
+  return nodes.length;
+}
+function processImportExports(nodes, jsx, meta, appendix, raiseError2) {
+  meta.imports ??= {};
+  meta.imported_names ??= /* @__PURE__ */ new Set();
+  meta.import_places ??= {};
+  const out = [];
+  const next2 = (i, step = 1) => {
+    do
+      i += step;
+    while (nodes[i] && isBlank(nodes[i]));
+    return i;
+  };
+  const is = (i, text) => nodes[i]?.type === "token" && nodes[i].text === text;
+  const isName = (i) => nodes[i]?.type === "token" && isIdentifier(nodes[i].text);
+  const isString = (i) => nodes[i]?.type === "string";
+  const source = (i) => jsx.substring(nodes[i].begin, nodes[i].end);
+  const parseNames = (block, what) => {
+    const names = [];
+    const items = (block.out ?? []).filter((x) => !isBlank(x)).slice(1, -1);
+    for (let i = 0; i < items.length; i++) {
+      const name = items[i].text;
+      let alias = name;
+      if (items[i + 1]?.text === "as") alias = items[i += 2]?.text;
+      if (!isIdentifier(name ?? "") || !isIdentifier(alias ?? "") || ++i < items.length && items[i].text !== ",") {
+        raiseError2(`Incorrect ${what} properties definition`, block.begin);
+      }
+      names.push([name, alias]);
+    }
+    return names;
+  };
+  const setPlaces = (src, names, index) => {
+    const places = meta.import_places[src.slice(1, -1)] ??= {};
+    for (const x of names) places[x] ??= nodes[index].begin;
+  };
+  const processImport = (begin) => {
+    const defaults = [], stars = [], names = [];
+    let i = next2(begin);
+    if (!isString(i)) {
+      while (true) {
+        if (is(i, "*") && is(next2(i), "as") && isName(next2(next2(i)))) {
+          i = next2(next2(i));
+          stars.push(nodes[i].text);
+        } else if (nodes[i]?.type === "js") names.push(...parseNames(nodes[i], "import"));
+        else if (isName(i)) defaults.push(nodes[i].text);
+        else return;
+        i = next2(i);
+        if (!is(i, ",")) break;
+        i = next2(i);
+      }
+      if (!is(i, "from")) return;
+      i = next2(i);
+      if (!isString(i)) return;
+    }
+    const src = source(i);
+    const code = [
+      ...stars.map((x) => `const ${x} = require(${src},{requirer:module});`),
+      ...defaults.map((x) => `const ${x} = require(${src},{requirer:module, checkExport: ['default']}).default;`)
+    ];
+    if (names.length) {
+      code.push(`const {${names.map(([a, b]) => a === b ? a : `${a}:${b}`)}} = require(${src}, {checkExport: [${names.map(([a]) => `'${a}'`)}],requirer:module});`);
+    } else if (!code.length) code.push(`require(${src},{requirer:module});`);
+    setPlaces(src, [...names.map((x) => x[0]), ...defaults.length ? ["default"] : []], begin);
+    const imports2 = meta.imports[src.slice(1, -1)] ??= { import_stars: [], import_defaults: [], named_imports: {} };
+    imports2.import_stars.push(...stars);
+    imports2.import_defaults.push(...defaults);
+    for (const [name, alias] of names) imports2.named_imports[alias] = name;
+    if (!stars.length && !defaults.length && !names.length) imports2.named_imports[""] = src;
+    for (const x of [...stars, ...defaults, ...names.map((x2) => x2[1])]) meta.imported_names.add(x);
+    out.push({ type: "code", text: code.join(" "), begin: nodes[begin].begin });
+    return i + 1;
+  };
+  const processExport = (begin) => {
+    const position2 = nodes[begin].begin;
+    const code = (text) => ({ type: "code", text, begin: position2 });
+    const exportLater = (name, alias = name) => appendix.push(code(`module.exports.${alias} = ${name};`));
+    let i = next2(begin);
+    if (is(i, "*")) {
+      let name;
+      if (is(next2(i), "as")) {
+        i = next2(next2(i));
+        name = nodes[i]?.text;
+      }
+      if (!is(next2(i), "from")) return;
+      i = next2(next2(i));
+      if (!isString(i)) return;
+      const call = `require(${source(i)},{requirer:module})`;
+      out.push(code(name ? `module.exports.${name} = ${call};` : `Object.assign(module.exports, ${call});`));
+      return i + 1;
+    }
+    if (nodes[i]?.type === "js") {
+      const names = parseNames(nodes[i], "export");
+      if (is(next2(i), "from") && isString(next2(next2(i)))) {
+        i = next2(next2(i));
+        setPlaces(source(i), names.map((x) => x[0]), begin);
+        out.push(code(`{ const from = require(${source(i)},{checkExport: [${names.map(([a]) => `'${a}'`)}],requirer:module}); ${names.map(([a, b]) => `module.exports.${b} = from.${a};`).join(" ")} }`));
+      } else for (const [name, alias] of names) exportLater(name, alias);
+      return i + 1;
+    }
+    if (["const", "let", "var"].some((x) => is(i, x))) {
+      out.push({ ...nodes[i] });
+      i++;
+      while (true) {
+        const first = i;
+        i = nodes[i] && isBlank(nodes[i]) ? next2(i) : i;
+        out.push(...nodes.slice(first, i));
+        if (nodes[i]?.type === "js" || is(i, "[")) {
+          const pattern_end = nodes[i].type === "js" ? i + 1 : closingBracket(nodes, i) + 1;
+          for (const name of patternNames(nodes.slice(i, pattern_end))) exportLater(name);
+        } else if (is(next2(i), "=")) {
+          out.push(nodes[i], code(` = module.exports.${nodes[i].text} `));
+          i++;
+        } else if (isName(i)) exportLater(nodes[i].text);
+        const end = expressionEnd(nodes, i, true);
+        while (i < end) out.push(nodes[i++]);
+        if (!is(i, ",")) return i;
+        out.push(nodes[i++]);
+      }
+    }
+    const is_default = is(i, "default");
+    if (is_default) i = next2(i);
+    let j = is(i, "async") && is(next2(i), "function") ? next2(i) : i;
+    if (is(j, "function") || is(j, "class")) {
+      const is_class = is(j, "class");
+      j = next2(j);
+      if (is(j, "*")) j = next2(j);
+      if (isName(j) && !is(j, "extends")) {
+        if (is_default && !is_class) out.push(code(`module.exports.default = ${nodes[j].text};`));
+        else exportLater(nodes[j].text, is_default ? "default" : void 0);
+        return i;
+      }
+    }
+    if (is_default) out.push(code("module.exports.default = "));
+    else if (isName(i)) out.push(code(`module.exports.${nodes[i].text} = `));
+    else return;
+    return i;
+  };
+  for (let i = 0; i < nodes.length; ) {
+    const node2 = nodes[i];
+    let end;
+    if (node2.type === "token" && !is(next2(i, -1), ".")) {
+      if (node2.text === "import") end = processImport(i);
+      else if (node2.text === "export") end = processExport(i);
+      else if (node2.text === "require" && nodes[next2(i)]?.type === "parenthesis" && !is(next2(i, -1), "function")) {
+        const args = nodes[next2(i)].out ?? [];
+        if (args.length && expressionEnd(args, 0, false) === args.length) args.push({ type: "code", text: ", {requirer:module}" });
+      }
+    }
+    if (end === void 0) {
+      out.push(node2);
+      end = i + 1;
+    }
+    i = end;
+  }
+  return out;
+}
+function closingBracket(nodes, i) {
+  for (let depth = 0; i < nodes.length; i++) {
+    if (nodes[i].text === "[") depth++;
+    else if (nodes[i].text === "]" && --depth === 0) break;
+  }
+  return i;
+}
+function patternNames(nodes) {
+  const names = [];
+  nodes = nodes.filter((x) => !isBlank(x));
+  if (nodes.length === 1 && nodes[0].type === "js") nodes = nodes[0].out.filter((x) => !isBlank(x));
+  for (let i = 1; i < nodes.length - 1; ) {
+    const end = expressionEnd(nodes, i, false);
+    if (nodes[end]?.text !== ":") {
+      const first = nodes[i].text === "..." ? i + 1 : i;
+      if (nodes[first].type === "js") names.push(...patternNames([nodes[first]]));
+      else if (nodes[first].text === "[") names.push(...patternNames(nodes.slice(first, closingBracket(nodes, first) + 1)));
+      else if (isIdentifier(nodes[first].text ?? "")) names.push(nodes[first].text);
+    }
+    i = end + 1;
+  }
+  return names;
+}
+
+// .tmp/src/entities.browser.js
+var element;
+function decodeEntities(text) {
+  element ??= document.createElement("textarea");
+  return text.replace(/&(?:#\w+|\w+);/g, (entity) => {
+    element.innerHTML = entity;
+    return element.value;
+  });
+}
+
+// .tmp/src/jsx.js
+var transpilerConfig = {
+  setBlockLabels: true,
+  enableLabelStack: false,
+  // todo: alt+shift+7 on apple abc extended layout is better i think,
+  // but my current editor doesn't support syntax highlighting with it.
+  preprocessorDelimiter: "\u0294"
+  // alt+shift+. on apple abc extended layout
+};
+var raiseError;
+var open_tags = [];
+var unclosed;
+var TOKENIZE_RE = /(\{|\}|\[|\]|\(|\)|\.\.\.|=>|\?\?=|\?\?|\?\.|===|!==|>>>|<<=|>>=|>>>=|\*\*=|\*\*|&&=|\|\|=|<=|>=|==|!=|<<|>>|\+\+|--|\+=|-=|\*=|\/=|%=|&=|\^=|\|=|=|\+|-|\*|\/|%|&|\^|\||!|~|\?|:|<|>|=|\.|,|;|\n+|[\s^\n]+)/g;
+function lookAhead(f, code, index, ...args) {
+  const b = f(code, index, ...args);
+  if (b) {
+    return [b.end, b];
+  }
+  return [index];
+}
+function lookBehind(code, index, container) {
+  let comment2 = container?.children.length - 1;
+  let has_endline = false;
+  while (--index >= 0) {
+    const { type, begin, end } = container?.children[comment2] ?? {};
+    if (type === "comment" && end === index + 1) {
+      has_endline ||= code.slice(begin, end).includes("\n");
+      index = begin;
+      comment2--;
+    } else if (code[index] === "\n") has_endline = true;
+    else if (" 	\r".indexOf(code[index]) === -1) break;
+  }
+  return [index, has_endline];
+}
+function parseRegex(code, index, container) {
+  const [i, has_endline] = lookBehind(code, index, container);
+  const dels = `;=,([{}!^~&|:?*%-+/<>${transpilerConfig.preprocessorDelimiter}` + (has_endline ? ")]" : "");
+  if (i >= 0 && dels.indexOf(code[i]) === -1 && !/(^|[^\w$.])(return|typeof|case|in|of|do|else|void|delete|throw|new|yield|await|instanceof)$/.test(code.slice(Math.max(0, i - 12), i + 1))) return;
+  const b = {
+    type: "regex",
+    begin: index++
+  };
+  while (index < code.length) {
+    const ch = code[index];
+    switch (ch) {
+      case "\n":
+        return;
+      case "/":
+        try {
+          new RegExp(code.slice(b.begin + 1, index));
+          b.end = index + 1;
+          if (container) container.children.push(b);
+          return b;
+        } catch (e) {
+        }
+      default:
+        index++;
+    }
+  }
+}
+function parseComment(code, index, container) {
+  const b = {
+    type: "comment",
+    begin: index++
+  };
+  if (code[index] !== "*" && code[index] !== "/") {
+    return parseRegex(code, index - 1, container);
+  }
+  const is_multiline = code[index] === "*";
+  index++;
+  while (index < code.length) {
+    const ch = code[index];
+    switch (ch) {
+      case "*":
+        if (is_multiline && code[index + 1] === "/") {
+          b.end = index + 2;
+          if (container) container.children.push(b);
+          return b;
+        }
+        break;
+      case "\n":
+        if (!is_multiline) {
+          b.end = index + 1;
+          if (container) container.children.push(b);
+          return b;
+        }
+        break;
+    }
+    index++;
+  }
+  raiseError(`Unterminated comment`, b.begin);
+}
+function parseDirective(code, index, container) {
+  let i = index + 1;
+  while (code[i] && (code[i] !== "\n" && code[i] !== transpilerConfig.preprocessorDelimiter) || code[i - 1] === "\\") {
+    i++;
+  }
+  const is_exp = code[i] === transpilerConfig.preprocessorDelimiter;
+  if (is_exp) {
+    const b = {
+      type: "directive",
+      begin: index,
+      cbegin: index,
+      end: i + 1,
+      expression: code.slice(index + 1, i).replace(/\\(.)/gs, "$1"),
+      value: ""
+    };
+    if (container) container.children.push(b);
+    return b;
+  } else {
+    let j = index;
+    while (j-- >= 0 && (code[j] === " " || code[j] === "	")) ;
+    const is_first = j === -1 || code[j] === "\n";
+    if (is_first) {
+      const b = {
+        type: "directive",
+        begin: index,
+        cbegin: index,
+        end: i + 1,
+        pragma: code.slice(index + 1, i + 1).replace(/\\(.)/gs, "$1"),
+        value: ""
+      };
+      if (container) container.children.push(b);
+      return b;
+    }
+  }
+  raiseError("Error in preprocessor statement", index);
+}
+var isLeaf = (node2) => typeof node2 !== "object" || !node2.children && !node2.attributes && node2.type !== "directive";
+var cloneNode = (node2) => isLeaf(node2) ? node2 : { ...node2, children: void 0, attributes: {} };
+function copyNodes(node2, copy2) {
+  if (copy2 === node2) node2.out = [];
+  for (const attr in node2.attributes) {
+    copy2.attributes[attr] = cloneNode(node2.attributes[attr]);
+    if (!isLeaf(node2.attributes[attr])) copyNodes(node2.attributes[attr], copy2.attributes[attr]);
+  }
+  for (const child of node2.children ?? []) {
+    const child_copy = cloneNode(child);
+    (copy2.out ??= []).push(child_copy);
+    if (!isLeaf(child)) copyNodes(child, child_copy);
+  }
+}
+function preprocessPragmas(node2, context) {
+  const all_nodes = [];
+  var segments = [];
+  var scope_stack = [];
+  var last_block = null;
+  const clone_node = (node3) => node3.children || node3.attributes || node3.type === "directive" ? { ...node3, children: void 0, attributes: {} } : node3;
+  const clone_block = (i, val) => {
+    last_block = clone_node(all_nodes[i]);
+    if (last_block.type === "directive") {
+      last_block.value = val;
+    }
+    scope_stack[0].out ??= [];
+    scope_stack[0].out.push(last_block);
+    return last_block;
+  };
+  const clone_attr = (i, name) => {
+    last_block = typeof all_nodes[i] === "object" ? clone_node(all_nodes[i]) : all_nodes[i];
+    scope_stack[0].attributes[name] = last_block;
+    return last_block;
+  };
+  const push_scope = () => {
+    scope_stack = [last_block, scope_stack];
+  };
+  const pop_scope = () => {
+    scope_stack = scope_stack[1];
+  };
+  const vine_traverse = (nd) => {
+    if (!nd.children && !nd.attributes) return segments;
+    segments.push(`push_scope();`);
+    if (nd.attributes) {
+      for (const attr in nd.attributes) {
+        const ch = nd.attributes[attr];
+        all_nodes.push(ch);
+        segments.push(`clone_attr(${all_nodes.length - 1}, "${attr}");`);
+        vine_traverse(ch);
+      }
+    }
+    if (nd.children) {
+      for (const ch of nd.children) {
+        all_nodes.push(ch);
+        if (ch.type === "directive" && ch.expression === void 0) {
+          segments.push(ch.pragma);
+        } else {
+          if (ch.expression)
+            segments.push(`clone_block(${all_nodes.length - 1}, ${ch.expression});`);
+          else
+            segments.push(`clone_block(${all_nodes.length - 1});`);
+          vine_traverse(ch);
+        }
+      }
+    }
+    segments.push(`pop_scope();`);
+    return segments;
+  };
+  node2.out = [];
+  last_block = node2;
+  push_scope();
+  vine_traverse(node2);
+  const cmd = segments.join("\n");
+  new Function("push_scope", "pop_scope", "clone_block", "clone_attr", `"use strict";${cmd}`)(push_scope, pop_scope, clone_block, clone_attr);
+  return segments;
+}
+function parseString(code, index, q, container) {
+  const b = {
+    type: "string",
+    is_template: q === "`",
+    begin: index++,
+    cbegin: index
+  };
+  while (index < code.length) {
+    const ch = code[index];
+    switch (ch) {
+      case q:
+        b.cend = index;
+        b.end = index + 1;
+        if (container) container.children.push(b);
+        return b;
+      case "\n":
+        if (q !== "`") raiseError(`Unterminated string`, b.begin);
+        break;
+      case "$":
+        if (q === "`") {
+          if (code[index + 1] === "{") {
+            [index] = lookAhead(parseJS, code, index + 1, true);
+            index--;
+          }
+        }
+        break;
+      case "\\":
+        index++;
+        break;
+    }
+    index++;
+  }
+  raiseError(`Unterminated string`, b.begin);
+}
+function parseXMLContent(code, index, container, eols) {
+  let i = index;
+  let cur = index;
+  while (i < code.length) {
+    switch (code[i]) {
+      case "<":
+        if (code[i + 1] === "/") {
+          i += 2;
+          let j = i;
+          while (j < code.length && code[j] !== ">") {
+            j++;
+          }
+          if (j === code.length) {
+            unclosed ??= container;
+            return null;
+          }
+          const tag = code.substring(i, j).trim();
+          if (container.tag !== tag) {
+            if (open_tags.some((x) => x !== container && x.tag === tag)) raiseUnclosed(container);
+            raiseError(`Ill-formed xml (<${container.tag}> is closed by </${tag}>)`, i - 2);
+          }
+          container.end = j + 1;
+          container.cbegin = index + 1;
+          container.cend = i - 2;
+          return j;
+        } else {
+          [i] = lookAhead(parseXML, code, i, container);
+          if (i > cur) {
+            cur = i;
+            i--;
+          } else cur++;
+        }
+        break;
+      case "{":
+        [i] = lookAhead(parseJS, code, i, true, container);
+        i--;
+        break;
+    }
+    i++;
+  }
+  unclosed ??= container;
+  return cur;
+}
+function parseXMLString(code, index) {
+  const end = code.indexOf(code[index], index + 1);
+  if (end === -1) raiseError(`Unterminated string`, index);
+  const text = decodeEntities(code.substring(index + 1, end).replace(/\s*\n\s*/g, " "));
+  return { type: "text", text: JSON.stringify(text), begin: index, end: end + 1 };
+}
+function raiseUnclosed(block) {
+  unclosed = void 0;
+  raiseError(`Ill-formed xml (<${block.tag}> is not closed)`, block.begin);
+}
+function parseXML(code, index, container, look_behind = false) {
+  if (look_behind) {
+    const [i2] = lookBehind(code, index, container);
+    if (i2 >= 0 && "=,(&|?:{[;".indexOf(code[i2]) === -1 && code.slice(i2 - 1, i2 + 1) !== "=>" && !/(^|[^\w$.])(return|yield|throw|default|case|else|do|in|void|typeof)$/.test(code.slice(Math.max(0, i2 - 7), i2 + 1))) return;
+  }
+  const delims = [
+    " ",
+    "	",
+    "\n",
+    "\r",
+    "/",
+    "&",
+    "^",
+    "%",
+    "|",
+    "!",
+    "~",
+    "+",
+    "*",
+    "?",
+    "<",
+    ">",
+    ";",
+    ",",
+    "=",
+    "{",
+    "}",
+    "(",
+    ")",
+    "[",
+    "]",
+    "'",
+    '"',
+    "`",
+    "\\",
+    "",
+    void 0
+  ];
+  const skip_spaces = () => {
+    while (code[index] === " " || code[index] === "	" || code[index] === "\n" || code[index] === "\r") index++;
+  };
+  const b = {
+    // block
+    type: "xml",
+    begin: index++,
+    children: [],
+    attributes: {},
+    // the keys of the spread ones begin with ...
+    self_closing: false
+  };
+  skip_spaces();
+  let i = index;
+  while (i < code.length && delims.indexOf(code[i]) === -1) i++;
+  if (i === code.length) return;
+  b.tag = code.substring(index, i);
+  index = i;
+  let last_attr = void 0;
+  while (index < code.length) {
+    i = index;
+    while (i < code.length && delims.indexOf(code[i]) === -1) {
+      i++;
+    }
+    if (i === code.length) return;
+    const tok = code.substring(index, i);
+    if (tok.length) {
+      last_attr = tok;
+      delete b.attributes[tok];
+      b.attributes[tok] = true;
+    }
+    index = i;
+    switch (code[index]) {
+      case "=":
+        if (last_attr) {
+          index++;
+          skip_spaces();
+          while (code[index] === "/") {
+            const res2 = lookAhead(parseComment, code, index);
+            if (res2[0] > index) index = res2[0];
+            else index++;
+            skip_spaces();
+          }
+          let av;
+          switch (code[index]) {
+            case "'":
+            case '"':
+              [index, av] = lookAhead(parseXMLString, code, index);
+              b.attributes[last_attr] = av;
+              last_attr = void 0;
+              break;
+            case "{":
+              [index, av] = lookAhead(parseJS, code, index, true);
+              b.attributes[last_attr] = av;
+              last_attr = void 0;
+              break;
+            default:
+              i = index;
+              while (i < code.length && delims.indexOf(code[i]) === -1) {
+                i++;
+              }
+              if (i === code.length) {
+                return;
+              }
+              const tok2 = code.substring(index, i);
+              index = i;
+              b.attributes[last_attr] = tok2;
+              last_attr = void 0;
+          }
+        } else {
+          return;
+        }
+        break;
+      case "{":
+        let jsc;
+        [index, jsc] = lookAhead(parseJS, code, index, true);
+        b.attributes["..." + jsc.begin] = jsc;
+        break;
+      case "/":
+        if (code[index + 1] === ">") {
+          b.end = index + 2;
+          b.cbegin = b.begin;
+          b.cend = b.end;
+          b.self_closing = true;
+          if (container) container.children.push(b);
+          return b;
+        }
+        const res = lookAhead(parseComment, code, index);
+        if (res[0] > index) index = res[0];
+        else index++;
+        break;
+      case ">":
+        open_tags.push(b);
+        const j = parseXMLContent(code, index, b);
+        open_tags.pop();
+        if (j === null) return;
+        if (j > index) index = j;
+        else index++;
+        if (b.end) {
+          if (container) container.children.push(b);
+          return b;
+        } else {
+          index++;
+        }
+        break;
+      case " ":
+      case "	":
+      case "\n":
+      case "\r":
+        skip_spaces();
+        break;
+      default:
+        return;
+    }
+  }
+}
+function parseParenthesis(code, index, container) {
+  const b = {
+    // block
+    type: "parenthesis",
+    begin: index,
+    cbegin: ++index,
+    children: [],
+    self_closing: false
+  };
+  while (index < code.length) {
+    const ch = code[index];
+    switch (ch) {
+      case "<": {
+        let [i2] = lookAhead(parseXML, code, index, b, true);
+        if (i2 > index) index = i2;
+        else index++;
+        break;
+      }
+      case '"':
+      case "'":
+      case "`":
+        [index] = lookAhead(parseString, code, index, ch, b);
+        break;
+      case "{":
+        [index] = lookAhead(parseJS, code, index, true, b);
+        break;
+      case "(":
+        [index] = lookAhead(parseParenthesis, code, index, b);
+        break;
+      case "}":
+        raiseError(`Unmatched curly bracket`, index);
+        break;
+      case ")":
+        b.end = index + 1;
+        b.cend = index;
+        if (container) container.children.push(b);
+        return b;
+      case "/":
+        const [i] = lookAhead(parseComment, code, index, b);
+        if (i > index) index = i;
+        else index++;
+        break;
+      case "\\":
+        index++;
+      default:
+        index++;
+        break;
+    }
+  }
+  raiseError(`Unterminated parenthesis block`, b.begin);
+}
+function parseJS(code, index = 0, is_block = false, container) {
+  const b = {
+    // block
+    type: "js",
+    begin: index,
+    cbegin: index += is_block ? 1 : 0,
+    children: []
+  };
+  while (index < code.length) {
+    const ch = code[index];
+    switch (ch) {
+      case "<": {
+        let [i] = lookAhead(parseXML, code, index, b, true);
+        if (i > index) index = i;
+        else index++;
+        break;
+      }
+      case '"':
+      case "'":
+      case "`":
+        [index] = lookAhead(parseString, code, index, ch, b);
+        break;
+      case "{": {
+        [index] = lookAhead(parseJS, code, index, true, b);
+        break;
+      }
+      case "(":
+        [index] = lookAhead(parseParenthesis, code, index, b);
+        break;
+      case ")":
+        raiseError(`Unmatched parenthesis`, index);
+        break;
+      case "}":
+        if (is_block) {
+          b.end = index + 1;
+          b.cend = index;
+          if (container) container.children.push(b);
+          return b;
+        }
+        raiseError(`Unmatched curly bracket`, index);
+        break;
+      case "/": {
+        let [i] = lookAhead(parseComment, code, index, b);
+        if (i > index) index = i;
+        else index++;
+        break;
+      }
+      case transpilerConfig.preprocessorDelimiter: {
+        let [i] = lookAhead(parseDirective, code, index, b);
+        if (i > index) index = i;
+        else index++;
+        break;
+      }
+      case "\\":
+        index++;
+      default:
+        index++;
+    }
+  }
+  if (is_block) raiseError(`Unterminated JS block`, b.begin);
+  b.end = index;
+  b.cend = index;
+  if (container) container.children.push(b);
+  return b;
+}
+var control_keywords = /* @__PURE__ */ new Set(["if", "for", "while", "switch", "catch", "with"]);
+function labelFunctions(node2, is_expression, eols, blocksInfo2) {
+  const nodes = node2.children;
+  const next2 = (i, step = 1) => {
+    do
+      i += step;
+    while (nodes[i] && isBlank(nodes[i]));
+    return i;
+  };
+  const wrap = (list, begin, end, label, position2, is_return) => {
+    const id = ++blocksInfo2.counter;
+    list.splice(end, 0, { type: "code", text: `}catch(e){throw globalThis.Lilact.traceBlock(e,${id})}${is_return ? "}" : ""}` });
+    list.splice(begin, 0, {
+      type: "code",
+      text: `${is_return ? "{" : ""}/*LILACTBLOCK${id}:${getRowCol(eols, position2)}:${label.replaceAll("*", "") || "<FUNCTION>"}*/try{${is_return ? "return " : ""}`
+    });
+  };
+  for (let i = 0; i < nodes.length; i++) {
+    const ch = nodes[i];
+    if (ch.type === "parenthesis") {
+      const body = nodes[next2(i)];
+      const name = nodes[next2(i, -1)];
+      if (body?.type !== "js" || name?.type !== "token" || control_keywords.has(name.text)) continue;
+      let j = next2(i, -1);
+      while (nodes[next2(j, -1)]?.text === ".") j = next2(next2(j, -1), -1);
+      if (nodes[next2(j, -1)]?.text === "extends") continue;
+      wrap(body.children, 1, body.children.length - 1, name.text, ch.begin);
+    } else if (ch.text === "=>") {
+      const begin = next2(i);
+      const body = nodes[begin];
+      const position2 = nodes[next2(i, -1)]?.begin ?? ch.begin;
+      if (body?.type === "js") {
+        wrap(body.children, 1, body.children.length - 1, "<ARROW>", position2);
+      } else if (body) {
+        wrap(nodes, begin, expressionEnd(nodes, begin, !is_expression), "<ARROW>", position2, true);
+      }
+    }
+  }
+}
+function scanEOLs(code) {
+  const endlines = [];
+  for (let i = code.indexOf("\n"); i !== -1; i = code.indexOf("\n", i + 1)) endlines.push(i);
+  return endlines;
+}
+function getRowCol(eols, i, near = 0) {
+  const isIn = (row) => (row === 0 || eols[row - 1] < i) && (row === eols.length || eols[row] >= i);
+  let low = isIn(near) ? near : near < eols.length && isIn(near + 1) ? near + 1 : 0;
+  let high = low ? low : eols.length;
+  while (low < high) {
+    const mid = low + high >> 1;
+    if (eols[mid] < i) low = mid + 1;
+    else high = mid;
+  }
+  return [low, low ? i - eols[low - 1] - 1 : i];
+}
+function tokenize(code, begin, end) {
+  const tokens = [];
+  for (const text of code.substring(begin, end).split(TOKENIZE_RE)) {
+    if (text) tokens.push({ type: "token", text, begin, end: begin += text.length });
+  }
+  return tokens;
+}
+function parseText(code, begin, end) {
+  const lines = code.substring(begin, end).split(/\r\n|\n|\r/);
+  const text = lines.map((line2, i) => {
+    line2 = line2.replaceAll("	", " ");
+    if (i > 0) line2 = line2.replace(/^ +/, "");
+    if (i < lines.length - 1) line2 = line2.replace(/ +$/, "");
+    return line2;
+  }).filter(Boolean).join(" ");
+  if (!text) return [];
+  begin += code.substring(begin, end).search(/\S|$/);
+  return [{ type: "text", text: JSON.stringify(decodeEntities(text)), begin, end }];
+}
+function joinPieces(pieces, eols, mappings) {
+  const chunks = [];
+  let line2 = 0, column2 = 0, row = 0;
+  const write = (piece) => {
+    if (Array.isArray(piece)) {
+      for (const x of piece) write(x);
+      return;
+    }
+    const { text, begin, exact = false } = piece;
+    chunks.push(text);
+    for (let i = 0; i < text.length; ) {
+      const eol = text.indexOf("\n", i);
+      const place = getRowCol(eols, exact ? begin + i : begin, row);
+      row = place[0];
+      mappings.push([line2, column2, row, place[1], exact]);
+      if (eol === -1) {
+        column2 += text.length - i;
+        break;
+      }
+      line2++;
+      column2 = 0;
+      i = eol + 1;
+    }
+  };
+  write(pieces);
+  return chunks.join("");
+}
+function generateSourceMap(path, source_url, mappings) {
+  let out = "";
+  let line2 = 0, last = [0, 0, 0];
+  for (const [l, c, sl, sc] of mappings) {
+    if (l > line2) {
+      out += ";".repeat(l - line2);
+      line2 = l;
+      last[0] = 0;
+    } else if (out) out += ",";
+    out += encode(c - last[0], 0, sl - last[1], sc - last[2]);
+    last = [c, sl, sc];
+  }
+  const json = JSON.stringify({
+    "version": 3,
+    "file": path,
+    "sourceRoot": "",
+    "sources": [path],
+    "names": [],
+    "mappings": out
+  }).replace(/[^\x00-\x7f]/g, (x) => "\\u" + x.charCodeAt(0).toString(16).padStart(4, "0"));
+  return `
+
+//# sourceMappingURL=data:application/json;charset=utf-8;base64,${btoa(json)}
+//# sourceURL=eval:/${encodeURI(source_url)}`;
+}
+function transpileJSX(jsx, {
+  factory = "createComponent",
+  fragment = "Fragment",
+  path = "anonymous",
+  sourceURL = path,
+  appendSourcemap = true,
+  injectTraceLabels = false,
+  discardComments = false,
+  produceCJS = false,
+  logErrors = false,
+  addLocationProp = false,
+  // lilact internal
+  mappings = [],
+  meta = {},
+  blocksInfo: blocksInfo2 = {
+    labels: {},
+    counter: 0
+  }
+} = {}) {
+  transpilerConfig.preprocessorDelimiter ??= "\u0294";
+  injectTraceLabels = transpilerConfig.injectTraceLabels ?? injectTraceLabels;
+  const eols = scanEOLs(jsx + "\n");
+  open_tags = [];
+  unclosed = void 0;
+  raiseError = (msg, index) => {
+    if (unclosed) raiseUnclosed(unclosed);
+    const rc = getRowCol(eols, index);
+    const er = new Error(msg);
+    if (logErrors) console.error(`JSXParserError: ${msg} [file ${path} at line ${rc[0] + 1}]`);
+    [er.lineNumber, er.columnNumber] = rc;
+    er.name = "JSXParserError";
+    er.fileName = path;
+    er.lilact_trace = "parse";
+    throw er;
+  };
+  if (/\.tsx?$/.test(path)) {
+    const { js, ...tree } = parseTypeScript(jsx, raiseError);
+    meta.tree = tree;
+    jsx = js;
+  }
+  jsx += "\n";
+  const json = parseJS(jsx);
+  if (unclosed) {
+    const block = unclosed;
+    meta.raiseUnclosed = () => raiseUnclosed(block);
+  }
+  const prepare = (node2, is_expression = false) => {
+    for (const attr in node2.attributes) {
+      if (typeof node2.attributes[attr] === "object") prepare(node2.attributes[attr], true);
+    }
+    if (!node2.children || node2.self_closing) return;
+    const is_xml = node2.type === "xml";
+    const split = is_xml ? parseText : tokenize;
+    const children = [];
+    let i = node2.type === "js" ? node2.begin : node2.cbegin;
+    for (const ch of node2.children) {
+      if (ch.begin > i) children.push(...split(jsx, i, ch.begin));
+      children.push(ch);
+      prepare(ch, is_xml);
+      i = ch.end;
+    }
+    const end = node2.type === "js" ? node2.end : node2.cend;
+    if (i < end) children.push(...split(jsx, i, end));
+    node2.children = children;
+    if (transpilerConfig.setBlockLabels && injectTraceLabels && !is_xml) {
+      labelFunctions(node2, is_expression || node2.type === "parenthesis", eols, blocksInfo2);
+    }
+  };
+  prepare(json);
+  if (jsx.includes(transpilerConfig.preprocessorDelimiter)) preprocessPragmas(json);
+  else copyNodes(json, json);
+  const appendix = [];
+  const codify = (node2, is_embedded = false, is_xml = false) => {
+    const { begin, end } = node2;
+    const copy2 = () => ({ text: jsx.substring(begin, end), begin, exact: true });
+    switch (node2.type) {
+      case "token":
+        return { text: node2.text, begin, exact: true };
+      case "text":
+      case "code":
+        return node2;
+      case "string":
+      case "regex":
+        return copy2();
+      case "comment":
+        return discardComments || is_embedded ? [] : copy2();
+      case "directive":
+        return { text: String(node2.value ?? ""), begin };
+    }
+    if (node2.type === "xml") {
+      const code = (text) => ({ text, begin });
+      const tag = node2.tag.length === 0 ? fragment : node2.tag.includes(".") || node2.tag[0] === node2.tag[0].toUpperCase() ? node2.tag : `"${node2.tag}"`;
+      const props = [];
+      for (const a in node2.attributes) {
+        const value = node2.attributes[a];
+        if (a.startsWith("...")) props.push(codify(value, true));
+        else props.push([code(`"${a}": `), typeof value === "object" ? codify(value, true) : code(String(value))]);
+      }
+      if (addLocationProp) {
+        const [row, col] = getRowCol(eols, begin);
+        props.push(code(`[Lilact.LOCATION]:[${JSON.stringify(path)}, ${row},${row ? col + 1 : col}]`));
+      }
+      return [
+        code(` ${factory}( ${tag}, { `),
+        props.map((x, i) => i ? [code(", "), x] : x),
+        code(" }"),
+        (node2.out ?? []).map((ch) => codify(ch, true, true)).filter(hasCode).map((x) => [code(", "), x]),
+        code(" )")
+      ];
+    }
+    let nodes = node2.out ?? [];
+    if (produceCJS) nodes = processImportExports(nodes, jsx, meta, appendix, raiseError);
+    if (is_embedded) nodes = nodes.slice(1, -1);
+    if (is_xml) nodes = nodes.filter((ch) => ch.type !== "comment");
+    let position2 = end;
+    const out2 = [...nodes].reverse().map((ch) => {
+      const piece = codify(ch.type === "code" && ch.begin === void 0 ? { ...ch, begin: position2 } : ch);
+      position2 = ch.begin ?? position2;
+      return piece;
+    }).reverse();
+    return node2.type === "parenthesis" ? [{ text: "(", begin, exact: true }, out2, { text: ")", begin: end - 1, exact: true }] : out2;
+  };
+  const pieces = [codify(json)];
+  pieces.push(appendix);
+  if (injectTraceLabels) {
+    const id = ++blocksInfo2.counter;
+    pieces.unshift({ text: `/*LILACTBLOCK${id}:0,0:<EXEC>*/try{`, begin: 0 });
+    pieces.push({ text: `}catch(e){throw globalThis.Lilact.traceBlock(e,${id})}`, begin: jsx.length - 1 });
+  }
+  const out = joinPieces(pieces, eols, mappings);
+  return appendSourcemap ? out + generateSourceMap(path, sourceURL, mappings) : out;
+}
+function hasCode(piece) {
+  return Array.isArray(piece) ? piece.some(hasCode) : piece.text.trim().length > 0;
+}
+
+// node_modules/redux/dist/redux.mjs
+var redux_exports = {};
+__export(redux_exports, {
+  __DO_NOT_USE__ActionTypes: () => actionTypes_default,
+  applyMiddleware: () => applyMiddleware,
+  bindActionCreators: () => bindActionCreators,
+  combineReducers: () => combineReducers,
+  compose: () => compose,
+  createStore: () => createStore,
+  isAction: () => isAction,
+  isPlainObject: () => isPlainObject,
+  legacy_createStore: () => legacy_createStore
+});
+var $$observable = /* @__PURE__ */ (() => typeof Symbol === "function" && Symbol.observable || "@@observable")();
+var symbol_observable_default = $$observable;
+var randomString = () => Math.random().toString(36).substring(7).split("").join(".");
+var ActionTypes = {
+  INIT: `@@redux/INIT${/* @__PURE__ */ randomString()}`,
+  REPLACE: `@@redux/REPLACE${/* @__PURE__ */ randomString()}`,
+  PROBE_UNKNOWN_ACTION: () => `@@redux/PROBE_UNKNOWN_ACTION${randomString()}`
+};
+var actionTypes_default = ActionTypes;
+function isPlainObject(obj) {
+  if (typeof obj !== "object" || obj === null)
+    return false;
+  let proto = obj;
+  while (Object.getPrototypeOf(proto) !== null) {
+    proto = Object.getPrototypeOf(proto);
+  }
+  return Object.getPrototypeOf(obj) === proto || Object.getPrototypeOf(obj) === null;
+}
+function miniKindOf(val) {
+  if (val === void 0)
+    return "undefined";
+  if (val === null)
+    return "null";
+  const type = typeof val;
+  switch (type) {
+    case "boolean":
+    case "string":
+    case "number":
+    case "symbol":
+    case "function": {
+      return type;
+    }
+  }
+  if (Array.isArray(val))
+    return "array";
+  if (isDate(val))
+    return "date";
+  if (isError(val))
+    return "error";
+  const constructorName = ctorName(val);
+  switch (constructorName) {
+    case "Symbol":
+    case "Promise":
+    case "WeakMap":
+    case "WeakSet":
+    case "Map":
+    case "Set":
+      return constructorName;
+  }
+  return Object.prototype.toString.call(val).slice(8, -1).toLowerCase().replace(/\s/g, "");
+}
+function ctorName(val) {
+  return typeof val.constructor === "function" ? val.constructor.name : null;
+}
+function isError(val) {
+  return val instanceof Error || typeof val.message === "string" && val.constructor && typeof val.constructor.stackTraceLimit === "number";
+}
+function isDate(val) {
+  if (val instanceof Date)
+    return true;
+  return typeof val.toDateString === "function" && typeof val.getDate === "function" && typeof val.setDate === "function";
+}
+function kindOf(val) {
+  let typeOfVal = typeof val;
+  if (true) {
+    typeOfVal = miniKindOf(val);
+  }
+  return typeOfVal;
+}
+function createStore(reducer, preloadedState, enhancer) {
+  if (typeof reducer !== "function") {
+    throw new Error(false ? formatProdErrorMessage(2) : `Expected the root reducer to be a function. Instead, received: '${kindOf(reducer)}'`);
+  }
+  if (typeof preloadedState === "function" && typeof enhancer === "function" || typeof enhancer === "function" && typeof arguments[3] === "function") {
+    throw new Error(false ? formatProdErrorMessage(0) : "It looks like you are passing several store enhancers to createStore(). This is not supported. Instead, compose them together to a single function. See https://redux.js.org/tutorials/fundamentals/part-4-store#creating-a-store-with-enhancers for an example.");
+  }
+  if (typeof preloadedState === "function" && typeof enhancer === "undefined") {
+    enhancer = preloadedState;
+    preloadedState = void 0;
+  }
+  if (typeof enhancer !== "undefined") {
+    if (typeof enhancer !== "function") {
+      throw new Error(false ? formatProdErrorMessage(1) : `Expected the enhancer to be a function. Instead, received: '${kindOf(enhancer)}'`);
+    }
+    return enhancer(createStore)(reducer, preloadedState);
+  }
+  let currentReducer = reducer;
+  let currentState = preloadedState;
+  let currentListeners = /* @__PURE__ */ new Map();
+  let nextListeners = currentListeners;
+  let listenerIdCounter = 0;
+  let isDispatching = false;
+  function ensureCanMutateNextListeners() {
+    if (nextListeners === currentListeners) {
+      nextListeners = /* @__PURE__ */ new Map();
+      currentListeners.forEach((listener, key) => {
+        nextListeners.set(key, listener);
+      });
+    }
+  }
+  function getState() {
+    if (isDispatching) {
+      throw new Error(false ? formatProdErrorMessage(3) : "You may not call store.getState() while the reducer is executing. The reducer has already received the state as an argument. Pass it down from the top reducer instead of reading it from the store.");
+    }
+    return currentState;
+  }
+  function subscribe(listener) {
+    if (typeof listener !== "function") {
+      throw new Error(false ? formatProdErrorMessage(4) : `Expected the listener to be a function. Instead, received: '${kindOf(listener)}'`);
+    }
+    if (isDispatching) {
+      throw new Error(false ? formatProdErrorMessage(5) : "You may not call store.subscribe() while the reducer is executing. If you would like to be notified after the store has been updated, subscribe from a component and invoke store.getState() in the callback to access the latest state. See https://redux.js.org/api/store#subscribelistener for more details.");
+    }
+    let isSubscribed = true;
+    ensureCanMutateNextListeners();
+    const listenerId = listenerIdCounter++;
+    nextListeners.set(listenerId, listener);
+    return function unsubscribe() {
+      if (!isSubscribed) {
+        return;
+      }
+      if (isDispatching) {
+        throw new Error(false ? formatProdErrorMessage(6) : "You may not unsubscribe from a store listener while the reducer is executing. See https://redux.js.org/api/store#subscribelistener for more details.");
+      }
+      isSubscribed = false;
+      ensureCanMutateNextListeners();
+      nextListeners.delete(listenerId);
+      currentListeners = null;
+    };
+  }
+  function dispatch(action) {
+    if (!isPlainObject(action)) {
+      throw new Error(false ? formatProdErrorMessage(7) : `Actions must be plain objects. Instead, the actual type was: '${kindOf(action)}'. You may need to add middleware to your store setup to handle dispatching other values, such as 'redux-thunk' to handle dispatching functions. See https://redux.js.org/tutorials/fundamentals/part-4-store#middleware and https://redux.js.org/tutorials/fundamentals/part-6-async-logic#using-the-redux-thunk-middleware for examples.`);
+    }
+    if (typeof action.type === "undefined") {
+      throw new Error(false ? formatProdErrorMessage(8) : 'Actions may not have an undefined "type" property. You may have misspelled an action type string constant.');
+    }
+    if (typeof action.type !== "string") {
+      throw new Error(false ? formatProdErrorMessage(17) : `Action "type" property must be a string. Instead, the actual type was: '${kindOf(action.type)}'. Value was: '${action.type}' (stringified)`);
+    }
+    if (isDispatching) {
+      throw new Error(false ? formatProdErrorMessage(9) : "Reducers may not dispatch actions.");
+    }
+    try {
+      isDispatching = true;
+      currentState = currentReducer(currentState, action);
+    } finally {
+      isDispatching = false;
+    }
+    const listeners = currentListeners = nextListeners;
+    listeners.forEach((listener) => {
+      listener();
+    });
+    return action;
+  }
+  function replaceReducer(nextReducer) {
+    if (typeof nextReducer !== "function") {
+      throw new Error(false ? formatProdErrorMessage(10) : `Expected the nextReducer to be a function. Instead, received: '${kindOf(nextReducer)}`);
+    }
+    currentReducer = nextReducer;
+    dispatch({
+      type: actionTypes_default.REPLACE
+    });
+  }
+  function observable() {
+    const outerSubscribe = subscribe;
+    return {
+      /**
+       * The minimal observable subscription method.
+       * @param observer Any object that can be used as an observer.
+       * The observer object should have a `next` method.
+       * @returns An object with an `unsubscribe` method that can
+       * be used to unsubscribe the observable from the store, and prevent further
+       * emission of values from the observable.
+       */
+      subscribe(observer) {
+        if (typeof observer !== "object" || observer === null) {
+          throw new Error(false ? formatProdErrorMessage(11) : `Expected the observer to be an object. Instead, received: '${kindOf(observer)}'`);
+        }
+        function observeState() {
+          const observerAsObserver = observer;
+          if (observerAsObserver.next) {
+            observerAsObserver.next(getState());
+          }
+        }
+        observeState();
+        const unsubscribe = outerSubscribe(observeState);
+        return {
+          unsubscribe
+        };
+      },
+      [symbol_observable_default]() {
+        return this;
+      }
+    };
+  }
+  dispatch({
+    type: actionTypes_default.INIT
+  });
+  const store = {
+    dispatch,
+    subscribe,
+    getState,
+    replaceReducer,
+    [symbol_observable_default]: observable
+  };
+  return store;
+}
+function legacy_createStore(reducer, preloadedState, enhancer) {
+  return createStore(reducer, preloadedState, enhancer);
+}
+function warning(message) {
+  if (typeof console !== "undefined" && typeof console.error === "function") {
+    console.error(message);
+  }
+  try {
+    throw new Error(message);
+  } catch (e) {
+  }
+}
+function getUnexpectedStateShapeWarningMessage(inputState, reducers, action, unexpectedKeyCache) {
+  const reducerKeys = Object.keys(reducers);
+  const argumentName = action && action.type === actionTypes_default.INIT ? "preloadedState argument passed to createStore" : "previous state received by the reducer";
+  if (reducerKeys.length === 0) {
+    return "Store does not have a valid reducer. Make sure the argument passed to combineReducers is an object whose values are reducers.";
+  }
+  if (!isPlainObject(inputState)) {
+    return `The ${argumentName} has unexpected type of "${kindOf(inputState)}". Expected argument to be an object with the following keys: "${reducerKeys.join('", "')}"`;
+  }
+  const unexpectedKeys = Object.keys(inputState).filter((key) => !reducers.hasOwnProperty(key) && !unexpectedKeyCache[key]);
+  unexpectedKeys.forEach((key) => {
+    unexpectedKeyCache[key] = true;
+  });
+  if (action && action.type === actionTypes_default.REPLACE)
+    return;
+  if (unexpectedKeys.length > 0) {
+    return `Unexpected ${unexpectedKeys.length > 1 ? "keys" : "key"} "${unexpectedKeys.join('", "')}" found in ${argumentName}. Expected to find one of the known reducer keys instead: "${reducerKeys.join('", "')}". Unexpected keys will be ignored.`;
+  }
+}
+function assertReducerShape(reducers) {
+  Object.keys(reducers).forEach((key) => {
+    const reducer = reducers[key];
+    const initialState = reducer(void 0, {
+      type: actionTypes_default.INIT
+    });
+    if (typeof initialState === "undefined") {
+      throw new Error(false ? formatProdErrorMessage(12) : `The slice reducer for key "${key}" returned undefined during initialization. If the state passed to the reducer is undefined, you must explicitly return the initial state. The initial state may not be undefined. If you don't want to set a value for this reducer, you can use null instead of undefined.`);
+    }
+    if (typeof reducer(void 0, {
+      type: actionTypes_default.PROBE_UNKNOWN_ACTION()
+    }) === "undefined") {
+      throw new Error(false ? formatProdErrorMessage(13) : `The slice reducer for key "${key}" returned undefined when probed with a random type. Don't try to handle '${actionTypes_default.INIT}' or other actions in "redux/*" namespace. They are considered private. Instead, you must return the current state for any unknown actions, unless it is undefined, in which case you must return the initial state, regardless of the action type. The initial state may not be undefined, but can be null.`);
+    }
+  });
+}
+function combineReducers(reducers) {
+  const reducerKeys = Object.keys(reducers);
+  const finalReducers = {};
+  for (let i = 0; i < reducerKeys.length; i++) {
+    const key = reducerKeys[i];
+    if (true) {
+      if (typeof reducers[key] === "undefined") {
+        warning(`No reducer provided for key "${key}"`);
+      }
+    }
+    if (typeof reducers[key] === "function") {
+      finalReducers[key] = reducers[key];
+    }
+  }
+  const finalReducerKeys = Object.keys(finalReducers);
+  let unexpectedKeyCache;
+  if (true) {
+    unexpectedKeyCache = {};
+  }
+  let shapeAssertionError;
+  try {
+    assertReducerShape(finalReducers);
+  } catch (e) {
+    shapeAssertionError = e;
+  }
+  return function combination(state = {}, action) {
+    if (shapeAssertionError) {
+      throw shapeAssertionError;
+    }
+    if (true) {
+      const warningMessage = getUnexpectedStateShapeWarningMessage(state, finalReducers, action, unexpectedKeyCache);
+      if (warningMessage) {
+        warning(warningMessage);
+      }
+    }
+    let hasChanged = false;
+    const nextState = {};
+    for (let i = 0; i < finalReducerKeys.length; i++) {
+      const key = finalReducerKeys[i];
+      const reducer = finalReducers[key];
+      const previousStateForKey = state[key];
+      const nextStateForKey = reducer(previousStateForKey, action);
+      if (typeof nextStateForKey === "undefined") {
+        const actionType = action && action.type;
+        throw new Error(false ? formatProdErrorMessage(14) : `When called with an action of type ${actionType ? `"${String(actionType)}"` : "(unknown type)"}, the slice reducer for key "${key}" returned undefined. To ignore an action, you must explicitly return the previous state. If you want this reducer to hold no value, you can return null instead of undefined.`);
+      }
+      nextState[key] = nextStateForKey;
+      hasChanged = hasChanged || nextStateForKey !== previousStateForKey;
+    }
+    hasChanged = hasChanged || finalReducerKeys.length !== Object.keys(state).length;
+    return hasChanged ? nextState : state;
+  };
+}
+function bindActionCreator(actionCreator, dispatch) {
+  return function(...args) {
+    return dispatch(actionCreator.apply(this, args));
+  };
+}
+function bindActionCreators(actionCreators, dispatch) {
+  if (typeof actionCreators === "function") {
+    return bindActionCreator(actionCreators, dispatch);
+  }
+  if (typeof actionCreators !== "object" || actionCreators === null) {
+    throw new Error(false ? formatProdErrorMessage(16) : `bindActionCreators expected an object or a function, but instead received: '${kindOf(actionCreators)}'. Did you write "import ActionCreators from" instead of "import * as ActionCreators from"?`);
+  }
+  const boundActionCreators = {};
+  for (const key in actionCreators) {
+    const actionCreator = actionCreators[key];
+    if (typeof actionCreator === "function") {
+      boundActionCreators[key] = bindActionCreator(actionCreator, dispatch);
+    }
+  }
+  return boundActionCreators;
+}
+function compose(...funcs) {
+  if (funcs.length === 0) {
+    return (arg) => arg;
+  }
+  if (funcs.length === 1) {
+    return funcs[0];
+  }
+  return funcs.reduce((a, b) => (...args) => a(b(...args)));
+}
+function applyMiddleware(...middlewares) {
+  return (createStore2) => (reducer, preloadedState) => {
+    const store = createStore2(reducer, preloadedState);
+    let dispatch = () => {
+      throw new Error(false ? formatProdErrorMessage(15) : "Dispatching while constructing your middleware is not allowed. Other middleware would not be applied to this dispatch.");
+    };
+    const middlewareAPI = {
+      getState: store.getState,
+      dispatch: (action, ...args) => dispatch(action, ...args)
+    };
+    const chain = middlewares.map((middleware2) => middleware2(middlewareAPI));
+    dispatch = compose(...chain)(store.dispatch);
+    return {
+      ...store,
+      dispatch
+    };
+  };
+}
+function isAction(action) {
+  return isPlainObject(action) && "type" in action && typeof action.type === "string";
+}
+
+// .tmp/src/symbols.jsx
+var symbols_exports = {};
+__export(symbols_exports, {
+  ARGS: () => ARGS,
+  CALLBACK: () => CALLBACK,
+  CHILD_CLASS_ADDENDUM: () => CHILD_CLASS_ADDENDUM,
+  CLEARED: () => CLEARED,
+  CLONED_STYLE: () => CLONED_STYLE,
+  COMPONENT: () => COMPONENT,
+  CORE: () => CORE,
+  DUE: () => DUE,
+  FORWARDED: () => FORWARDED,
+  IDX: () => IDX,
+  INTERVAL: () => INTERVAL,
+  LAZY: () => LAZY,
+  LOCATION: () => LOCATION,
+  MEMOIZED: () => MEMOIZED,
+  REPEAT: () => REPEAT,
+  SLOTS: () => SLOTS,
+  TEXT: () => TEXT
+});
+var [
+  LOCATION,
+  CORE,
+  COMPONENT,
+  TEXT,
+  IDX,
+  CHILD_CLASS_ADDENDUM,
+  MEMOIZED,
+  LAZY,
+  CLONED_STYLE,
+  SLOTS,
+  FORWARDED,
+  DUE,
+  REPEAT,
+  CLEARED,
+  INTERVAL,
+  CALLBACK,
+  ARGS
+] = [
+  "LOCATION",
+  "CORE",
+  "COMPONENT",
+  "TEXT",
+  "IDX",
+  "CHILD_CLASS_ADDENDUM",
+  "MEMOIZED",
+  "LAZY",
+  "CLONED_STYLE",
+  "SLOTS",
+  "FORWARDED",
+  "TIMERS:DUE",
+  "TIMERS:REPEAT",
+  "TIMERS:CLEARED",
+  "TIMERS:INTERVAL",
+  "TIMERS:CALLBACK",
+  "TIMERS:ARGS"
+].map((x) => /* @__PURE__ */ Symbol.for(`LILACT:${x}`));
+
+// .tmp/src/cache.jsx
+function getComponentEntity(entity) {
+  return entity?.[MEMOIZED] ? entity.component : entity;
+}
+var hotEntityTokens = /* @__PURE__ */ new WeakMap();
+function getHotEntityToken(entity) {
+  entity = getComponentEntity(entity);
+  if (typeof entity !== "function") return entity;
+  let token2 = hotEntityTokens.get(entity);
+  if (!token2) hotEntityTokens.set(entity, token2 = { latest: void 0 });
+  return token2;
+}
+function resolveHotEntity(entity) {
+  if (typeof entity === "string") return entity;
+  entity = getComponentEntity(entity);
+  return typeof entity === "function" ? hotEntityTokens.get(entity)?.latest ?? entity : entity;
+}
+var mounted_roots = /* @__PURE__ */ new Set();
+function findInstances(entities) {
+  const instances = new Map([...entities].map((entity) => [entity, []]));
+  const visit = (cores) => {
+    for (const core of cores) {
+      instances.get(getComponentEntity(core.entity))?.push(core);
+      if (core.outlet) visit(core.outlet);
+    }
+  };
+  visit(mounted_roots);
+  return instances;
+}
+function shareToken(oldEntity, newEntity, is_replaced = false) {
+  const token2 = hotEntityTokens.get(oldEntity) ?? getHotEntityToken(newEntity);
+  hotEntityTokens.set(oldEntity, token2);
+  hotEntityTokens.set(newEntity, token2);
+  if (is_replaced || token2.latest) token2.latest = newEntity;
+}
+function replaceComponentEntity(componentCore, nextEntity) {
+  if (!componentCore || typeof nextEntity !== "function") {
+    return false;
+  }
+  const oldEntity = getComponentEntity(componentCore.entity);
+  const newEntity = resolveHotEntity(nextEntity);
+  shareToken(oldEntity, newEntity);
+  if (oldEntity === newEntity) {
+    return true;
+  }
+  const component = componentCore.component;
+  if (!component) {
+    return false;
+  }
+  if (typeof oldEntity !== "function" || typeof newEntity !== "function" || isClass(oldEntity) !== isClass(newEntity)) {
+    return false;
+  }
+  if (isClass(newEntity)) {
+    Object.setPrototypeOf(component, newEntity.prototype);
+  } else {
+    component.render = newEntity.bind(component);
+  }
+  componentCore.entity = newEntity;
+  componentCore.must_render = true;
+  componentCore.is_refreshing = true;
+  return true;
+}
+function replaceAllComponentInstances(replacements) {
+  const updated = /* @__PURE__ */ new Set();
+  const instances = findInstances([...replacements].map(([oldEntity]) => getComponentEntity(oldEntity)));
+  let count = 0;
+  for (let [oldEntity, newEntity] of replacements) {
+    oldEntity = getComponentEntity(oldEntity);
+    newEntity = resolveHotEntity(newEntity);
+    if (typeof oldEntity !== "function" || typeof newEntity !== "function" || oldEntity === newEntity) {
+      continue;
+    }
+    shareToken(oldEntity, newEntity, true);
+    for (const core of instances.get(oldEntity)) {
+      updated.add(core.container || core);
+      if (replaceComponentEntity(core, newEntity)) count++;
+    }
+  }
+  const errors = renderCores(updated, true);
+  if (errors.length) throwAll(errors);
+  return count;
+}
+function isCompatible(oldEntity, newEntity, is_reloading2) {
+  if (oldEntity === newEntity) return true;
+  return typeof oldEntity === "function" && typeof newEntity === "function" && isClass(oldEntity) === isClass(newEntity) && (is_reloading2 && oldEntity.name === newEntity.name || resolveHotEntity(oldEntity) === newEntity);
+}
+var round_num = 0;
+var NOTHING = [];
+var CorePicker = class {
+  owner;
+  cores;
+  // the ones of the previous render, in their order
+  count;
+  // how many of them are picked in the same order, from the first one
+  picked;
+  // all the ones of this render. it is only made when they are not the same as before.
+  round;
+  position;
+  // the one that is expected next, when the order isn't changed
+  places;
+  // where the ones with the same key are. it is only made when the order is changed.
+  has_twins;
+  // whether some of them have the same key, by mistake
+  begin(owner, cores) {
+    this.owner = owner;
+    this.cores = cores;
+    this.round = ++round_num;
+    this.count = this.position = 0;
+    this.picked = this.places = this.has_twins = void 0;
+    return this;
+  }
+  /**
+   * Gives the core that was in the same place in the previous render, or makes a new one.
+   *
+   * @param {any} key - The key of the element, or its type if it has no key.
+   * @param {boolean} is_keyed - Whether the key is given by the user. Otherwise, the element is matched by its place.
+   * @param {string} list - The place of the list that it is in.
+   * @param {number} index - Its place in the list.
+   * @param {any} entity - The type of the element.
+   * @param {boolean} is_reloading - Whether the code is reloaded. The elements without a key are matched by their order then.
+   * @param {Function} make - Makes the new one. It receives the element, and the owner of the cache.
+   * @param {Object} element
+   */
+  pick(key, is_keyed, list, index, entity, is_reloading2, make, element2) {
+    const { cores, round, position: position2 } = this;
+    const is_ordered = is_keyed || is_reloading2;
+    entity = resolveHotEntity(entity);
+    let core = cores[position2];
+    const is_expected = core && core.round !== round && core.item_key === key && core.item_list === list && (is_ordered || core.item_index === index);
+    if (is_expected && core.entity === entity && !is_reloading2 && !this.has_twins && core.is_keyed === is_keyed) {
+      core.round = round;
+      if (core.item_index !== index) core.item_index = index;
+      this.position++;
+      this.add(core);
+      return core;
+    }
+    if (cores.length && (!is_expected || is_reloading2 || this.has_twins)) {
+      const place = this.placesOf(key, is_keyed, list).find((i) => {
+        const core2 = cores[i];
+        return core2.round !== round && (is_ordered || core2.item_index === index && core2.item_list === list);
+      });
+      core = cores[place];
+      if (core) this.position = place;
+    }
+    if (core && (core.entity === entity || isCompatible(getComponentEntity(core.entity), entity, is_reloading2))) {
+      this.position++;
+      if (entity && core.entity !== entity) replaceComponentEntity(core, entity);
+    } else {
+      this.position = position2;
+      core = make(element2, this.owner);
+    }
+    core.item_key = key;
+    core.item_list = list;
+    core.item_index = index;
+    core.is_keyed = is_keyed;
+    core.round = round;
+    core.parent ??= this.owner;
+    this.add(core);
+    return core;
+  }
+  add(core) {
+    if (this.picked) this.picked.push(core);
+    else if (core === this.cores[this.count]) this.count++;
+    else this.picked = this.count ? [...this.cores.slice(0, this.count), core] : [core];
+  }
+  /** The cores of this render, in their order. It is the same list if nothing is changed. */
+  end() {
+    const { cores, count, picked } = this;
+    this.owner = this.cores = this.picked = this.places = void 0;
+    free_pickers.push(this);
+    if (picked) return picked.length > 1 ? picked.slice() : picked;
+    return count === cores.length ? cores : cores.slice(0, count);
+  }
+  placesOf(key, is_keyed, list) {
+    if (!this.places) {
+      this.places = /* @__PURE__ */ new Map();
+      this.cores.forEach((core, i) => {
+        if (core.round === this.round) return;
+        const id = placeKey(core.item_key, core.is_keyed, core.item_list);
+        const places2 = this.places.get(id);
+        if (places2 !== void 0 && core.is_keyed) this.has_twins = true;
+        if (places2 === void 0) this.places.set(id, i);
+        else if (typeof places2 === "number") this.places.set(id, [places2, i]);
+        else places2.push(i);
+      });
+    }
+    const places = this.places.get(placeKey(key, is_keyed, list)) ?? NOTHING;
+    return typeof places === "number" ? [places] : places;
+  }
+};
+function placeKey(key, is_keyed, list) {
+  return is_keyed && list && typeof key !== "object" ? `${list}/${String(key)}` : key;
+}
+var free_pickers = [];
+var takePicker = (owner, cores) => (free_pickers.pop() ?? new CorePicker()).begin(owner, cores);
+
+// .tmp/src/misc.jsx
+var misc_exports = {};
+__export(misc_exports, {
+  Activity: () => Activity,
+  Children: () => Children,
+  Fragment: () => Fragment2,
+  Portal: () => Portal,
+  Profiler: () => Profiler,
+  StrictMode: () => StrictMode,
+  createRef: () => createRef,
+  deepEqual: () => deepEqual,
+  eval_num: () => eval_num,
+  findDOMNode: () => findDOMNode,
+  forwardRef: () => forwardRef,
+  getComponentUnderPointer: () => getComponentUnderPointer,
+  id_num: () => id_num,
+  isAsync: () => isAsync,
+  isClass: () => isClass,
+  isEmpty: () => isEmpty,
+  isError: () => isError2,
+  isKeyed: () => isKeyed,
+  isSameProps: () => isSameProps,
+  isThenable: () => isThenable,
+  isValidComponent: () => isValidComponent,
+  isValidElement: () => isValidElement,
+  keyOf: () => keyOf,
+  shallowEqual: () => shallowEqual,
+  toBool: () => toBool
+});
+
+// .tmp/src/effects.jsx
+var is_hiding_used = false;
+var are_gates_used = false;
+var isHidingUsed = () => is_hiding_used;
+var passive_removals = [];
+function scheduleEffects() {
+  lilact_default.effect_timeout ??= NATIVE_TIMERS.setTimeout(lilact_default.processEffects, 0);
+}
+var ScheduledEffect = class {
+  constructor(core, hk, effects, effect) {
+    this.core = core;
+    this.hk = hk;
+    this.effects = effects;
+    this.effect = effect;
+    this.kind = effects === lilact_default.layout_effects ? "layout" : effects === lilact_default.passive_effects ? "passive" : void 0;
+    this.previous_deps = hk.deps;
+    this.previous_ref = hk.ref;
+  }
+  add() {
+    this.effects.add(this);
+  }
+  cancel() {
+    this.hk.deps = this.previous_deps;
+    this.hk.ref = this.previous_ref;
+    this.effects.delete(this);
+  }
+  cleanup() {
+    const { cleanup } = this.hk;
+    this.hk.cleanup = void 0;
+    if (typeof cleanup === "function") attempt(this.core, cleanup);
+  }
+  run() {
+    const { core, hk } = this;
+    if (core.is_unmounted || hk.is_dropped) return;
+    if (this.kind && are_gates_used) {
+      hk.scheduled = this;
+      if (hk.is_off = isOff(core, this.kind)) return;
+    }
+    if (hk.cleanup) this.cleanup();
+    attempt(core, this.effect, (result) => {
+      hk.cleanup = result;
+      if (core.is_unmounted || hk.is_dropped) this.cleanup();
+    });
+  }
+};
+function attempt(core, func, callback) {
+  const fail = (e) => {
+    if (!catchLateError(core, e)) Promise.reject(e);
+  };
+  try {
+    const result = func();
+    if (isThenable(result)) result.then(callback).then(void 0, fail);
+    else callback?.(result);
+  } catch (e) {
+    fail(e);
+  }
+}
+function setHidden(core, is_hidden, suspense) {
+  const { is_hidden_outlet } = core;
+  if (Boolean(is_hidden_outlet) !== is_hidden) {
+    onRollBack(() => {
+      core.is_hidden_outlet = is_hidden_outlet;
+    });
+    core.is_hidden_outlet = is_hidden;
+    is_hiding_used = true;
+    core.change(() => forElements(core.outlet, updateVisibility));
+  }
+  core.gate ??= { layout: false, passive: false, was_closed: false };
+  are_gates_used = true;
+  core.change(() => {
+    const { gate } = core;
+    const layout = !is_hidden && (gate.layout || !suspense?._pending.size);
+    setGate(core, "layout", layout);
+    setGate(core, "passive", layout || Boolean(suspense) && gate.passive);
+  });
+}
+function setGate(core, kind, is_open) {
+  const { gate } = core;
+  if (gate[kind] === is_open) gate.was_closed ||= !is_open;
+  else if (!is_open) {
+    gate[kind] = false;
+    gate.was_closed = true;
+    if (kind === "layout") disconnect(core, kind);
+    else schedule(core, kind, { cleanup: () => disconnect(core, kind) });
+  } else if (!gate.was_closed) gate[kind] = true;
+  else schedule(core, kind, {
+    run() {
+      if (core.is_unmounted || core.is_hidden_outlet) return;
+      gate[kind] = true;
+      if (!isOff(core, kind)) connect(core, kind);
+    }
+  });
+}
+function schedule(core, kind, { cleanup = () => {
+}, run: run2 = () => {
+} }) {
+  lilact_default[`${kind}_effects`].add({ core, cleanup, run: run2 });
+  scheduleEffects();
+}
+function isOff(core, kind) {
+  if (are_gates_used) {
+    while (core = core.parent) if (core.gate && !core.gate[kind]) return true;
+  }
+  return false;
+}
+function forChildren(core, kind, func) {
+  for (const child of core.outlet ?? []) {
+    if (child instanceof ComponentCore && (!child.gate || child.gate[kind])) func(child);
+  }
+}
+function forHooks(core, kind, func) {
+  core.hooks?.forEach((hk) => {
+    if (hk.scheduled?.kind === kind) func(hk);
+  });
+}
+function disconnect(core, kind) {
+  forChildren(core, kind, (child) => {
+    if (kind === "layout" && !child.is_off) {
+      child.is_off = true;
+      if (child.applied_ref) attempt(child, () => child.updateRef(null));
+      if (child.component.componentWillUnmount) attempt(child, () => child.component.componentWillUnmount());
+    }
+    forHooks(child, kind, (hk) => {
+      if (!hk.is_off) hk.scheduled.cleanup();
+      hk.is_off = true;
+    });
+    disconnect(child, kind);
+  });
+}
+function connect(core, kind) {
+  forChildren(core, kind, (child) => {
+    connect(child, kind);
+    forHooks(child, kind, (hk) => {
+      if (hk.is_off) hk.scheduled.run();
+    });
+    if (kind === "layout" && child.is_off) {
+      child.is_off = false;
+      if (child.component.componentDidMount) attempt(child, () => child.component.componentDidMount());
+      attempt(child, () => child.attachRef());
+    }
+  });
+}
+function updateVisibility(core) {
+  const { element: element2, props, was_hidden } = core;
+  let parent = core.parent;
+  while (parent && !parent.is_hidden_outlet && (!parent.element || parent.portal)) parent = parent.parent;
+  const is_hidden = Boolean(parent?.is_hidden_outlet);
+  if (!is_hidden && !was_hidden) return;
+  core.was_hidden = is_hidden;
+  if (core[TEXT] !== void 0) element2.textContent = is_hidden ? "" : core[TEXT];
+  else if (is_hidden) element2.style.setProperty("display", "none", "important");
+  else if (typeof props.style === "string") element2.style = props.style;
+  else {
+    element2.style.removeProperty("display");
+    if (props.style?.display) element2.style.display = props.style.display;
+  }
+}
+
+// .tmp/src/misc.jsx
+var typeOf = (input) => {
+  if (Array.isArray(input)) return "array";
+  if (isPlain(input)) return "object";
+  return Object.prototype.toString.call(input).slice(8, -1).toLowerCase();
+};
+var isPlain = (x) => typeof x === "object" && x !== null && Object.getPrototypeOf(x) === Object.prototype && !(Symbol.toStringTag in x);
+var isValidComponent = (value) => {
+  return Boolean(
+    value && value[CORE] !== void 0
+  );
+};
+var isValidElement = isValidComponent;
+var findDOMNode = (component) => {
+  const first = (cores) => {
+    for (const x of cores ?? []) {
+      const element2 = x.portal ? null : x.element ?? first(x.outlet);
+      if (element2) return element2;
+    }
+    return null;
+  };
+  const core = component?.[CORE];
+  if (component?.nodeType) return component;
+  if (!core?.outlet || core.is_unmounted) throw new Error("findDOMNode only works on mounted components.");
+  return first([core]);
+};
+function Fragment2({ children }) {
+  return children;
+}
+Fragment2.displayName = "Fragment";
+function StrictMode({ children }) {
+  return children;
+}
+function Profiler({ children }) {
+  return children;
+}
+function Activity({ children, mode, suspense }) {
+  setHidden(this[CORE], mode === "hidden", suspense);
+  return children;
+}
+function createRef() {
+  return { current: null };
+}
+function Portal({ children, view }) {
+  this[CORE].portal = view;
+  return children;
+}
+Portal.displayName = "Portal";
+var Children = {
+  /**
+   * @param {any} x
+   * @returns {boolean}
+   */
+  _isNil(x) {
+    return x === null || x === void 0 || typeof x === "boolean";
+  },
+  /**
+   * Recursively flattens nested arrays into `out`, omitting what draws nothing.
+   * @param {Array<any>} out
+   * @param {any} input
+   */
+  _flattenInto(out, input) {
+    if (this._isNil(input)) return;
+    if (typeof input !== "string" && input[Symbol.iterator]) {
+      for (const v of input) this._flattenInto(out, v);
+      return;
+    }
+    out.push(input);
+  },
+  /**
+   * Converts an iterable children collection into a flat array,
+   * omitting what draws nothing.
+   *
+   * @param {Iterable<any>} children
+   * @returns {Array<any>}
+   */
+  toArray(children) {
+    const out = [];
+    this._flattenInto(out, children);
+    return out;
+  },
+  /**
+   * Returns the number of the children that draw something (after flattening).
+   * @param {Iterable<any>} children
+   * @returns {number}
+   */
+  count(children) {
+    return this.toArray(children).length;
+  },
+  /**
+   * Returns the single child from a children collection (after flattening & omitting nil),
+   * or throws if the remaining count is not exactly 1.
+   *
+   * @param {Iterable<any>} children
+   * @returns {any}
+   */
+  only(children) {
+    const arr = this.toArray(children);
+    if (arr.length !== 1) {
+      throw new Error(
+        arr.length === 0 ? "Expected exactly one child, but received none." : "Expected exactly one child, but received more than one."
+      );
+    }
+    return arr[0];
+  },
+  /**
+   * Maps over children (after flattening & omitting nil).
+   *
+   * @param {Iterable<any>} children
+   * @param {(child:any, index:number)=>any} fn
+   * @returns {Array<any>}
+   */
+  map(children, fn) {
+    const arr = this.toArray(children);
+    const out = [];
+    for (let i = 0; i < arr.length; i++) out.push(fn(arr[i], i));
+    return out;
+  },
+  /**
+   * Iterates over children (after flattening & omitting nil).
+   * @param {Iterable<any>} children
+   * @param {(child:any, index:number)=>void} fn
+   */
+  forEach(children, fn) {
+    const arr = this.toArray(children);
+    for (let i = 0; i < arr.length; i++) fn(arr[i], i);
+  },
+  /**
+   * Finds the first child for which predicate returns true.
+   *
+   * @param {Iterable<any>} children
+   * @param {(child:any, index:number)=>boolean} predicate
+   * @returns {any|undefined}
+   */
+  find(children, predicate) {
+    const arr = this.toArray(children);
+    for (let i = 0; i < arr.length; i++) {
+      if (predicate(arr[i], i)) return arr[i];
+    }
+    return void 0;
+  },
+  /**
+   * Finds exactly one matching child.
+   * Throws if matched count is not exactly 1.
+   *
+   * @param {Iterable<any>} children
+   * @param {(child:any, index:number)=>boolean} predicate
+   * @returns {any}
+   */
+  pickOne(children, predicate) {
+    const arr = this.toArray(children);
+    let found;
+    let matches = 0;
+    for (let i = 0; i < arr.length; i++) {
+      if (predicate(arr[i], i)) {
+        matches++;
+        found = arr[i];
+        if (matches > 1) break;
+      }
+    }
+    if (matches !== 1) {
+      throw new Error(
+        matches === 0 ? "pickOne expected exactly one matching child, but matched none." : "pickOne expected exactly one matching child, but matched multiple."
+      );
+    }
+    return found;
+  },
+  /**
+   * Returns the first non-nil child (after flattening), or undefined.
+   * @param {Iterable<any>} children
+   * @returns {any|undefined}
+   */
+  first(children) {
+    const arr = this.toArray(children);
+    return arr[0];
+  },
+  /**
+   * Returns the last non-nil child (after flattening), or undefined.
+   * @param {Iterable<any>} children
+   * @returns {any|undefined}
+   */
+  last(children) {
+    const arr = this.toArray(children);
+    return arr.length ? arr[arr.length - 1] : void 0;
+  }
+};
+var forwardRef = (render2) => {
+  const forwarded = function(props, ref) {
+    return render2({ ...props, ref: void 0 }, ref);
+  };
+  forwarded[FORWARDED] = true;
+  forwarded.render = render2;
+  forwarded.displayName = "Forwarded " + (render2.displayName || render2.name || "Component");
+  Object.defineProperty(forwarded, "name", { value: render2.name });
+  return forwarded;
+};
+function getComponentUnderPointer() {
+  let resolve_func;
+  const pr = new Promise((res, rej) => {
+    resolve_func = res;
+  });
+  const overlay = document.createElement("div");
+  overlay.style.cssText = "position:fixed;inset:0;z-index:2147483647;cursor:crosshair;background:transparent;";
+  function click_handler(event) {
+    event.stopImmediatePropagation();
+    window.removeEventListener("click", click_handler, true);
+    overlay.style.display = "none";
+    let t = document.elementFromPoint(event.clientX, event.clientY);
+    overlay.remove();
+    while (!t[COMPONENT] && t.parentNode) {
+      t = t.parentNode;
+    }
+    resolve_func(t[COMPONENT]);
+    return false;
+  }
+  setTimeout(() => {
+    document.body.appendChild(overlay);
+    window.addEventListener("click", click_handler, true);
+  }, 50);
+  return pr;
+}
+function isEmpty(value) {
+  for (let i in value) return false;
+  return true;
+}
+var isSameProps = (props, next_props) => shallowEqual(props, next_props, "children") && isSameChildren(props?.children, next_props?.children);
+var isSameChildren = (list, next_list) => Array.isArray(list) && Array.isArray(next_list) ? list.length === next_list.length && list.every((x, i) => Object.is(x, next_list[i])) : Object.is(list, next_list);
+var shallowEqual = (source, target, ignore) => {
+  if (Object.is(source, target)) {
+    return true;
+  }
+  const type = typeOf(source);
+  if (type !== typeOf(target)) {
+    return false;
+  }
+  if (type === "array") {
+    if (source.length !== target.length) {
+      return false;
+    }
+    return source.every(
+      (value, index) => index === ignore || Object.is(value, target[index])
+    );
+  }
+  if (type === "object") {
+    let count = 0;
+    for (const key of Object.keys(source)) {
+      if (key === ignore) continue;
+      if (!Object.is(source[key], target[key]) || !Object.hasOwn(target, key)) return false;
+      count++;
+    }
+    for (const key of Object.keys(target)) if (key !== ignore) count--;
+    return count === 0;
+  }
+  if (type === "date") {
+    return source.getTime() === target.getTime();
+  }
+  return Object.is(source, target);
+};
+function deepEqual(source, target) {
+  const type = typeOf(source);
+  if (type !== typeOf(target)) {
+    return false;
+  }
+  if (type === "array") {
+    return source.length === target.length && source.every((entry, index) => deepEqual(entry, target[index]));
+  }
+  if (type === "object") {
+    const keys = Object.keys(source);
+    return keys.length === Object.keys(target).length && keys.every((key) => deepEqual(source[key], target[key]));
+  }
+  if (type === "date") {
+    return source.getTime() === target.getTime();
+  }
+  return source === target;
+}
+function isClass(value) {
+  if (!(value && value.constructor === Function) || value.prototype === void 0)
+    return false;
+  if (Function.prototype !== Object.getPrototypeOf(value))
+    return true;
+  return Object.getOwnPropertyNames(value.prototype).length > 1;
+}
+function isAsync(value) {
+  return typeof value === "function" && value.constructor && value.constructor.name === "AsyncFunction";
+}
+function isThenable(value) {
+  return value && (typeof value === "object" || typeof value === "function") && typeof value.then === "function";
+}
+function isError2(value) {
+  return value instanceof Error || Object.prototype.toString.call(value) === "[object Error]";
+}
+function toBool(value) {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value !== 0;
+  if (typeof value === "string") {
+    value = value.trim().toLowerCase();
+    if (value === "true") return true;
+    if (value === "false") return false;
+  }
+  return Boolean(value);
+}
+var keyOf = (element2) => element2?.$$typeof ? element2.key : element2?.props?.key;
+function isKeyed(element2) {
+  const key = keyOf(element2);
+  return key !== void 0 && key !== null && !String(key).startsWith("::");
+}
+var id_num = Math.floor(Math.random() * 1e4);
+var eval_num = 0;
+
+// .tmp/src/hooks.jsx
+var hooks_exports = {};
+__export(hooks_exports, {
+  HOOKS_CHANGED: () => HOOKS_CHANGED,
+  createContext: () => createContext,
+  findContext: () => findContext,
+  readContext: () => readContext,
+  runTransition: () => runTransition,
+  startTransition: () => startTransition,
+  use: () => use,
+  useActionState: () => useActionState,
+  useCallback: () => useCallback,
+  useContext: () => useContext,
+  useDebugValue: () => useDebugValue,
+  useDeferredValue: () => useDeferredValue,
+  useEffect: () => useEffect,
+  useEffectEvent: () => useEffectEvent,
+  useFormStatus: () => useFormStatus,
+  useHook: () => useHook,
+  useId: () => useId,
+  useImperativeHandle: () => useImperativeHandle,
+  useInsertionEffect: () => useInsertionEffect,
+  useLayoutEffect: () => useLayoutEffect,
+  useLocalStorage: () => useLocalStorage,
+  useMemo: () => useMemo,
+  useOptimistic: () => useOptimistic,
+  useReducer: () => useReducer,
+  useRef: () => useRef,
+  useState: () => useState,
+  useSyncExternalStore: () => useSyncExternalStore,
+  useTransition: () => useTransition
+});
+var HOOKS_CHANGED = new Error("The hooks are changed.");
+function currentCore() {
+  const core = lilact_default.current_component[0];
+  if (!core) throw new Error("A hook can only be called while a function component is rendered, not in its events and effects.");
+  return core;
+}
+function useHook(kind) {
+  const core = currentCore();
+  const index = core.hook_index++;
+  const is_new = core.hooks[index] === void 0;
+  if (core.must_match_hooks && (is_new || core.hook_kinds[index] !== kind)) throw HOOKS_CHANGED;
+  if (is_new) {
+    core.hooks.push({});
+    core.hook_kinds.push(kind);
+  }
+  return core.hooks[index];
+}
+function requestRender(core) {
+  if (lilact_default.current_component?.[0] === core) core.must_repeat = true;
+  else {
+    core.component.scheduleUpdate();
+    core.has_new_state = true;
+  }
+}
+var isKept = (deps, hk) => deps && hk.deps && !lilact_default.current_component[0].is_refreshing && shallowEqual(deps, hk.deps);
+function useState(initialValue) {
+  const hk = useHook("useState");
+  if (isEmpty(hk)) {
+    if (typeof initialValue === "function") hk.value = initialValue();
+    else hk.value = initialValue;
+    hk.set_func = function(core, hk2, value) {
+      if (typeof value === "function") value = value(hk2.value);
+      if (Object.is(value, hk2.value) && !core.is_crashed) return;
+      hk2.value = value;
+      requestRender(core);
+    }.bind(void 0, lilact_default.current_component[0], hk);
+  }
+  if (!Object.is(hk.rendered, hk.value)) {
+    const { rendered } = hk;
+    onRollBack(() => {
+      hk.rendered = rendered;
+    });
+    hk.rendered = hk.value;
+  }
+  return [hk.value, hk.set_func];
+}
+function useCallback(callback, deps) {
+  if (deps !== void 0 && !Array.isArray(deps) && deps !== null && typeof deps !== "object") {
+    throw new Error("Callback dependencies must be an array, object  or omitted.");
+  }
+  const hk = useHook("useCallback");
+  if (!isEmpty(hk)) {
+    if (isKept(deps, hk)) {
+      return hk.callback;
+    }
+  }
+  if (hk?.cleanup) {
+    hk.cleanup();
+  }
+  hk.deps = deps;
+  hk.callback = callback;
+  return hk.callback;
+}
+function createContext(defaultValue) {
+  const prov = function({ value, children }) {
+    const core = this[CORE];
+    for (const [consumer, seen] of core.consumers ?? []) {
+      if (Object.is(seen, value)) continue;
+      markPath(consumer.parent, core);
+      consumer.must_render = true;
+    }
+    return children;
+  };
+  const context = {
+    default: defaultValue,
+    own_provider: prov,
+    // some libraries replace Provider with their own component
+    Provider: prov,
+    Consumer({ children }) {
+      const draw = [children].flat().find((x) => typeof x === "function");
+      if (!draw) throw new Error("The child of a Consumer should be a function that receives the value.");
+      return draw(useContext(context));
+    }
+  };
+  context.Provider.displayName = "Context.Provider";
+  context.Consumer.displayName = "Context.Consumer";
+  return context;
+}
+function useContext(context) {
+  return readContext(context, currentCore());
+}
+function readContext(context, consumer) {
+  const provider = providerOf(context, consumer?.parent);
+  if (provider) {
+    (provider.consumers ??= /* @__PURE__ */ new Map()).set(consumer, provider.props.value);
+    (consumer.providers ??= /* @__PURE__ */ new Set()).add(provider);
+  }
+  return valueOf(context, provider);
+}
+var findContext = (context, core) => valueOf(context, providerOf(context, core));
+function providerOf(context, core) {
+  while (core && core.entity !== context.own_provider) core = core.parent;
+  return core;
+}
+function valueOf(context, provider) {
+  if (!provider) return context.default;
+  const { value } = provider.props;
+  return value === void 0 && !provider.is_react ? context.default : value;
+}
+function use(resource) {
+  if (resource?.Provider) return useContext(resource);
+  if (!isThenable(resource)) throw new Error("use only accepts a promise or a context.");
+  if (resource.status === "fulfilled") return resource.value;
+  if (resource.status === "rejected") throw resource.reason;
+  if (resource.status === void 0) {
+    resource.status = "pending";
+    resource.then(
+      (value) => {
+        resource.status = "fulfilled";
+        resource.value = value;
+      },
+      (reason) => {
+        resource.status = "rejected";
+        resource.reason = reason;
+      }
+    );
+  }
+  throw resource;
+}
+function useSyncExternalStore(subscribe, getSnapshot) {
+  const latest = useRef();
+  const { component } = lilact_default.current_component[0];
+  const value = getSnapshot();
+  useInsertionEffect(() => {
+    latest.current = { value, getSnapshot };
+  });
+  useEffect(() => {
+    const check = () => {
+      const { value: value2, getSnapshot: getSnapshot2 } = latest.current;
+      let is_same = false;
+      try {
+        is_same = Object.is(value2, getSnapshot2());
+      } catch (e) {
+      }
+      if (!is_same) component.forceUpdate();
+    };
+    check();
+    return subscribe(check);
+  }, [subscribe]);
+  return value;
+}
+function useId(prefix2 = "N") {
+  const hk = useHook("useId");
+  if (isEmpty(hk)) {
+    hk.id = prefix2 + lilact_default.id_num++;
+  }
+  return hk.id;
+}
+function useTransition() {
+  const hk = useHook("useTransition");
+  if (isEmpty(hk)) {
+    hk.count = 0;
+    hk.func = (async function(core, hk2, fn) {
+      if (hk2.count === 0) {
+        core.component.forceUpdate();
+      }
+      hk2.count++;
+      try {
+        return await runTransition(fn);
+      } catch (e) {
+        if (!core.is_react || !catchLateError(core, e)) throw e;
+      } finally {
+        hk2.count--;
+        if (hk2.count === 0) {
+          core.component.forceUpdate();
+        }
+      }
+    }).bind(void 0, lilact_default.current_component[0], hk);
+  }
+  return [hk.count != 0, hk.func];
+}
+function useLocalStorage(key, initialValue) {
+  if (Array.isArray(key)) key = key.join(":");
+  const hk = useHook("useLocalStorage");
+  const core = lilact_default.current_component[0];
+  if (hk.key !== key) {
+    let value;
+    try {
+      value = JSON.parse(localStorage[key]);
+    } catch (e) {
+    }
+    if (value === void 0) {
+      value = typeof initialValue === "function" ? initialValue() : initialValue;
+      localStorage[key] = JSON.stringify(value);
+    }
+    hk.key = key;
+    hk.value = value;
+  }
+  hk.set_func ??= (value) => {
+    if (typeof value === "function") value = value(hk.value);
+    if (value === hk.value) return;
+    localStorage[hk.key] = JSON.stringify(value);
+    hk.value = value;
+    core.component.forceUpdate();
+  };
+  return [hk.value, hk.set_func];
+}
+function useRef(initialValue) {
+  const hk = useHook("useRef");
+  if (!arguments.length) initialValue = null;
+  if (isEmpty(hk)) {
+    hk.current = initialValue;
+  }
+  return hk;
+}
+function checkDeps(name, deps) {
+  if (deps !== void 0 && !Array.isArray(deps) && deps !== null && typeof deps !== "object") {
+    throw new Error(`${name} dependencies must be an array, object or omitted.`);
+  }
+}
+function scheduleEffect(name, effects, effect, deps, ref) {
+  checkDeps(name, deps);
+  const hk = useHook(name);
+  const core = lilact_default.current_component[0];
+  if (!isEmpty(hk)) {
+    if (isKept(deps, hk) && hk.ref === ref) return;
+  }
+  const scheduled = new ScheduledEffect(core, hk, effects, effect);
+  hk.deps = deps;
+  if (ref !== void 0) hk.ref = ref;
+  onRollBack(() => scheduled.cancel());
+  core.scheduled_effects ??= [];
+  core.scheduled_effects.push(scheduled);
+  scheduleEffects();
+}
+function useLayoutEffect(effect, deps) {
+  scheduleEffect("Layout effect", lilact_default.layout_effects, effect, deps);
+}
+function useEffect(effect, deps) {
+  scheduleEffect("Effect", lilact_default.passive_effects, effect, deps);
+}
+function useInsertionEffect(effect, deps) {
+  scheduleEffect("Insertion effect", lilact_default.insertion_effects, effect, deps);
+}
+function useMemo(factory, deps) {
+  if (deps !== void 0 && !Array.isArray(deps) && deps !== null && typeof deps !== "object") {
+    throw new Error("Memo dependencies must be an array or omitted.");
+  }
+  const hk = useHook("useMemo");
+  if (!isEmpty(hk)) {
+    if (isKept(deps, hk)) {
+      return hk.value;
+    }
+  }
+  hk.deps = deps;
+  hk.value = factory();
+  return hk.value;
+}
+function useActionState(action, initialState) {
+  const hk = useHook("useActionState");
+  const [is_pending, tran_start_func] = useTransition();
+  if (isEmpty(hk)) {
+    hk.state = initialState;
+    hk.form_action = (event) => {
+      event.preventDefault();
+      return tran_start_func(
+        async () => {
+          const form_data = new FormData(event.target, event.submitter);
+          hk.state = await hk.action(hk.state, form_data);
+        }
+      );
+    };
+  }
+  hk.action = action;
+  return [hk.state, hk.form_action, is_pending];
+}
+function useReducer(reducer, initialArg, init) {
+  const hk = useHook("useReducer");
+  if (isEmpty(hk)) {
+    hk.value = init ? init(initialArg) : initialArg;
+    hk.dispatch = function(core, hk2, action) {
+      const { reducer: reducer2, queue: queue2 } = hk2;
+      const last = queue2?.at(-1);
+      const item = { action };
+      if (!queue2 || last.reducer) {
+        try {
+          item.value = reducer2(last ? last.value : hk2.value, action);
+          item.reducer = reducer2;
+        } catch (e) {
+        }
+      }
+      if (!queue2 && item.reducer && lilact_default.defaultIsEqual(item.value, hk2.value) && !core.is_crashed) return;
+      hk2.queue = [...queue2 ?? [], item];
+      requestRender(core);
+    }.bind(void 0, lilact_default.current_component[0], hk);
+  }
+  const { queue } = hk;
+  if (queue) {
+    const { value } = hk;
+    hk.queue = void 0;
+    let is_known = true;
+    for (const item of queue) {
+      is_known &&= item.reducer === reducer;
+      hk.value = is_known ? item.value : reducer(hk.value, item.action);
+    }
+    onRollBack(() => {
+      Object.assign(hk, { value, queue });
+    });
+  }
+  hk.reducer = reducer;
+  return [hk.value, hk.dispatch];
+}
+function useDeferredValue(value, initialValue) {
+  const [deferred, setDeferred] = useState(() => initialValue === void 0 ? value : initialValue);
+  useEffect(() => {
+    setDeferred(() => value);
+  }, [value]);
+  return deferred;
+}
+function useImperativeHandle(ref, factory, deps) {
+  const core = lilact_default.current_component[0];
+  const is_added = !core.entity[FORWARDED] && !core.is_react && (ref === core.own_ref || ref === core.props.ref);
+  scheduleEffect("Imperative handle", lilact_default.layout_effects, () => {
+    if (!ref) return;
+    const value = factory();
+    if (is_added) Object.assign(core.element || core.component, value);
+    else if (typeof ref === "function") {
+      const cleanup = ref(value);
+      return typeof cleanup === "function" ? cleanup : () => ref(null);
+    } else {
+      ref.current = value;
+      return () => {
+        if (ref.current === value) ref.current = null;
+      };
+    }
+  }, deps, ref);
+}
+function useDebugValue(val, formatter = (x) => x) {
+  if (lilact_default.debug) {
+    console.log(formatter(val));
+  }
+}
+function startTransition(transition) {
+  runTransition(transition);
+}
+var transition_ends = null;
+function runTransition(callback) {
+  const outer = transition_ends;
+  const own = transition_ends = /* @__PURE__ */ new Set();
+  const end = () => {
+    for (const x of own) x();
+  };
+  let result;
+  try {
+    result = callback();
+  } finally {
+    transition_ends = outer;
+    if (!isThenable(result)) end();
+  }
+  return isThenable(result) ? result.then((value) => {
+    end();
+    return value;
+  }, (error2) => {
+    end();
+    throw error2;
+  }) : result;
+}
+function useOptimistic(state, update = (state2, value) => typeof value === "function" ? value(state2) : value) {
+  const [values, setValues] = useState([]);
+  const add = useCallback((value) => {
+    const item = { value };
+    setValues((values2) => [...values2, item]);
+    const end = () => setValues((values2) => values2.filter((x) => x !== item));
+    if (transition_ends) transition_ends.add(end);
+    else end();
+  }, []);
+  return [values.reduce((state2, { value }) => update(state2, value), state), add];
+}
+var NO_FORM_STATUS = { pending: false, data: null, method: null, action: null };
+function useFormStatus() {
+  const reader = lilact_default.current_component[0];
+  let form = reader.parent;
+  while (form && form.entity !== "form") form = form.parent;
+  if (!form) return NO_FORM_STATUS;
+  (form.status_readers ??= /* @__PURE__ */ new Set()).add(reader);
+  return form.form_status ?? NO_FORM_STATUS;
+}
+function useEffectEvent(callback) {
+  const latest = useRef(callback);
+  useInsertionEffect(() => {
+    latest.current = callback;
+  });
+  return useCallback((...args) => latest.current(...args), []);
+}
+
+// .tmp/src/errors.jsx
+var errors_exports = {};
+__export(errors_exports, {
+  asError: () => asError,
+  blocksInfo: () => blocksInfo,
+  error: () => error,
+  escapeHtml: () => escapeHtml,
+  forgetScript: () => forgetScript,
+  globalErrorHandler: () => globalErrorHandler,
+  isTracedByBlock: () => isTracedByBlock,
+  locateSyntaxError: () => locateSyntaxError,
+  registerScript: () => registerScript,
+  scanBlockLabels: () => scanBlockLabels,
+  showDialog: () => showDialog,
+  traceBlock: () => traceBlock,
+  traceError: () => traceError
+});
+
+// .tmp/src/run.jsx
+var run_exports = {};
+__export(run_exports, {
+  joinPaths: () => joinPaths,
+  lazy: () => lazy,
+  require: () => require2,
+  required_scripts: () => required_scripts,
+  run: () => run,
+  runScripts: () => runScripts,
+  sourceOf: () => sourceOf
+});
+
+// .tmp/src/evaluate.js
+var evaluate = (module, code) => makeEvaluator()(module, code);
+var evaluator;
+function makeEvaluator() {
+  try {
+    return evaluator ??= globalThis.eval(`(function(module) { "use strict"; return eval(arguments[1]); })`);
+  } catch (cause) {
+    throw new Error(`The Content-Security-Policy of this page doesn't let Lilact run JSX in the browser. Add 'unsafe-eval' to its script-src, or bundle the code with lilact-bundler, that doesn't need it.`, { cause });
+  }
+}
+
 // .tmp/src/types.jsx
 var type_modules = {};
 var timer;
@@ -6398,7 +7470,7 @@ function createComponent2(entity, props, ...children) {
   if (entity?.own_provider) entity = entity.own_provider;
   if (typeof entity !== "string" && typeof entity !== "function") {
     if (!entity?.[MEMOIZED]) {
-      throw new Error("Invalid entity for createComponent.");
+      throw new Error(`An element can't be of the type ${String(entity)}. Its component may not be exported, or be imported by a wrong name.`);
     }
   }
   props = { ...props };
@@ -6436,6 +7508,8 @@ function createRoot(element2, options) {
   };
 }
 function drawAsText(children) {
+  const { is_text } = foreign;
+  foreign.is_text = true;
   const lists = ["update_set", "update_cbs", "insertion_effects", "layout_effects", "passive_effects"];
   const kept = lists.map((x) => lilact_default[x]);
   for (const x of lists) lilact_default[x] = /* @__PURE__ */ new Set();
@@ -6444,6 +7518,7 @@ function drawAsText(children) {
     throwAll(renderCores([core]));
     return core.element.innerHTML;
   } finally {
+    foreign.is_text = is_text;
     core.cleanup();
     lists.forEach((x, i) => {
       lilact_default[x] = kept[i];
@@ -7250,7 +8325,7 @@ var ComponentCore = class _ComponentCore {
     } else if (isThenable(item)) this.renderItem(picker, use(item), list, index);
     else {
       const element2 = lilact_default.foreign.adopt?.(item);
-      if (element2) this.renderItem(picker, element2, list, index);
+      if (element2?.entity) this.renderItem(picker, element2, list, index);
       else pickCore(picker, item, list, index);
     }
   }
@@ -7381,7 +8456,12 @@ var ComponentCore = class _ComponentCore {
   updateElementProps(patch) {
     const element2 = this.element;
     const previous = this.applied_props;
-    if (this.entity === "input" && patch?.type && patch.type !== element2.type) element2.type = patch.type;
+    if (this.entity === "input") {
+      if (patch.type && patch.type !== element2.type) element2.type = patch.type;
+      if (this.is_react && previous) {
+        for (const x of ["type", "name"]) if (!isGiven(patch[x])) element2.removeAttribute(x);
+      }
+    }
     const { defaultIsEqual } = lilact_default;
     for (const a in previous) {
       if (!(a in patch)) this.updateElementProp(a, lowerCase(a), void 0, previous[a]);
@@ -7511,7 +8591,7 @@ var ComponentCore = class _ComponentCore {
         const listener = event === "onchange" ? changeListener(value) : value;
         if (current) current.replace(listener);
         else {
-          const types = event === "onchange" ? change_events : event_types[bubbling || event] ??= [(bubbling || event).slice(2)];
+          const types = event === "onchange" ? change_events : this.is_react && event === "onselect" ? [] : event_types[bubbling || event] ??= [(bubbling || event).slice(2)];
           this.listeners[al] = new ElementListener(element2, types, event !== al, listener);
         }
       } else if (current) {
@@ -7540,7 +8620,7 @@ var ComponentCore = class _ComponentCore {
     } else if (al !== "value" || ["input", "textarea", "select"].indexOf(this.entity) === -1) {
       const name = attribute_names[a] ?? a;
       const is_flag = typeof value === "boolean" && !a.startsWith("data-") && !a.startsWith("aria-") && !true_or_false_attributes.has(al);
-      if (is_flag && value && empty_attributes.has(al)) {
+      if (is_flag && value && (empty_attributes.has(al) || this.is_react && this.entity.includes("-"))) {
         element2.setAttribute(name, "");
       } else if (is_empty || is_flag && (!value || this.is_react || boolean_html_attributes_set.has(a))) {
         element2.removeAttribute(name);
@@ -7566,13 +8646,16 @@ var ComponentCore = class _ComponentCore {
   }
   appendElement(core) {
     if (core.portal) return;
-    const is_new = core.element.parentNode === null;
+    const { parentNode } = core.element;
+    const is_new = parentNode === null;
     if (core.is_hoisted) {
       if (!is_new) return;
       const { head } = document;
       head.insertBefore(core.element, core.entity === "title" ? head.querySelector("title") : null);
       return;
     }
+    if (!is_new && parentNode !== this.element && core.placed_in === this.element) return;
+    core.placed_in = this.element;
     if (core.element !== next_node) {
       this.findNext(core.element);
       if (!is_new && !unmoved && core.element !== next_node) {
@@ -7673,6 +8756,8 @@ var ElementCore = class extends ComponentCore {
   // what is written in the element
   applied_class;
   must_arrange;
+  placed_in;
+  // the element that it was put into
   text;
   // The same as the one of the components, without what they don't have
   apply(next_props = this.next_props ?? this.props, is_same = false, element_props = this.element_props) {
@@ -7703,7 +8788,7 @@ var ElementCore = class extends ComponentCore {
       if (style && typeof style === "object" && !style[CLONED_STYLE]) next_props.style = { ...style, [CLONED_STYLE]: true };
       this.change(updateProps, next_props);
       this.props = next_props;
-      this.outlet = this.renderOutlet(next_props.children);
+      this.outlet = this.renderOutlet(this.entity === "noscript" && !lilact_default.foreign.is_text ? void 0 : next_props.children);
       if (this.is_crashed) this.is_crashed = false;
       if (this.outlet.length) this.arrangeLater();
       if (this.ownRef() || this.applied_ref || !outlet && next_props.autoFocus) this.addLifecycle(outlet && {});
@@ -7907,6 +8992,7 @@ function checkInnerHTML({ dangerouslySetInnerHTML: value, children }) {
 }
 var TextCore = class {
   element;
+  placed_in;
   parent;
   item_key;
   item_list;
@@ -7931,6 +9017,7 @@ function pickCore(picker, element2, list, index) {
   return core;
 }
 function describe(value) {
+  if (value.$$typeof) return `an element of the type ${String(value.type)}. Its component may not be exported, or be imported by a wrong name`;
   const name = Object.getPrototypeOf(value)?.constructor?.name;
   return name && name !== "Object" ? `a ${name}` : `an object with these members: ${Object.keys(value).join(", ") || "none"}`;
 }
@@ -7942,7 +9029,9 @@ function constructFunc(element2, parent) {
   if (typeof entity === "string") {
     comp = new HTMLComponent(entity, props);
   } else if (isClass(entity)) {
-    comp = new entity(withDefaults(propsOf(element2, { entity }), entity.defaultProps), entity.contextType && findContext(entity.contextType, parent));
+    const given = [withDefaults(propsOf(element2, { entity }), entity.defaultProps), entity.contextType && findContext(entity.contextType, parent)];
+    comp = new entity(...given);
+    if (!comp[CORE]) lilact_default.foreign.adoptComponent?.(comp, ...given);
     if (comp.getChildContext) has_legacy_contexts = true;
     const own = Object.getOwnPropertyDescriptor(comp, "state");
     if (own && !own.get && !own.set) {
@@ -7972,213 +9061,31 @@ function constructFunc(element2, parent) {
   if (memoized) core[MEMOIZED] = memoized;
   return core;
 }
-var special_attributes = /* @__PURE__ */ new Set([
-  "classname",
-  "ref",
-  "lilact_jsx_loc",
-  "children",
-  "key",
-  "defaultvalue",
-  "defaultchecked",
-  "suppresshydrationwarning",
-  "suppresscontenteditablewarning"
-]);
-var events_set = /* @__PURE__ */ new Set([
-  "onafterprint",
-  "onbeforeprint",
-  "onbeforeunload",
-  "onerror",
-  "onhashchange",
-  "onload",
-  "onmessage",
-  "onoffline",
-  "ononline",
-  "onpagehide",
-  "onpageshow",
-  "onpopstate",
-  "onresize",
-  "onstorage",
-  "onunload",
-  "onblur",
-  "onchange",
-  "oncontextmenu",
-  "onfocus",
-  "oninput",
-  "oninvalid",
-  "onreset",
-  "onsearch",
-  "onselect",
-  "onsubmit",
-  "oncancel",
-  "onkeydown",
-  "onkeypress",
-  "onkeyup",
-  "onclick",
-  "ondblclick",
-  "onmousedown",
-  "onmousemove",
-  "onmouseout",
-  "onmouseover",
-  "onmouseup",
-  "onmousewheel",
-  "onwheel",
-  "ondrag",
-  "ondragend",
-  "ondragenter",
-  "ondragleave",
-  "ondragover",
-  "ondragstart",
-  "ondrop",
-  "onscroll",
-  "oncopy",
-  "oncut",
-  "onpaste",
-  "onabort",
-  "oncanplay",
-  "oncanplaythrough",
-  "oncuechange",
-  "ondurationchange",
-  "onemptied",
-  "onended",
-  "onerror",
-  "onloadeddata",
-  "onloadedmetadata",
-  "onloadstart",
-  "onpause",
-  "onplay",
-  "onplaying",
-  "onprogress",
-  "onratechange",
-  "onseeked",
-  "onseeking",
-  "onstalled",
-  "onsuspend",
-  "ontimeupdate",
-  "onvolumechange",
-  "onwaiting",
-  "ontoggle",
-  "onpointerdown",
-  "onpointerup",
-  "onpointermove",
-  "onpointercancel",
-  "onpointerover",
-  "onpointerout",
-  "onpointerenter",
-  "onpointerleave",
-  "ongotpointercapture",
-  "onlostpointercapture",
-  "onmouseenter",
-  "onmouseleave",
-  "onauxclick",
-  "ontouchstart",
-  "ontouchmove",
-  "ontouchend",
-  "ontouchcancel",
-  "onanimationstart",
-  "onanimationiteration",
-  "onanimationend",
-  "onanimationcancel",
-  "ontransitionrun",
-  "ontransitionstart",
-  "ontransitionend",
-  "ontransitioncancel",
-  "onbeforeinput",
-  "oncompositionstart",
-  "oncompositionupdate",
-  "oncompositionend",
-  "onfocusin",
-  "onfocusout",
-  "onscrollend",
-  "onclose",
-  "onbeforetoggle",
-  "onencrypted",
-  "onformdata"
-]);
+var wordsOf = (text) => text.trim().split(/\s+/);
+var special_attributes = new Set(wordsOf(`
+	classname ref lilact_jsx_loc children key defaultvalue defaultchecked suppresshydrationwarning
+	suppresscontenteditablewarning
+`));
+var events_set = new Set([...target_events, ...wordsOf(`
+	afterprint beforeprint beforeunload hashchange message offline online pagehide pageshow popstate storage unload blur
+	change contextmenu focus input reset search select submit keydown keypress keyup click dblclick mousedown mousemove
+	mouseout mouseover mouseup mousewheel wheel drag dragend dragenter dragleave dragover dragstart drop scroll copy cut
+	paste cuechange pointerdown pointerup pointermove pointercancel pointerover pointerout pointerenter pointerleave
+	gotpointercapture lostpointercapture mouseenter mouseleave auxclick touchstart touchmove touchend touchcancel
+	animationstart animationiteration animationend animationcancel transitionrun transitionstart transitionend
+	transitioncancel beforeinput compositionstart compositionupdate compositionend focusin focusout scrollend formdata
+`)].map((x) => `on${x}`));
 var capture_events_set = { ondoubleclickcapture: "ondblclick" };
 for (const x of events_set) {
   capture_events_set[x + "capture"] = x;
 }
-var length_css_attributes_set = /* @__PURE__ */ new Set([
-  "width",
-  "height",
-  "minWidth",
-  "minHeight",
-  "maxWidth",
-  "maxHeight",
-  "top",
-  "right",
-  "bottom",
-  "left",
-  "margin",
-  "marginTop",
-  "marginRight",
-  "marginBottom",
-  "marginLeft",
-  "padding",
-  "paddingTop",
-  "paddingRight",
-  "paddingBottom",
-  "paddingLeft",
-  "borderWidth",
-  "borderTopWidth",
-  "borderRightWidth",
-  "borderBottomWidth",
-  "borderLeftWidth",
-  "outlineWidth",
-  "fontSize",
-  "letterSpacing",
-  "wordSpacing",
-  "textIndent",
-  "borderRadius",
-  "borderTopLeftRadius",
-  "borderTopRightRadius",
-  "borderBottomLeftRadius",
-  "borderBottomRightRadius",
-  "columnGap",
-  "rowGap",
-  "gap"
-]);
-var unitless_css_attributes_set = /* @__PURE__ */ new Set([
-  "animationIterationCount",
-  "aspectRatio",
-  "borderImageOutset",
-  "borderImageSlice",
-  "borderImageWidth",
-  "columnCount",
-  "columns",
-  "flex",
-  "flexGrow",
-  "flexShrink",
-  "gridArea",
-  "gridRow",
-  "gridRowEnd",
-  "gridRowStart",
-  "gridColumn",
-  "gridColumnEnd",
-  "gridColumnStart",
-  "fontWeight",
-  "lineClamp",
-  "lineHeight",
-  "opacity",
-  "order",
-  "orphans",
-  "scale",
-  "tabSize",
-  "widows",
-  "zIndex",
-  "zoom",
-  "fillOpacity",
-  "floodOpacity",
-  "stopOpacity",
-  "strokeDasharray",
-  "strokeDashoffset",
-  "strokeMiterlimit",
-  "strokeOpacity",
-  "strokeWidth",
-  "boxFlex",
-  "boxFlexGroup",
-  "boxOrdinalGroup"
-]);
+var length_css_attributes_set = new Set(wordsOf(`
+	width height minWidth minHeight maxWidth maxHeight top right bottom left margin marginTop marginRight marginBottom
+	marginLeft padding paddingTop paddingRight paddingBottom paddingLeft borderWidth borderTopWidth borderRightWidth
+	borderBottomWidth borderLeftWidth outlineWidth fontSize letterSpacing wordSpacing textIndent borderRadius
+	borderTopLeftRadius borderTopRightRadius borderBottomLeftRadius borderBottomRightRadius columnGap rowGap gap
+`));
+var unitless_css_attributes = { ...unitlessKeys, gridArea: 1, lineClamp: 1 };
 function ownClass(props) {
   const given = props?.className ?? props?.class;
   return isGiven(given) && typeof given !== "boolean" ? String(given) : void 0;
@@ -8190,7 +9097,7 @@ function writeStyle(style, name, value) {
 function isLength(name, value) {
   if (value === "" || !isFinite(value)) return false;
   if (length_css_attributes_set.has(name)) return true;
-  return typeof value === "number" && !unitless_css_attributes_set.has(name.replace(/^(Webkit|Moz|ms)(.)/, (_, prefix2, x) => x.toLowerCase()));
+  return typeof value === "number" && !(name.replace(/^(Webkit|Moz|ms)(.)/, (_, prefix2, x) => x.toLowerCase()) in unitless_css_attributes);
 }
 var boolean_html_attributes_set = /* @__PURE__ */ new Set([
   "disabled",
@@ -8206,114 +9113,27 @@ var boolean_html_attributes_set = /* @__PURE__ */ new Set([
   "controls",
   "playsInline"
 ]);
-var true_or_false_attributes = /* @__PURE__ */ new Set(["contenteditable", "draggable", "spellcheck", "autoreverse", "externalresourcesrequired", "focusable", "preservealpha"]);
-var empty_attributes = /* @__PURE__ */ new Set([
-  "allowfullscreen",
-  "async",
-  "autoplay",
-  "capture",
-  "default",
-  "defer",
-  "disablepictureinpicture",
-  "disableremoteplayback",
-  "download",
-  "formnovalidate",
-  "inert",
-  "itemscope",
-  "nomodule",
-  "novalidate",
-  "reversed",
-  ...["disabled", "readonly", "required", "hidden", "open", "loop", "controls", "playsinline"]
-  // for the elements that don't have such a property
-]);
-var attribute_names = {
-  htmlFor: "for",
-  tabIndex: "tabindex",
-  crossOrigin: "crossorigin",
-  acceptCharset: "accept-charset",
-  httpEquiv: "http-equiv",
-  xlinkHref: "xlink:href",
-  xlinkTitle: "xlink:title",
-  xmlLang: "xml:lang",
-  xmlSpace: "xml:space",
-  xmlnsXlink: "xmlns:xlink"
-};
-for (const name of [
-  "accent-height",
-  "alignment-baseline",
-  "arabic-form",
-  "baseline-shift",
-  "cap-height",
-  "clip-path",
-  "clip-rule",
-  "color-interpolation",
-  "color-interpolation-filters",
-  "color-profile",
-  "color-rendering",
-  "dominant-baseline",
-  "enable-background",
-  "fill-opacity",
-  "fill-rule",
-  "flood-color",
-  "flood-opacity",
-  "font-family",
-  "font-size",
-  "font-size-adjust",
-  "font-stretch",
-  "font-style",
-  "font-variant",
-  "font-weight",
-  "glyph-name",
-  "glyph-orientation-horizontal",
-  "glyph-orientation-vertical",
-  "horiz-adv-x",
-  "horiz-origin-x",
-  "image-rendering",
-  "letter-spacing",
-  "lighting-color",
-  "marker-end",
-  "marker-mid",
-  "marker-start",
-  "overline-position",
-  "overline-thickness",
-  "paint-order",
-  "panose-1",
-  "pointer-events",
-  "rendering-intent",
-  "shape-rendering",
-  "stop-color",
-  "stop-opacity",
-  "strikethrough-position",
-  "strikethrough-thickness",
-  "stroke-dasharray",
-  "stroke-dashoffset",
-  "stroke-linecap",
-  "stroke-linejoin",
-  "stroke-miterlimit",
-  "stroke-opacity",
-  "stroke-width",
-  "text-anchor",
-  "text-decoration",
-  "text-rendering",
-  "transform-origin",
-  "underline-position",
-  "underline-thickness",
-  "unicode-bidi",
-  "unicode-range",
-  "units-per-em",
-  "v-alphabetic",
-  "v-hanging",
-  "v-ideographic",
-  "v-mathematical",
-  "vector-effect",
-  "vert-adv-y",
-  "vert-origin-x",
-  "vert-origin-y",
-  "word-spacing",
-  "writing-mode",
-  "x-height"
-]) {
-  attribute_names[name.replace(/-(.)/g, (_, x) => x.toUpperCase())] = name;
+var true_or_false_attributes = new Set(wordsOf("contenteditable draggable spellcheck autoreverse externalresourcesrequired focusable preservealpha"));
+var empty_attributes = new Set(wordsOf(`
+	allowfullscreen async autoplay capture default defer disablepictureinpicture disableremoteplayback download
+	formnovalidate inert itemscope nomodule novalidate reversed disabled readonly required hidden open loop controls
+	playsinline
+`));
+var attribute_names = { htmlFor: "for", tabIndex: "tabindex", crossOrigin: "crossorigin" };
+for (const name of wordsOf(`
+	accept-charset http-equiv xlink:href xlink:title xml:lang xml:space xmlns:xlink accent-height alignment-baseline
+	arabic-form baseline-shift cap-height clip-path clip-rule color-interpolation color-interpolation-filters color-profile
+	color-rendering dominant-baseline enable-background fill-opacity fill-rule flood-color flood-opacity font-family
+	font-size font-size-adjust font-stretch font-style font-variant font-weight glyph-name glyph-orientation-horizontal
+	glyph-orientation-vertical horiz-adv-x horiz-origin-x image-rendering letter-spacing lighting-color marker-end
+	marker-mid marker-start overline-position overline-thickness paint-order panose-1 pointer-events rendering-intent
+	shape-rendering stop-color stop-opacity strikethrough-position strikethrough-thickness stroke-dasharray
+	stroke-dashoffset stroke-linecap stroke-linejoin stroke-miterlimit stroke-opacity stroke-width text-anchor
+	text-decoration text-rendering transform-origin underline-position underline-thickness unicode-bidi unicode-range
+	units-per-em v-alphabetic v-hanging v-ideographic v-mathematical vector-effect vert-adv-y vert-origin-x vert-origin-y
+	word-spacing writing-mode x-height
+`)) {
+  attribute_names[name.replace(/[-:](.)/g, (_, x) => x.toUpperCase())] = name;
 }
 
 // .tmp/src/styles.jsx
@@ -9694,1091 +10514,9 @@ var clamp = function(v, min, max, size, splitterSize) {
   return Math.max(_min, Math.min(_max, v));
 };
 
-// .tmp/src/vlq.js
-var char_to_integer = {};
-var integer_to_char = {};
-"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=".split("").forEach(function(char2, i) {
-  char_to_integer[char2] = i;
-  integer_to_char[i] = char2;
-});
-function encode(...value) {
-  if (typeof value === "number") {
-    return encode_integer(value);
-  }
-  let result = "";
-  for (let i = 0; i < value.length; i += 1) {
-    result += encode_integer(value[i]);
-  }
-  return result;
-}
-function encode_integer(num) {
-  let result = "";
-  if (num < 0) {
-    num = -num << 1 | 1;
-  } else {
-    num <<= 1;
-  }
-  do {
-    let clamped = num & 31;
-    num >>>= 5;
-    if (num > 0) {
-      clamped |= 32;
-    }
-    result += integer_to_char[clamped];
-  } while (num > 0);
-  return result;
-}
-
-// .tmp/src/expscan.js
-var continuing_keywords = /* @__PURE__ */ new Set(["in", "instanceof"]);
-var unary_keywords = /* @__PURE__ */ new Set(["typeof", "void", "delete", "new", "await", "yield", "extends", ...continuing_keywords]);
-var isIdentifier = (text) => /^[$_\p{ID_Start}][$_\u200C\u200D\p{ID_Continue}]*$/u.test(text);
-var isOperator = (text) => /^[^\w$\s\]})"'`#\\\u0080-\uffff]/.test(text) && text !== "++" && text !== "--";
-var hasNewline = (node2) => node2.type === "comment" || node2.text.includes("\n");
-function isBlank(node2) {
-  return node2.type === "comment" || node2.type === "token" && node2.text.trim() === "";
-}
-function expressionEnd(nodes, index, is_statement) {
-  let brackets = 0, conditions = 0, last, newline = -1;
-  for (let i = index; i < nodes.length; i++) {
-    const node2 = nodes[i];
-    if (isBlank(node2)) {
-      if (hasNewline(node2) && newline === -1) newline = i;
-      continue;
-    }
-    if (node2.type === "code") return i;
-    const text = node2.type === "token" ? node2.text : "";
-    if (is_statement && newline !== -1 && !brackets && last) {
-      const is_open = last.type === "token" && (isOperator(last.text) || unary_keywords.has(last.text));
-      const is_continued = text ? isOperator(text) && text !== "!" && text !== "~" || continuing_keywords.has(text) : node2.type === "parenthesis" || node2.is_template;
-      if (!is_open && !is_continued) return newline;
-    }
-    newline = -1;
-    if (text === "[") brackets++;
-    else if (text === "]" && --brackets < 0) return i;
-    else if (!brackets) {
-      if (text === "," || text === ";" || text === "}") return i;
-      if (text === "?" || text === "?." && /^\d/.test(nodes[i + 1]?.text)) conditions++;
-      else if (text === ":" && --conditions < 0) return i;
-    }
-    last = node2;
-  }
-  return nodes.length;
-}
-function processImportExports(nodes, jsx, meta, appendix, raiseError2) {
-  meta.imports ??= {};
-  meta.imported_names ??= /* @__PURE__ */ new Set();
-  meta.import_places ??= {};
-  const out = [];
-  const next2 = (i, step = 1) => {
-    do
-      i += step;
-    while (nodes[i] && isBlank(nodes[i]));
-    return i;
-  };
-  const is = (i, text) => nodes[i]?.type === "token" && nodes[i].text === text;
-  const isName = (i) => nodes[i]?.type === "token" && isIdentifier(nodes[i].text);
-  const isString = (i) => nodes[i]?.type === "string";
-  const source = (i) => jsx.substring(nodes[i].begin, nodes[i].end);
-  const parseNames = (block, what) => {
-    const names = [];
-    const items = (block.out ?? []).filter((x) => !isBlank(x)).slice(1, -1);
-    for (let i = 0; i < items.length; i++) {
-      const name = items[i].text;
-      let alias = name;
-      if (items[i + 1]?.text === "as") alias = items[i += 2]?.text;
-      if (!isIdentifier(name ?? "") || !isIdentifier(alias ?? "") || ++i < items.length && items[i].text !== ",") {
-        raiseError2(`Incorrect ${what} properties definition`, block.begin);
-      }
-      names.push([name, alias]);
-    }
-    return names;
-  };
-  const setPlaces = (src, names, index) => {
-    const places = meta.import_places[src.slice(1, -1)] ??= {};
-    for (const x of names) places[x] ??= nodes[index].begin;
-  };
-  const processImport = (begin) => {
-    const defaults = [], stars = [], names = [];
-    let i = next2(begin);
-    if (!isString(i)) {
-      while (true) {
-        if (is(i, "*") && is(next2(i), "as") && isName(next2(next2(i)))) {
-          i = next2(next2(i));
-          stars.push(nodes[i].text);
-        } else if (nodes[i]?.type === "js") names.push(...parseNames(nodes[i], "import"));
-        else if (isName(i)) defaults.push(nodes[i].text);
-        else return;
-        i = next2(i);
-        if (!is(i, ",")) break;
-        i = next2(i);
-      }
-      if (!is(i, "from")) return;
-      i = next2(i);
-      if (!isString(i)) return;
-    }
-    const src = source(i);
-    const code = [
-      ...stars.map((x) => `const ${x} = require(${src},{requirer:module});`),
-      ...defaults.map((x) => `const ${x} = require(${src},{requirer:module, checkExport: ['default']}).default;`)
-    ];
-    if (names.length) {
-      code.push(`const {${names.map(([a, b]) => a === b ? a : `${a}:${b}`)}} = require(${src}, {checkExport: [${names.map(([a]) => `'${a}'`)}],requirer:module});`);
-    } else if (!code.length) code.push(`require(${src},{requirer:module});`);
-    setPlaces(src, [...names.map((x) => x[0]), ...defaults.length ? ["default"] : []], begin);
-    const imports2 = meta.imports[src.slice(1, -1)] ??= { import_stars: [], import_defaults: [], named_imports: {} };
-    imports2.import_stars.push(...stars);
-    imports2.import_defaults.push(...defaults);
-    for (const [name, alias] of names) imports2.named_imports[alias] = name;
-    if (!stars.length && !defaults.length && !names.length) imports2.named_imports[""] = src;
-    for (const x of [...stars, ...defaults, ...names.map((x2) => x2[1])]) meta.imported_names.add(x);
-    out.push({ type: "code", text: code.join(" "), begin: nodes[begin].begin });
-    return i + 1;
-  };
-  const processExport = (begin) => {
-    const position2 = nodes[begin].begin;
-    const code = (text) => ({ type: "code", text, begin: position2 });
-    const exportLater = (name, alias = name) => appendix.push(code(`module.exports.${alias} = ${name};`));
-    let i = next2(begin);
-    if (is(i, "*")) {
-      let name;
-      if (is(next2(i), "as")) {
-        i = next2(next2(i));
-        name = nodes[i]?.text;
-      }
-      if (!is(next2(i), "from")) return;
-      i = next2(next2(i));
-      if (!isString(i)) return;
-      const call = `require(${source(i)},{requirer:module})`;
-      out.push(code(name ? `module.exports.${name} = ${call};` : `Object.assign(module.exports, ${call});`));
-      return i + 1;
-    }
-    if (nodes[i]?.type === "js") {
-      const names = parseNames(nodes[i], "export");
-      if (is(next2(i), "from") && isString(next2(next2(i)))) {
-        i = next2(next2(i));
-        setPlaces(source(i), names.map((x) => x[0]), begin);
-        out.push(code(`{ const from = require(${source(i)},{checkExport: [${names.map(([a]) => `'${a}'`)}],requirer:module}); ${names.map(([a, b]) => `module.exports.${b} = from.${a};`).join(" ")} }`));
-      } else for (const [name, alias] of names) exportLater(name, alias);
-      return i + 1;
-    }
-    if (["const", "let", "var"].some((x) => is(i, x))) {
-      out.push({ ...nodes[i] });
-      i++;
-      while (true) {
-        const first = i;
-        i = nodes[i] && isBlank(nodes[i]) ? next2(i) : i;
-        out.push(...nodes.slice(first, i));
-        if (nodes[i]?.type === "js" || is(i, "[")) {
-          const pattern_end = nodes[i].type === "js" ? i + 1 : closingBracket(nodes, i) + 1;
-          for (const name of patternNames(nodes.slice(i, pattern_end))) exportLater(name);
-        } else if (is(next2(i), "=")) {
-          out.push(nodes[i], code(` = module.exports.${nodes[i].text} `));
-          i++;
-        } else if (isName(i)) exportLater(nodes[i].text);
-        const end = expressionEnd(nodes, i, true);
-        while (i < end) out.push(nodes[i++]);
-        if (!is(i, ",")) return i;
-        out.push(nodes[i++]);
-      }
-    }
-    const is_default = is(i, "default");
-    if (is_default) i = next2(i);
-    let j = is(i, "async") && is(next2(i), "function") ? next2(i) : i;
-    if (is(j, "function") || is(j, "class")) {
-      const is_class = is(j, "class");
-      j = next2(j);
-      if (is(j, "*")) j = next2(j);
-      if (isName(j) && !is(j, "extends")) {
-        if (is_default && !is_class) out.push(code(`module.exports.default = ${nodes[j].text};`));
-        else exportLater(nodes[j].text, is_default ? "default" : void 0);
-        return i;
-      }
-    }
-    if (is_default) out.push(code("module.exports.default = "));
-    else if (isName(i)) out.push(code(`module.exports.${nodes[i].text} = `));
-    else return;
-    return i;
-  };
-  for (let i = 0; i < nodes.length; ) {
-    const node2 = nodes[i];
-    let end;
-    if (node2.type === "token" && !is(next2(i, -1), ".")) {
-      if (node2.text === "import") end = processImport(i);
-      else if (node2.text === "export") end = processExport(i);
-      else if (node2.text === "require" && nodes[next2(i)]?.type === "parenthesis" && !is(next2(i, -1), "function")) {
-        const args = nodes[next2(i)].out ?? [];
-        if (args.length && expressionEnd(args, 0, false) === args.length) args.push({ type: "code", text: ", {requirer:module}" });
-      }
-    }
-    if (end === void 0) {
-      out.push(node2);
-      end = i + 1;
-    }
-    i = end;
-  }
-  return out;
-}
-function closingBracket(nodes, i) {
-  for (let depth = 0; i < nodes.length; i++) {
-    if (nodes[i].text === "[") depth++;
-    else if (nodes[i].text === "]" && --depth === 0) break;
-  }
-  return i;
-}
-function patternNames(nodes) {
-  const names = [];
-  nodes = nodes.filter((x) => !isBlank(x));
-  if (nodes.length === 1 && nodes[0].type === "js") nodes = nodes[0].out.filter((x) => !isBlank(x));
-  for (let i = 1; i < nodes.length - 1; ) {
-    const end = expressionEnd(nodes, i, false);
-    if (nodes[end]?.text !== ":") {
-      const first = nodes[i].text === "..." ? i + 1 : i;
-      if (nodes[first].type === "js") names.push(...patternNames([nodes[first]]));
-      else if (nodes[first].text === "[") names.push(...patternNames(nodes.slice(first, closingBracket(nodes, first) + 1)));
-      else if (isIdentifier(nodes[first].text ?? "")) names.push(nodes[first].text);
-    }
-    i = end + 1;
-  }
-  return names;
-}
-
-// .tmp/src/entities.browser.js
-var element;
-function decodeEntities(text) {
-  element ??= document.createElement("textarea");
-  return text.replace(/&(?:#\w+|\w+);/g, (entity) => {
-    element.innerHTML = entity;
-    return element.value;
-  });
-}
-
-// .tmp/src/jsx.js
-var transpilerConfig = {
-  setBlockLabels: true,
-  enableLabelStack: false,
-  // todo: alt+shift+7 on apple abc extended layout is better i think,
-  // but my current editor doesn't support syntax highlighting with it.
-  preprocessorDelimiter: "\u0294"
-  // alt+shift+. on apple abc extended layout
-};
-var raiseError;
-var open_tags = [];
-var unclosed;
-var TOKENIZE_RE = /(\{|\}|\[|\]|\(|\)|\.\.\.|=>|\?\?=|\?\?|\?\.|===|!==|>>>|<<=|>>=|>>>=|\*\*=|\*\*|&&=|\|\|=|<=|>=|==|!=|<<|>>|\+\+|--|\+=|-=|\*=|\/=|%=|&=|\^=|\|=|=|\+|-|\*|\/|%|&|\^|\||!|~|\?|:|<|>|=|\.|,|;|\n+|[\s^\n]+)/g;
-function lookAhead(f, code, index, ...args) {
-  const b = f(code, index, ...args);
-  if (b) {
-    return [b.end, b];
-  }
-  return [index];
-}
-function lookBehind(code, index, container) {
-  let comment2 = container?.children.length - 1;
-  let has_endline = false;
-  while (--index >= 0) {
-    const { type, begin, end } = container?.children[comment2] ?? {};
-    if (type === "comment" && end === index + 1) {
-      has_endline ||= code.slice(begin, end).includes("\n");
-      index = begin;
-      comment2--;
-    } else if (code[index] === "\n") has_endline = true;
-    else if (" 	\r".indexOf(code[index]) === -1) break;
-  }
-  return [index, has_endline];
-}
-function parseRegex(code, index, container) {
-  const [i, has_endline] = lookBehind(code, index, container);
-  const dels = `;=,([{}!^~&|:?*%-+/<>${transpilerConfig.preprocessorDelimiter}` + (has_endline ? ")]" : "");
-  if (i >= 0 && dels.indexOf(code[i]) === -1 && !/(^|[^\w$.])(return|typeof|case|in|of|do|else|void|delete|throw|new|yield|await|instanceof)$/.test(code.slice(Math.max(0, i - 12), i + 1))) return;
-  const b = {
-    type: "regex",
-    begin: index++
-  };
-  while (index < code.length) {
-    const ch = code[index];
-    switch (ch) {
-      case "\n":
-        return;
-      case "/":
-        try {
-          new RegExp(code.slice(b.begin + 1, index));
-          b.end = index + 1;
-          if (container) container.children.push(b);
-          return b;
-        } catch (e) {
-        }
-      default:
-        index++;
-    }
-  }
-}
-function parseComment(code, index, container) {
-  const b = {
-    type: "comment",
-    begin: index++
-  };
-  if (code[index] !== "*" && code[index] !== "/") {
-    return parseRegex(code, index - 1, container);
-  }
-  const is_multiline = code[index] === "*";
-  index++;
-  while (index < code.length) {
-    const ch = code[index];
-    switch (ch) {
-      case "*":
-        if (is_multiline && code[index + 1] === "/") {
-          b.end = index + 2;
-          if (container) container.children.push(b);
-          return b;
-        }
-        break;
-      case "\n":
-        if (!is_multiline) {
-          b.end = index + 1;
-          if (container) container.children.push(b);
-          return b;
-        }
-        break;
-    }
-    index++;
-  }
-  raiseError(`Unterminated comment`, b.begin);
-}
-function parseDirective(code, index, container) {
-  let i = index + 1;
-  while (code[i] && (code[i] !== "\n" && code[i] !== transpilerConfig.preprocessorDelimiter) || code[i - 1] === "\\") {
-    i++;
-  }
-  const is_exp = code[i] === transpilerConfig.preprocessorDelimiter;
-  if (is_exp) {
-    const b = {
-      type: "directive",
-      begin: index,
-      cbegin: index,
-      end: i + 1,
-      expression: code.slice(index + 1, i).replace(/\\(.)/gs, "$1"),
-      value: ""
-    };
-    if (container) container.children.push(b);
-    return b;
-  } else {
-    let j = index;
-    while (j-- >= 0 && (code[j] === " " || code[j] === "	")) ;
-    const is_first = j === -1 || code[j] === "\n";
-    if (is_first) {
-      const b = {
-        type: "directive",
-        begin: index,
-        cbegin: index,
-        end: i + 1,
-        pragma: code.slice(index + 1, i + 1).replace(/\\(.)/gs, "$1"),
-        value: ""
-      };
-      if (container) container.children.push(b);
-      return b;
-    }
-  }
-  raiseError("Error in preprocessor statement", index);
-}
-var isLeaf = (node2) => typeof node2 !== "object" || !node2.children && !node2.attributes && node2.type !== "directive";
-var cloneNode = (node2) => isLeaf(node2) ? node2 : { ...node2, children: void 0, attributes: {} };
-function copyNodes(node2, copy2) {
-  if (copy2 === node2) node2.out = [];
-  for (const attr in node2.attributes) {
-    copy2.attributes[attr] = cloneNode(node2.attributes[attr]);
-    if (!isLeaf(node2.attributes[attr])) copyNodes(node2.attributes[attr], copy2.attributes[attr]);
-  }
-  for (const child of node2.children ?? []) {
-    const child_copy = cloneNode(child);
-    (copy2.out ??= []).push(child_copy);
-    if (!isLeaf(child)) copyNodes(child, child_copy);
-  }
-}
-function preprocessPragmas(node2, context) {
-  const all_nodes = [];
-  var segments = [];
-  var scope_stack = [];
-  var last_block = null;
-  const clone_node = (node3) => node3.children || node3.attributes || node3.type === "directive" ? { ...node3, children: void 0, attributes: {} } : node3;
-  const clone_block = (i, val) => {
-    last_block = clone_node(all_nodes[i]);
-    if (last_block.type === "directive") {
-      last_block.value = val;
-    }
-    scope_stack[0].out ??= [];
-    scope_stack[0].out.push(last_block);
-    return last_block;
-  };
-  const clone_attr = (i, name) => {
-    last_block = typeof all_nodes[i] === "object" ? clone_node(all_nodes[i]) : all_nodes[i];
-    scope_stack[0].attributes[name] = last_block;
-    return last_block;
-  };
-  const push_scope = () => {
-    scope_stack = [last_block, scope_stack];
-  };
-  const pop_scope = () => {
-    scope_stack = scope_stack[1];
-  };
-  const vine_traverse = (nd) => {
-    if (!nd.children && !nd.attributes) return segments;
-    segments.push(`push_scope();`);
-    if (nd.attributes) {
-      for (const attr in nd.attributes) {
-        const ch = nd.attributes[attr];
-        all_nodes.push(ch);
-        segments.push(`clone_attr(${all_nodes.length - 1}, "${attr}");`);
-        vine_traverse(ch);
-      }
-    }
-    if (nd.children) {
-      for (const ch of nd.children) {
-        all_nodes.push(ch);
-        if (ch.type === "directive" && ch.expression === void 0) {
-          segments.push(ch.pragma);
-        } else {
-          if (ch.expression)
-            segments.push(`clone_block(${all_nodes.length - 1}, ${ch.expression});`);
-          else
-            segments.push(`clone_block(${all_nodes.length - 1});`);
-          vine_traverse(ch);
-        }
-      }
-    }
-    segments.push(`pop_scope();`);
-    return segments;
-  };
-  node2.out = [];
-  last_block = node2;
-  push_scope();
-  vine_traverse(node2);
-  const cmd = segments.join("\n");
-  new Function("push_scope", "pop_scope", "clone_block", "clone_attr", `"use strict";${cmd}`)(push_scope, pop_scope, clone_block, clone_attr);
-  return segments;
-}
-function parseString(code, index, q, container) {
-  const b = {
-    type: "string",
-    is_template: q === "`",
-    begin: index++,
-    cbegin: index
-  };
-  while (index < code.length) {
-    const ch = code[index];
-    switch (ch) {
-      case q:
-        b.cend = index;
-        b.end = index + 1;
-        if (container) container.children.push(b);
-        return b;
-      case "\n":
-        if (q !== "`") raiseError(`Unterminated string`, b.begin);
-        break;
-      case "$":
-        if (q === "`") {
-          if (code[index + 1] === "{") {
-            [index] = lookAhead(parseJS, code, index + 1, true);
-            index--;
-          }
-        }
-        break;
-      case "\\":
-        index++;
-        break;
-    }
-    index++;
-  }
-  raiseError(`Unterminated string`, b.begin);
-}
-function parseXMLContent(code, index, container, eols) {
-  let i = index;
-  let cur = index;
-  while (i < code.length) {
-    switch (code[i]) {
-      case "<":
-        if (code[i + 1] === "/") {
-          i += 2;
-          let j = i;
-          while (j < code.length && code[j] !== ">") {
-            j++;
-          }
-          if (j === code.length) {
-            unclosed ??= container;
-            return null;
-          }
-          const tag = code.substring(i, j).trim();
-          if (container.tag !== tag) {
-            if (open_tags.some((x) => x !== container && x.tag === tag)) raiseUnclosed(container);
-            raiseError(`Ill-formed xml (<${container.tag}> is closed by </${tag}>)`, i - 2);
-          }
-          container.end = j + 1;
-          container.cbegin = index + 1;
-          container.cend = i - 2;
-          return j;
-        } else {
-          [i] = lookAhead(parseXML, code, i, container);
-          if (i > cur) {
-            cur = i;
-            i--;
-          } else cur++;
-        }
-        break;
-      case "{":
-        [i] = lookAhead(parseJS, code, i, true, container);
-        i--;
-        break;
-    }
-    i++;
-  }
-  unclosed ??= container;
-  return cur;
-}
-function parseXMLString(code, index) {
-  const end = code.indexOf(code[index], index + 1);
-  if (end === -1) raiseError(`Unterminated string`, index);
-  const text = decodeEntities(code.substring(index + 1, end).replace(/\s*\n\s*/g, " "));
-  return { type: "text", text: JSON.stringify(text), begin: index, end: end + 1 };
-}
-function raiseUnclosed(block) {
-  unclosed = void 0;
-  raiseError(`Ill-formed xml (<${block.tag}> is not closed)`, block.begin);
-}
-function parseXML(code, index, container, look_behind = false) {
-  if (look_behind) {
-    const [i2] = lookBehind(code, index, container);
-    if (i2 >= 0 && "=,(&|?:{[;".indexOf(code[i2]) === -1 && code.slice(i2 - 1, i2 + 1) !== "=>" && !/(^|[^\w$.])(return|yield|throw|default|case|else|do|in|void|typeof)$/.test(code.slice(Math.max(0, i2 - 7), i2 + 1))) return;
-  }
-  const delims = [
-    " ",
-    "	",
-    "\n",
-    "\r",
-    "/",
-    "&",
-    "^",
-    "%",
-    "|",
-    "!",
-    "~",
-    "+",
-    "*",
-    "?",
-    "<",
-    ">",
-    ";",
-    ",",
-    "=",
-    "{",
-    "}",
-    "(",
-    ")",
-    "[",
-    "]",
-    "'",
-    '"',
-    "`",
-    "\\",
-    "",
-    void 0
-  ];
-  const skip_spaces = () => {
-    while (code[index] === " " || code[index] === "	" || code[index] === "\n" || code[index] === "\r") index++;
-  };
-  const b = {
-    // block
-    type: "xml",
-    begin: index++,
-    children: [],
-    attributes: {},
-    // the keys of the spread ones begin with ...
-    self_closing: false
-  };
-  skip_spaces();
-  let i = index;
-  while (i < code.length && delims.indexOf(code[i]) === -1) i++;
-  if (i === code.length) return;
-  b.tag = code.substring(index, i);
-  index = i;
-  let last_attr = void 0;
-  while (index < code.length) {
-    i = index;
-    while (i < code.length && delims.indexOf(code[i]) === -1) {
-      i++;
-    }
-    if (i === code.length) return;
-    const tok = code.substring(index, i);
-    if (tok.length) {
-      last_attr = tok;
-      delete b.attributes[tok];
-      b.attributes[tok] = true;
-    }
-    index = i;
-    switch (code[index]) {
-      case "=":
-        if (last_attr) {
-          index++;
-          skip_spaces();
-          while (code[index] === "/") {
-            const res2 = lookAhead(parseComment, code, index);
-            if (res2[0] > index) index = res2[0];
-            else index++;
-            skip_spaces();
-          }
-          let av;
-          switch (code[index]) {
-            case "'":
-            case '"':
-              [index, av] = lookAhead(parseXMLString, code, index);
-              b.attributes[last_attr] = av;
-              last_attr = void 0;
-              break;
-            case "{":
-              [index, av] = lookAhead(parseJS, code, index, true);
-              b.attributes[last_attr] = av;
-              last_attr = void 0;
-              break;
-            default:
-              i = index;
-              while (i < code.length && delims.indexOf(code[i]) === -1) {
-                i++;
-              }
-              if (i === code.length) {
-                return;
-              }
-              const tok2 = code.substring(index, i);
-              index = i;
-              b.attributes[last_attr] = tok2;
-              last_attr = void 0;
-          }
-        } else {
-          return;
-        }
-        break;
-      case "{":
-        let jsc;
-        [index, jsc] = lookAhead(parseJS, code, index, true);
-        b.attributes["..." + jsc.begin] = jsc;
-        break;
-      case "/":
-        if (code[index + 1] === ">") {
-          b.end = index + 2;
-          b.cbegin = b.begin;
-          b.cend = b.end;
-          b.self_closing = true;
-          if (container) container.children.push(b);
-          return b;
-        }
-        const res = lookAhead(parseComment, code, index);
-        if (res[0] > index) index = res[0];
-        else index++;
-        break;
-      case ">":
-        open_tags.push(b);
-        const j = parseXMLContent(code, index, b);
-        open_tags.pop();
-        if (j === null) return;
-        if (j > index) index = j;
-        else index++;
-        if (b.end) {
-          if (container) container.children.push(b);
-          return b;
-        } else {
-          index++;
-        }
-        break;
-      case " ":
-      case "	":
-      case "\n":
-      case "\r":
-        skip_spaces();
-        break;
-      default:
-        return;
-    }
-  }
-}
-function parseParenthesis(code, index, container) {
-  const b = {
-    // block
-    type: "parenthesis",
-    begin: index,
-    cbegin: ++index,
-    children: [],
-    self_closing: false
-  };
-  while (index < code.length) {
-    const ch = code[index];
-    switch (ch) {
-      case "<": {
-        let [i2] = lookAhead(parseXML, code, index, b, true);
-        if (i2 > index) index = i2;
-        else index++;
-        break;
-      }
-      case '"':
-      case "'":
-      case "`":
-        [index] = lookAhead(parseString, code, index, ch, b);
-        break;
-      case "{":
-        [index] = lookAhead(parseJS, code, index, true, b);
-        break;
-      case "(":
-        [index] = lookAhead(parseParenthesis, code, index, b);
-        break;
-      case "}":
-        raiseError(`Unmatched curly bracket`, index);
-        break;
-      case ")":
-        b.end = index + 1;
-        b.cend = index;
-        if (container) container.children.push(b);
-        return b;
-      case "/":
-        const [i] = lookAhead(parseComment, code, index, b);
-        if (i > index) index = i;
-        else index++;
-        break;
-      case "\\":
-        index++;
-      default:
-        index++;
-        break;
-    }
-  }
-  raiseError(`Unterminated parenthesis block`, b.begin);
-}
-function parseJS(code, index = 0, is_block = false, container) {
-  const b = {
-    // block
-    type: "js",
-    begin: index,
-    cbegin: index += is_block ? 1 : 0,
-    children: []
-  };
-  while (index < code.length) {
-    const ch = code[index];
-    switch (ch) {
-      case "<": {
-        let [i] = lookAhead(parseXML, code, index, b, true);
-        if (i > index) index = i;
-        else index++;
-        break;
-      }
-      case '"':
-      case "'":
-      case "`":
-        [index] = lookAhead(parseString, code, index, ch, b);
-        break;
-      case "{": {
-        [index] = lookAhead(parseJS, code, index, true, b);
-        break;
-      }
-      case "(":
-        [index] = lookAhead(parseParenthesis, code, index, b);
-        break;
-      case ")":
-        raiseError(`Unmatched parenthesis`, index);
-        break;
-      case "}":
-        if (is_block) {
-          b.end = index + 1;
-          b.cend = index;
-          if (container) container.children.push(b);
-          return b;
-        }
-        raiseError(`Unmatched curly bracket`, index);
-        break;
-      case "/": {
-        let [i] = lookAhead(parseComment, code, index, b);
-        if (i > index) index = i;
-        else index++;
-        break;
-      }
-      case transpilerConfig.preprocessorDelimiter: {
-        let [i] = lookAhead(parseDirective, code, index, b);
-        if (i > index) index = i;
-        else index++;
-        break;
-      }
-      case "\\":
-        index++;
-      default:
-        index++;
-    }
-  }
-  if (is_block) raiseError(`Unterminated JS block`, b.begin);
-  b.end = index;
-  b.cend = index;
-  if (container) container.children.push(b);
-  return b;
-}
-var control_keywords = /* @__PURE__ */ new Set(["if", "for", "while", "switch", "catch", "with"]);
-function labelFunctions(node2, is_expression, eols, blocksInfo2) {
-  const nodes = node2.children;
-  const next2 = (i, step = 1) => {
-    do
-      i += step;
-    while (nodes[i] && isBlank(nodes[i]));
-    return i;
-  };
-  const wrap = (list, begin, end, label, position2, is_return) => {
-    const id = ++blocksInfo2.counter;
-    list.splice(end, 0, { type: "code", text: `}catch(e){throw globalThis.Lilact.traceBlock(e,${id})}${is_return ? "}" : ""}` });
-    list.splice(begin, 0, {
-      type: "code",
-      text: `${is_return ? "{" : ""}/*LILACTBLOCK${id}:${getRowCol(eols, position2)}:${label.replaceAll("*", "") || "<FUNCTION>"}*/try{${is_return ? "return " : ""}`
-    });
-  };
-  for (let i = 0; i < nodes.length; i++) {
-    const ch = nodes[i];
-    if (ch.type === "parenthesis") {
-      const body = nodes[next2(i)];
-      const name = nodes[next2(i, -1)];
-      if (body?.type !== "js" || name?.type !== "token" || control_keywords.has(name.text)) continue;
-      let j = next2(i, -1);
-      while (nodes[next2(j, -1)]?.text === ".") j = next2(next2(j, -1), -1);
-      if (nodes[next2(j, -1)]?.text === "extends") continue;
-      wrap(body.children, 1, body.children.length - 1, name.text, ch.begin);
-    } else if (ch.text === "=>") {
-      const begin = next2(i);
-      const body = nodes[begin];
-      const position2 = nodes[next2(i, -1)]?.begin ?? ch.begin;
-      if (body?.type === "js") {
-        wrap(body.children, 1, body.children.length - 1, "<ARROW>", position2);
-      } else if (body) {
-        wrap(nodes, begin, expressionEnd(nodes, begin, !is_expression), "<ARROW>", position2, true);
-      }
-    }
-  }
-}
-function scanEOLs(code) {
-  const endlines = [];
-  for (let i = code.indexOf("\n"); i !== -1; i = code.indexOf("\n", i + 1)) endlines.push(i);
-  return endlines;
-}
-function getRowCol(eols, i, near = 0) {
-  const isIn = (row) => (row === 0 || eols[row - 1] < i) && (row === eols.length || eols[row] >= i);
-  let low = isIn(near) ? near : near < eols.length && isIn(near + 1) ? near + 1 : 0;
-  let high = low ? low : eols.length;
-  while (low < high) {
-    const mid = low + high >> 1;
-    if (eols[mid] < i) low = mid + 1;
-    else high = mid;
-  }
-  return [low, low ? i - eols[low - 1] - 1 : i];
-}
-function tokenize(code, begin, end) {
-  const tokens = [];
-  for (const text of code.substring(begin, end).split(TOKENIZE_RE)) {
-    if (text) tokens.push({ type: "token", text, begin, end: begin += text.length });
-  }
-  return tokens;
-}
-function parseText(code, begin, end) {
-  const lines = code.substring(begin, end).split(/\r\n|\n|\r/);
-  const text = lines.map((line2, i) => {
-    line2 = line2.replaceAll("	", " ");
-    if (i > 0) line2 = line2.replace(/^ +/, "");
-    if (i < lines.length - 1) line2 = line2.replace(/ +$/, "");
-    return line2;
-  }).filter(Boolean).join(" ");
-  if (!text) return [];
-  begin += code.substring(begin, end).search(/\S|$/);
-  return [{ type: "text", text: JSON.stringify(decodeEntities(text)), begin, end }];
-}
-function joinPieces(pieces, eols, mappings) {
-  const chunks = [];
-  let line2 = 0, column2 = 0, row = 0;
-  const write = (piece) => {
-    if (Array.isArray(piece)) {
-      for (const x of piece) write(x);
-      return;
-    }
-    const { text, begin, exact = false } = piece;
-    chunks.push(text);
-    for (let i = 0; i < text.length; ) {
-      const eol = text.indexOf("\n", i);
-      const place = getRowCol(eols, exact ? begin + i : begin, row);
-      row = place[0];
-      mappings.push([line2, column2, row, place[1], exact]);
-      if (eol === -1) {
-        column2 += text.length - i;
-        break;
-      }
-      line2++;
-      column2 = 0;
-      i = eol + 1;
-    }
-  };
-  write(pieces);
-  return chunks.join("");
-}
-function generateSourceMap(path, source_url, mappings) {
-  let out = "";
-  let line2 = 0, last = [0, 0, 0];
-  for (const [l, c, sl, sc] of mappings) {
-    if (l > line2) {
-      out += ";".repeat(l - line2);
-      line2 = l;
-      last[0] = 0;
-    } else if (out) out += ",";
-    out += encode(c - last[0], 0, sl - last[1], sc - last[2]);
-    last = [c, sl, sc];
-  }
-  const json = JSON.stringify({
-    "version": 3,
-    "file": path,
-    "sourceRoot": "",
-    "sources": [path],
-    "names": [],
-    "mappings": out
-  }).replace(/[^\x00-\x7f]/g, (x) => "\\u" + x.charCodeAt(0).toString(16).padStart(4, "0"));
-  return `
-
-//# sourceMappingURL=data:application/json;charset=utf-8;base64,${btoa(json)}
-//# sourceURL=eval:/${encodeURI(source_url)}`;
-}
-function transpileJSX(jsx, {
-  factory = "createComponent",
-  fragment = "Fragment",
-  path = "anonymous",
-  sourceURL = path,
-  appendSourcemap = true,
-  injectTraceLabels = false,
-  discardComments = false,
-  produceCJS = false,
-  logErrors = false,
-  addLocationProp = false,
-  // lilact internal
-  mappings = [],
-  meta = {},
-  blocksInfo: blocksInfo2 = {
-    labels: {},
-    counter: 0
-  }
-} = {}) {
-  transpilerConfig.preprocessorDelimiter ??= "\u0294";
-  injectTraceLabels = transpilerConfig.injectTraceLabels ?? injectTraceLabels;
-  const eols = scanEOLs(jsx + "\n");
-  open_tags = [];
-  unclosed = void 0;
-  raiseError = (msg, index) => {
-    if (unclosed) raiseUnclosed(unclosed);
-    const rc = getRowCol(eols, index);
-    const er = new Error(msg);
-    if (logErrors) console.error(`JSXParserError: ${msg} [file ${path} at line ${rc[0] + 1}]`);
-    [er.lineNumber, er.columnNumber] = rc;
-    er.name = "JSXParserError";
-    er.fileName = path;
-    er.lilact_trace = "parse";
-    throw er;
-  };
-  if (/\.tsx?$/.test(path)) {
-    const { js, ...tree } = parseTypeScript(jsx, raiseError);
-    meta.tree = tree;
-    jsx = js;
-  }
-  jsx += "\n";
-  const json = parseJS(jsx);
-  if (unclosed) {
-    const block = unclosed;
-    meta.raiseUnclosed = () => raiseUnclosed(block);
-  }
-  const prepare = (node2, is_expression = false) => {
-    for (const attr in node2.attributes) {
-      if (typeof node2.attributes[attr] === "object") prepare(node2.attributes[attr], true);
-    }
-    if (!node2.children || node2.self_closing) return;
-    const is_xml = node2.type === "xml";
-    const split = is_xml ? parseText : tokenize;
-    const children = [];
-    let i = node2.type === "js" ? node2.begin : node2.cbegin;
-    for (const ch of node2.children) {
-      if (ch.begin > i) children.push(...split(jsx, i, ch.begin));
-      children.push(ch);
-      prepare(ch, is_xml);
-      i = ch.end;
-    }
-    const end = node2.type === "js" ? node2.end : node2.cend;
-    if (i < end) children.push(...split(jsx, i, end));
-    node2.children = children;
-    if (transpilerConfig.setBlockLabels && injectTraceLabels && !is_xml) {
-      labelFunctions(node2, is_expression || node2.type === "parenthesis", eols, blocksInfo2);
-    }
-  };
-  prepare(json);
-  if (jsx.includes(transpilerConfig.preprocessorDelimiter)) preprocessPragmas(json);
-  else copyNodes(json, json);
-  const appendix = [];
-  const codify = (node2, is_embedded = false, is_xml = false) => {
-    const { begin, end } = node2;
-    const copy2 = () => ({ text: jsx.substring(begin, end), begin, exact: true });
-    switch (node2.type) {
-      case "token":
-        return { text: node2.text, begin, exact: true };
-      case "text":
-      case "code":
-        return node2;
-      case "string":
-      case "regex":
-        return copy2();
-      case "comment":
-        return discardComments || is_embedded ? [] : copy2();
-      case "directive":
-        return { text: String(node2.value ?? ""), begin };
-    }
-    if (node2.type === "xml") {
-      const code = (text) => ({ text, begin });
-      const tag = node2.tag.length === 0 ? fragment : node2.tag.includes(".") || node2.tag[0] === node2.tag[0].toUpperCase() ? node2.tag : `"${node2.tag}"`;
-      const props = [];
-      for (const a in node2.attributes) {
-        const value = node2.attributes[a];
-        if (a.startsWith("...")) props.push(codify(value, true));
-        else props.push([code(`"${a}": `), typeof value === "object" ? codify(value, true) : code(String(value))]);
-      }
-      if (addLocationProp) {
-        const [row, col] = getRowCol(eols, begin);
-        props.push(code(`[Lilact.LOCATION]:[${JSON.stringify(path)}, ${row},${row ? col + 1 : col}]`));
-      }
-      return [
-        code(` ${factory}( ${tag}, { `),
-        props.map((x, i) => i ? [code(", "), x] : x),
-        code(" }"),
-        (node2.out ?? []).map((ch) => codify(ch, true, true)).filter(hasCode).map((x) => [code(", "), x]),
-        code(" )")
-      ];
-    }
-    let nodes = node2.out ?? [];
-    if (produceCJS) nodes = processImportExports(nodes, jsx, meta, appendix, raiseError);
-    if (is_embedded) nodes = nodes.slice(1, -1);
-    if (is_xml) nodes = nodes.filter((ch) => ch.type !== "comment");
-    let position2 = end;
-    const out2 = [...nodes].reverse().map((ch) => {
-      const piece = codify(ch.type === "code" && ch.begin === void 0 ? { ...ch, begin: position2 } : ch);
-      position2 = ch.begin ?? position2;
-      return piece;
-    }).reverse();
-    return node2.type === "parenthesis" ? [{ text: "(", begin, exact: true }, out2, { text: ")", begin: end - 1, exact: true }] : out2;
-  };
-  const pieces = [codify(json)];
-  pieces.push(appendix);
-  if (injectTraceLabels) {
-    const id = ++blocksInfo2.counter;
-    pieces.unshift({ text: `/*LILACTBLOCK${id}:0,0:<EXEC>*/try{`, begin: 0 });
-    pieces.push({ text: `}catch(e){throw globalThis.Lilact.traceBlock(e,${id})}`, begin: jsx.length - 1 });
-  }
-  const out = joinPieces(pieces, eols, mappings);
-  return appendSourcemap ? out + generateSourceMap(path, sourceURL, mappings) : out;
-}
-function hasCode(piece) {
-  return Array.isArray(piece) ? piece.some(hasCode) : piece.text.trim().length > 0;
-}
-
 // .tmp/src/lilact.jsx
 var Lilact2 = {
-  VERSION: "1.4.9",
+  VERSION: "1.4.10",
   // it is replaced by the one of package.json, see build.mjs
   // Configuration
   // Shows the errors that are not caught in a dialog, and checks the PropTypes and the types of TypeScript. It can be changed at any time. It is on

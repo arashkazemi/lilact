@@ -46,7 +46,7 @@ fs.writeFileSync(path.join(out, "react.jsx"), `import React, { useState } from "
 	createRoot(document.body).render(<><b/>{jsx("i", {})}</>);`);
 execFileSync(process.execPath, ["bin/bundle.cjs", "--entry", `${out}/react.jsx`, "--name", "react", "--react", "--runtime", "--out", out], { cwd: project, stdio: "pipe" });
 check("bundler: --react", read("react.js").includes("transitional.element") && !/node_modules\/react\b/.test(read("react.js")));
-check("bundler: --react has one copy of Lilact", read("react.js").match(/LILACT:CORE/g).length === 1);
+check("bundler: --react has one copy of Lilact", read("react.js").match(/Symbol\.for\(\s*`LILACT:/g).length === 1);
 
 // the names before 1.1. the development ones only have the switch in addition.
 for (const [older, name] of [["lilact.development.js", "lilact.js"], ["lilact.development.min.js", "lilact.min.js"], ["lilact.production.min.js", "lilact.min.js"]]) {

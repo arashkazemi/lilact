@@ -25,7 +25,7 @@ If you find Lilact useful, please consider sponsoring. Your support funds ongoin
 
 ## Overview
 
-`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `189kb` minified and around `69kb` gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The [bundled projects](#without-the-transpiler) can leave out the last two, and use a version that is around `119kb` minified and `43kb` gzipped. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
+`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `188kb` minified and around `69kb` gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The [bundled projects](#without-the-transpiler) can leave out the last two, and use a version that is around `117kb` minified and `44kb` gzipped. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
 
 Its speed is close to the speed of React, see [Speed](#speed).
 
@@ -542,16 +542,16 @@ The libraries can also be used in a page that has no build step. Tell the browse
 <script type="importmap">
 {
   "imports": {
-    "lilact": "https://unpkg.com/lilact@1.4.9/dist/lilact.min.js",
-    "react": "https://unpkg.com/lilact@1.4.9/dist/lilact.react.min.js",
-    "react-dom": "https://unpkg.com/lilact@1.4.9/dist/lilact.react.min.js",
-    "react-dom/client": "https://unpkg.com/lilact@1.4.9/dist/lilact.react.min.js",
-    "react/jsx-runtime": "https://unpkg.com/lilact@1.4.9/dist/lilact.react.min.js",
+    "lilact": "https://unpkg.com/lilact@1.4.10/dist/lilact.min.js",
+    "react": "https://unpkg.com/lilact@1.4.10/dist/lilact.react.min.js",
+    "react-dom": "https://unpkg.com/lilact@1.4.10/dist/lilact.react.min.js",
+    "react-dom/client": "https://unpkg.com/lilact@1.4.10/dist/lilact.react.min.js",
+    "react/jsx-runtime": "https://unpkg.com/lilact@1.4.10/dist/lilact.react.min.js",
     "@radix-ui/react-dialog": "https://esm.sh/@radix-ui/react-dialog?external=react,react-dom"
   }
 }
 </script>
-<script type="module" src="https://unpkg.com/lilact@1.4.9/dist/lilact.min.js"></script>
+<script type="module" src="https://unpkg.com/lilact@1.4.10/dist/lilact.min.js"></script>
 
 <div id="app"></div>
 <script type="text/tsx">
@@ -596,12 +596,12 @@ These are in the tests, and are compared with React 19 after every step:
 - `zustand`, `jotai`, `@tanstack/react-query`, `react-hook-form`, `react-redux`, `mobx-react-lite`, `swr`, `react-error-boundary`
 - `MUI`, `Radix UI`, `Headless UI`, `react-select`, `react-router`, `react-markdown`, `framer-motion`, `react-transition-group`, `react-konva`
 
-`npm run test:libraries` does the same with more than 300 packages, and GitHub runs it every week. The [200 UI libraries](https://github.com/arashkazemi/lilact/blob/HEAD/test/libraries/top-200.json) that are downloaded the most from npm are among them, and all of them draw the same pages with both. The ones that don't run in React 19 itself, or need a service, are left out. Each one is only used in its main ways, so please report what doesn't work.
+`npm run test:libraries` does the same with more than 450 packages, and GitHub runs it every week. [370 of the UI libraries](https://github.com/arashkazemi/lilact/blob/HEAD/test/libraries/top.json) that are downloaded the most from npm are among them, and all of them draw the same pages with both. The ones that don't run in React 19 itself, or need a service, are left out. Each one is only used in its main ways, so please report what doesn't work.
 
-- **Components:** `Radix UI`, `MUI` and `MUI X`, `antd`, `Mantine`, `Chakra UI`, `Fluent UI`, `React Aria`, `Ariakit`, `Base UI`, `Blueprint`, `Grommet`, `PrimeReact`, `Sanity UI`, `React Spectrum`, `HeroUI`, `Ark UI`, `react-bootstrap`, `cmdk`, `vaul`, `sonner`, and others for dates, sliders, carousels, uploads and tooltips
-- **Tables, data and forms:** `@tanstack/react-table`, `@tanstack/react-virtual`, `@tanstack/react-form`, `@tanstack/react-router`, `AG Grid`, `react-data-grid`, `Glide Data Grid`, `react-virtuoso`, `rjsf`, `Apollo`, `urql`, `formik`, `react-final-form`, `xstate`, `effector`, `valtio`, `nanostores`
-- **Editors:** `Lexical`, `Slate`, `Plate`, `Tiptap`, `BlockNote`, `Milkdown`, `Draft.js`, `TinyMCE`, `Monaco`, `Ace`, `CodeMirror`, `Quill`, `Excalidraw`, `Puck`
-- **Charts, maps and drawings:** `Recharts`, `Victory`, `nivo`, `visx`, `ECharts`, `Chart.js`, `Highcharts`, `Plotly`, `ApexCharts`, `React Flow`, `Leaflet`, `MapLibre`, `react-konva`, `react-three-fiber`
+- **Components:** `Radix UI`, `MUI` and `MUI X`, `antd`, `Mantine`, `Chakra UI`, `Fluent UI`, `React Aria`, `Ariakit`, `Base UI`, `Blueprint`, `Grommet`, `PrimeReact`, `Sanity UI`, `React Spectrum`, `HeroUI`, `Ark UI`, `Carbon`, `PatternFly`, `Cloudscape`, `Ionic`, `RSuite`, `Flowbite`, `react-bootstrap`, `cmdk`, `vaul`, `sonner`, and others for dates, sliders, carousels, uploads and tooltips
+- **Tables, data and forms:** `@tanstack/react-table`, `@tanstack/react-virtual`, `@tanstack/react-form`, `@tanstack/react-router`, `AG Grid`, `react-data-grid`, `Glide Data Grid`, `react-virtuoso`, `Handsontable`, `Syncfusion`, `react-admin`, `rjsf`, `JSON Forms`, `SurveyJS`, `Apollo`, `urql`, `formik`, `react-final-form`, `xstate`, `effector`, `valtio`, `nanostores`
+- **Editors:** `Lexical`, `Slate`, `Plate`, `Tiptap`, `BlockNote`, `Milkdown`, `Draft.js`, `TinyMCE`, `Monaco`, `Ace`, `CodeMirror`, `Quill`, `CKEditor`, `Jodit`, `Excalidraw`, `Puck`
+- **Charts, maps and drawings:** `Recharts`, `Victory`, `nivo`, `visx`, `ECharts`, `Chart.js`, `Highcharts`, `AG Charts`, `Vega`, `Tremor`, `Plotly`, `ApexCharts`, `React Flow`, `Leaflet`, `MapLibre`, `react-konva`, `react-three-fiber`
 - **Movement:** `motion`, `react-spring`, `dnd-kit`, `react-dnd`, `@hello-pangea/dnd`, `@use-gesture/react`, `lottie-react`, `Remotion`
 - **Others:** `styled-components`, `emotion`, `react-i18next`, `react-helmet-async`, and the sets of icons
 
@@ -620,22 +620,22 @@ The known differences are:
 
 `npm run benchmark` does the same things with React 19 and with `Lilact`, in Chromium. These are the medians in milliseconds, with the layout of the page, on a server with a 2.3 GHz processor. A usual computer is faster, but the ratios are similar.
 
-| | React 19.3 | Lilact 1.4.9 |
+| | React 19.3 | Lilact 1.4.10 |
 | --- | --- | --- |
-| Create 1,000 rows | 25 | 26 |
-| Replace all of them | 30 | 32 |
-| Add 1,000 rows | 27 | 30 |
-| Change every 10th row | 6.5 | 7.0 |
+| Create 1,000 rows | 27 | 28 |
+| Replace all of them | 32 | 34 |
+| Add 1,000 rows | 30 | 31 |
+| Change every 10th row | 6.9 | 7.2 |
 | Select a row | 0.4 | 0.5 |
-| Swap two rows | 24 | 3.2 |
-| Reverse the rows | 24 | 24 |
-| Remove a row | 2.2 | 2.6 |
-| Remove all of them | 9.6 | 8.1 |
-| Draw a tree of 1,800 components with hooks | 12 | 14 |
-| Update all of them | 8.6 | 11 |
+| Swap two rows | 26 | 3.2 |
+| Reverse the rows | 26 | 25 |
+| Remove a row | 2.3 | 2.5 |
+| Remove all of them | 9.9 | 8.8 |
+| Draw a tree of 1,800 components with hooks | 12 | 15 |
+| Update all of them | 9.7 | 12 |
 | Memory of 10,000 rows, in MB | 16 | 23 |
 
-They can change by 10% from one run to another. So the lists are about as fast as in React, and faster when they are reordered. The large trees of components take up to a third longer. Use `memo` for the items of long lists, as in React.
+They can change by 10% from one run to another. So the lists are about as fast as in React, and faster when they are reordered. The large trees of components take up to a quarter longer. Use `memo` for the items of long lists, as in React.
 
 ---
 
@@ -653,7 +653,7 @@ npm run build:dist    # makes the files of dist
 npm test              # builds it, and runs the tests in Chromium
 npm run build         # makes them, the examples and the docs
 npm run benchmark     # compares the speed with React
-npm run test:libraries # compares the libraries. It installs them first, and they need 4 GB.
+npm run test:libraries # compares the libraries. It installs them first, and they need 6 GB.
 ```
 
 To see the examples, run `npm run build` and `npm run examples`. The page of the examples is in `examples/app`, and each example is a file in `examples/demos`. To add one, put it there and in the list of `examples/app/demos.jsx`.

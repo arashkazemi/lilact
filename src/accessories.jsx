@@ -27,6 +27,23 @@
 
 */
 
+/**
+ * Components that are ready to be used: waiting for something, catching errors, dragging, and panes that can be resized.
+ *
+ * ```jsx live
+ * import { SplitPane } from "lilact";
+ *
+ * export default () => (
+ *   <div style={{ height: 120, border: "1px solid #8886" }}>
+ *     <SplitPane>
+ *       <p style={{ padding: 12 }}>Drag the line.</p>
+ *       <p style={{ padding: 12 }}>The panes follow it.</p>
+ *     </SplitPane>
+ *   </div>
+ * );
+ * ```
+ */
+
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useImperativeHandle, useCallback } from "./hooks.jsx";
 import { Activity, Children, forwardRef, isThenable } from "./misc.jsx";
 

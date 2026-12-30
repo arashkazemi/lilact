@@ -27,6 +27,24 @@
 
 */
 
+/**
+ * The bindings of Redux. Redux itself is in `Lilact.redux`.
+ *
+ * ```jsx live
+ * import { Provider, redux, useDispatch, useSelector } from "lilact";
+ *
+ * const store = redux.legacy_createStore((count = 0, { type }) => type === "add" ? count + 1 : count);
+ *
+ * function Counter() {
+ *   const count = useSelector(x => x);
+ *   const dispatch = useDispatch();
+ *   return <button onClick={() => dispatch({ type: "add" })}>The store has {count}</button>;
+ * }
+ *
+ * export default () => <Provider store={store}><Counter/></Provider>;
+ * ```
+ */
+
 import { createContext, useCallback, useContext, useMemo, useRef, useSyncExternalStore } from './hooks.jsx'
 import { isSameProps, shallowEqual } from './misc.jsx'
 

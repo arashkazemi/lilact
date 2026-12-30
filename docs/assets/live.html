@@ -1,0 +1,42 @@
+<!doctype html><meta charset="utf-8"><style>:root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif } body { margin: 0; padding: 20px }</style>
+<script type="importmap">{"imports":{"lilact":"./libraries/lilact.js","react":"./lilact/lilact.react.min.js","react-dom":"./lilact/lilact.react.min.js","react-dom/client":"./lilact/lilact.react.min.js","react/jsx-runtime":"./lilact/lilact.react.min.js"}}</script><div id="root"></div><script type="module">
+import Lilact from "lilact";
+const send = message => parent.postMessage({ lilactDoc: Number(window.name), ...message }, "*");
+const describe = error => ({ message: String(error?.message ?? error).split("\n")[0], line: error?.fileName === "example.tsx" ? error.lineNumber : undefined });
+const { name, entry } = {"name":"lilact"};
+const root = Lilact.createRoot("#root");
+let code = "", failure;
+
+Lilact.debug = false;
+globalThis.render = element => { root.render(element); };
+Lilact.resolver = path => path === "example.tsx" ? code : undefined;
+addEventListener("error", event => { event.preventDefault(); send({ error: failure = describe(event.error ?? event.message) }); });
+addEventListener("unhandledrejection", event => { event.preventDefault(); send({ error: failure = describe(event.reason) }); });
+new ResizeObserver(() => send({ height: document.documentElement.offsetHeight })).observe(document.documentElement);
+
+let turn = 0;
+addEventListener("message", async ({ data, source }) => {
+	if (source !== parent) return;
+	if (data.scheme) document.documentElement.style.colorScheme = data.scheme;
+	if (data.code === undefined) return;
+	const own = ++turn;
+	try {
+		if (entry && !Lilact.importObjectPaths[name] && data.code.includes(name)) { // the package that is documented
+			const path = new URL("source/", location.href).href + entry;
+			await Lilact.require(path, { isLazy: true });
+			Lilact.importObjectPaths[name] = Lilact.require(path);
+		}
+		if (own !== turn) return;
+		code = data.code;
+		failure = undefined;
+		const value = await Lilact.require("example.tsx", { isLazy: true, forceReload: true });
+		if (own !== turn) return;
+		if (typeof value === "function") root.render(Lilact.createElement(value));
+		else if (value !== undefined && value !== null && typeof value !== "object" || value?.entity || value?.$$typeof || Array.isArray(value)) root.render(value);
+		await Lilact.act(() => {});
+		if (!failure) send({ error: null });
+	}
+	catch (error) { if (own === turn) send({ error: describe(error) }); }
+});
+send({ ready: true });
+</script>

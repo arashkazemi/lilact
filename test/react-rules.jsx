@@ -286,4 +286,80 @@ export const rules = {
 		};
 		await draw(<App><Part/></App>);
 	},
+
+	async "elements: a library puts one of them into its own element"({ draw, log, root }) {
+		class Field extends Component {
+			componentDidMount() {
+				const box = document.createElement("section");
+				this.input.before(box);
+				box.append(this.input, this.props.n);
+			}
+			render() { return <input ref={x => { this.input = x; }} title={this.props.title}/>; }
+		}
+		await draw(<>{"a"}<Field key="1" n="1"/><Field key="2" n="2"/><p/></>);
+		await draw(<>{"b"}<Field key="1" n="1" title="x"/><Field key="2" n="2"/><i/><p/></>);
+		log(root.querySelectorAll("section input").length);
+	},
+
+	async "classes: one that only has a copy of the members of Component"({ draw, log }) {
+		class Own { constructor(props) { log("made", props.n); } render() { this.renders = (this.renders ?? 0) + 1; return <p>{this.props.n} {this.renders}</p>; } }
+		for (const name of Object.getOwnPropertyNames(Component.prototype)) if (name !== "constructor") Own.prototype[name] = Component.prototype[name];
+		let own;
+		await draw(<Own n={1} ref={x => { own = x; }}/>);
+		await draw(<Own n={2} ref={x => { own = x; }}/>);
+		own.forceUpdate();
+		await draw(<Own n={3} ref={x => { own = x; }}/>);
+	},
+
+	async "elements: the default props, and the attributes that are taken away"({ draw, log }) {
+		const Box = ({ size }) => <b>{size}</b>;
+		Box.defaultProps = { size: 3 };
+		log(JSON.stringify(createElement(Box, { a: 1 }).props), JSON.stringify(createElement(Box, { size: null }).props));
+
+		let input;
+		const field = title => <input ref={x => { input = x ?? input; }} title={title}/>;
+		await draw(field("a"));
+		input.type = "number";
+		input.name = "n";
+		await draw(field("b"));
+		log(input.outerHTML);
+	},
+
+	async "elements: the flags of a custom element, and what is for the browsers without scripts"({ draw, log }) {
+		await draw(<><x-flag is-open={false} loud/><noscript><b>1</b></noscript></>);
+		await draw(<><x-flag is-open={true} loud={false}/><noscript><b>2</b></noscript></>);
+		log(renderToStaticMarkup(<noscript><b>1</b></noscript>));
+	},
+
+	async "portals: what is in them starts over in another element"({ draw, log }) {
+		const [a, b] = [document.createElement("div"), document.createElement("div")];
+		const Inner = () => { useEffect(() => { log("begin"); return () => log("end"); }, []); return <i>x</i>; };
+		const App = ({ place }) => <div>{createPortal(<Inner/>, place)}</div>;
+		await draw(<App place={a}/>);
+		await draw(<App place={a}/>);
+		log(a.innerHTML, b.innerHTML);
+		await draw(<App place={b}/>);
+		log(a.innerHTML, b.innerHTML);
+	},
+
+	async "events: onSelect tells about every change of the selection"({ draw, log, root, wait }) {
+		const tell = name => x => log(name, x.type, x.target.localName, x.currentTarget.localName);
+		await draw(<section onSelect={tell("parent")} onSelectCapture={tell("capture")}>
+			<input defaultValue="hello" onSelect={x => { tell("input")(x); log(x.target.selectionStart, x.target.selectionEnd); }}/>
+			<p contentEditable suppressContentEditableWarning onSelect={x => { tell("text")(x); if (getSelection().focusOffset === 2) x.stopPropagation(); }}>hello</p><button>b</button>
+		</section>);
+		const [input, text, button] = root.querySelectorAll("input, p, button");
+		const send = (element, type) => element.dispatchEvent(new Event(type, { bubbles: true }));
+		input.focus();
+		input.setSelectionRange(1, 3);
+		await wait(50);
+		send(input, "keyup"); send(input, "mousedown");
+		input.setSelectionRange(2, 2);
+		await wait(50);
+		send(input, "mouseup");
+		text.focus();
+		for (const x of [1, 2, 2]) { getSelection().collapse(text.firstChild, x); await wait(50); }
+		button.focus();
+		send(button, "keyup");
+	},
 };

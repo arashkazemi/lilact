@@ -49,23 +49,9 @@ export const [
 				ARGS
 			] =
 			[
-				Symbol.for('LILACT:LOCATION'),
+				'LOCATION',
 
-				Symbol.for('LILACT:CORE'),
-				Symbol.for('LILACT:COMPONENT'),
-				Symbol.for('LILACT:TEXT'),
-				Symbol.for('LILACT:IDX'),
-				Symbol.for('LILACT:CHILD_CLASS_ADDENDUM'),
-				Symbol.for('LILACT:MEMOIZED'),
-				Symbol.for('LILACT:LAZY'),
-				Symbol.for('LILACT:CLONED_STYLE'),
-				Symbol.for('LILACT:SLOTS'),
-				Symbol.for('LILACT:FORWARDED'),
+				'CORE', 'COMPONENT', 'TEXT', 'IDX', 'CHILD_CLASS_ADDENDUM', 'MEMOIZED', 'LAZY', 'CLONED_STYLE', 'SLOTS', 'FORWARDED',
 
-				Symbol.for('LILACT:TIMERS:DUE'),
-				Symbol.for('LILACT:TIMERS:REPEAT'),
-				Symbol.for('LILACT:TIMERS:CLEARED'),
-				Symbol.for('LILACT:TIMERS:INTERVAL'),
-				Symbol.for('LILACT:TIMERS:CALLBACK'),
-				Symbol.for('LILACT:TIMERS:ARGS')
-			];
+				'TIMERS:DUE', 'TIMERS:REPEAT', 'TIMERS:CLEARED', 'TIMERS:INTERVAL', 'TIMERS:CALLBACK', 'TIMERS:ARGS'
+			].map(x=>Symbol.for(`LILACT:${x}`));

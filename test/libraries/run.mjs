@@ -4,7 +4,7 @@
 		npm run test:libraries                       # all of them
 		node test/libraries/run.mjs grommet cmdk     # the ones that have one of these in their name
 
-	Each file of `cases` has an App, and the steps that are done with it. The packages have a size of about 4 GB, so they are not
+	Each file of `cases` has an App, and the steps that are done with it. The packages have a size of about 6 GB, so they are not
 	among the ones of Lilact, and this isn't a part of `npm test`.
 */
 import fs from "node:fs";
@@ -19,9 +19,9 @@ const dist = path.join(folder, "../../dist");
 const only = process.argv.slice(2);
 const names = fs.readdirSync(path.join(folder, "cases")).map(x => x.replace(/\.jsx$/, "")).filter(x => !only.length || only.some(y => x.includes(y)));
 
-// The 200 UI libraries that were downloaded the most from npm in the last week of 2026, with their millions of downloads and their
+// 370 of the UI libraries that were downloaded the most from npm in the last week of 2026, with their millions of downloads and their
 // file in `cases`. A family of packages is counted once. The ones that don't run in React 19 itself, or need a service, are left out.
-const top = JSON.parse(fs.readFileSync(path.join(folder, "top-200.json")));
+const top = JSON.parse(fs.readFileSync(path.join(folder, "top.json")));
 
 const throughLilact = {
 	name: "lilact",
@@ -90,6 +90,7 @@ function look()
 // The ids that are made by the libraries
 const withoutIds = text => text
 	.replace(/_r_[0-9a-z]+_|:r\w+:|«r\w+»|N\d+(?![0-9A-Za-z])|(?<=_)n\d+\b/g, "ID")
+	.replace(/(?<!\d)1[789]\d{11}(?!\d)/g, "TIME").replace(/T\d\d:\d\d:\d\d\.\d{3}Z/g, "TIME")
 	.replace(/(data-message-id|_echarts_instance_)="[^"]*"/g, "$1").replace(/"[\w-]{21}-/g, '"ID-')
 	.replace(/(ID|react-aria-?)\d+/g, "$1").replace(/blob:[^"]*/g, "blob:")
 	.replace(/(mantine|radix|floating-ui|downshift|headlessui|rc_unique|recharts|DndDescribedBy|DndLiveRegion|sc)-[\w:-]+/g, "$1-ID");

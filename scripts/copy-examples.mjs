@@ -42,3 +42,6 @@ for (const name of ["lilact.min.js", "lilact.min.js.map"]) {
 
 fs.rmSync(target, { recursive: true, force: true }); // the files that don't exist anymore
 fs.cpSync(examples, target, { recursive: true });
+
+// The older addresses of the documentation lead to the new ones. GitHub Pages shows this file for them.
+fs.copyFileSync(path.join(project, "scripts/404.html"), path.join(project, "docs/404.html"));

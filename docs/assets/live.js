@@ -1,0 +1,239 @@
+/*
+	Finds the parts of a code that are shown in another way. It returns a list of { text, kind }, so the templates can draw them, and
+	make links of the names that are documented.
+*/
+
+const words = text => new Set(text.split(" "));
+const JS = words("as async await break case catch class const continue debugger declare default delete do else enum export extends finally for from function get if implements import in infer instanceof interface is keyof let namespace new of private protected public readonly return satisfies set static super switch this throw try type typeof var void while with yield");
+const VALUES = words("true false null undefined NaN Infinity None True False nil NULL");
+
+const LANGUAGES = {
+	js: { keywords: JS, comment: /\/\/.*|\/\*[^]*?(?:\*\/|$)/y, is_jsx: true },
+	json: { keywords: words(""), comment: /\/\/.*|\/\*[^]*?(?:\*\/|$)/y },
+	css: { keywords: words("@media @import @layer @keyframes @font-face @supports @container important"), comment: /\/\*[^]*?(?:\*\/|$)/y, name: /@?-?-?[a-zA-Z_][\w-]*/y },
+	bash: { keywords: words("if then else elif fi for in do done case esac while function return export local set source sudo cd"), comment: /(?<=^|\s)#.*/my, name: /[\w@./:~+-]+/y, is_command: true },
+	python: { keywords: words("and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield self"), comment: /#.*|"""[^]*?(?:"""|$)|'''[^]*?(?:'''|$)/y },
+	php: { keywords: words("abstract and array as break case catch class clone const continue declare default do echo else elseif extends final finally fn for foreach function global if implements include instanceof interface isset list match namespace new or print private protected public readonly require require_once return static switch throw trait try unset use var while yield"), comment: /\/\/.*|#(?!\[).*|\/\*[^]*?(?:\*\/|$)/y, name: /\$?[a-zA-Z_]\w*|<\?(?:php|=)?|\?>/y },
+	sql: { keywords: words("select from where insert into values update set delete create table drop alter join left right inner outer on group by order having limit and or not null as distinct union primary key references index SELECT FROM WHERE INSERT INTO VALUES UPDATE SET DELETE CREATE TABLE DROP ALTER JOIN LEFT RIGHT INNER OUTER ON GROUP BY ORDER HAVING LIMIT AND OR NOT AS DISTINCT UNION PRIMARY KEY REFERENCES INDEX"), comment: /--.*|\/\*[^]*?(?:\*\/|$)/y },
+	other: { keywords: words("fn let mut pub impl struct enum match if else for while loop return use mod trait where func package import type interface var const def end class static void int float double bool string char public private new switch case break continue try catch throw"), comment: /\/\/.*|\/\*[^]*?(?:\*\/|$)|(?<=^|\s)#(?!\w).*/my },
+};
+const NAMES = { javascript: "js", mjs: "js", cjs: "js", jsx: "js", ts: "js", tsx: "js", typescript: "js", json5: "json", jsonc: "json", scss: "css", less: "css", sh: "bash", shell: "bash", zsh: "bash", console: "bash", yaml: "yaml", yml: "yaml", toml: "yaml", ini: "yaml", py: "python", xml: "html", svg: "html", vue: "html", htm: "html", patch: "diff", text: "", txt: "", plaintext: "", "": "" };
+
+/** @returns {Array<{ text: string, kind?: string }>} */
+function highlight(code, language = "") {
+	const name = NAMES[language.toLowerCase()] ?? language.toLowerCase();
+	if (!name) return [{ text: code }];
+	if (name === "diff") return code.split(/(?<=\n)/).map(x => ({ text: x, kind: /^\+/.test(x) ? "added" : /^-/.test(x) ? "removed" : /^@@/.test(x) ? "comment" : undefined }));
+	if (name === "yaml") return byPatterns(code, [["comment", /#.*/y], ["string", /"(?:[^"\\\n]|\\.)*"|'[^'\n]*'/y], ["property", /[\w.-]+(?=\s*[:=])/y], ["number", /\b\d[\d._]*\b|\b(?:true|false|null)\b/y]]);
+	if (name === "html") return highlightHTML(code);
+	return joined(tokenize(code, LANGUAGES[name] ?? LANGUAGES.other));
+}
+
+function byPatterns(code, patterns) {
+	const result = [];
+	for (let i = 0, plain = ""; i <= code.length; ) {
+		const found = patterns.find(([, x]) => { x.lastIndex = i; return i < code.length && x.exec(code)?.[0]; });
+		if (!found && i < code.length) { plain += code[i++]; continue; }
+		if (plain) result.push({ text: plain });
+		plain = "";
+		if (i >= code.length) break;
+		found[1].lastIndex = i;
+		const [text] = found[1].exec(code);
+		result.push({ text, kind: found[0] });
+		i += text.length;
+	}
+	return result;
+}
+
+function highlightHTML(code) {
+	const result = [];
+	for (const part of code.split(/(<!--[^]*?-->|<(script|style)\b[^>]*>[^]*?<\/\2>|<\/?[a-zA-Z][^>]*>)/gi).filter((x, i) => i % 3 !== 2 && x)) {
+		if (part.startsWith("<!--")) result.push({ text: part, kind: "comment" });
+		else if (/^<(?:script|style)\b/i.test(part)) {
+			const [, open, inner, close] = part.match(/^(<[^>]*>)([^]*)(<\/[^>]*>)$/);
+			result.push(...tagOf(open), ...highlight(inner, /^<style/i.test(open) ? "css" : /json|importmap/.test(open) ? "json" : "js"), ...tagOf(close));
+		}
+		else if (/^<\/?[a-zA-Z]/.test(part)) result.push(...tagOf(part));
+		else result.push({ text: part });
+	}
+	return result;
+
+	function tagOf(tag) {
+		const [, open, name, rest, close] = tag.match(/^(<\/?)([\w:.-]+)([^]*?)(\/?>)$/);
+		return [{ text: open, kind: "mark" }, { text: name, kind: "tag" }, ...byPatterns(rest, [["string", /"[^"]*"|'[^']*'/y], ["property", /[\w:@.-]+/y]]), { text: close, kind: "mark" }];
+	}
+}
+
+const STRING = /"(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?/y;
+const NUMBER = /(?<![\w$])(?:0[xob][\da-f_]+|\d[\d_]*(?:\.\d+)?(?:e[+-]?\d+)?)n?(?:px|em|rem|%|ms|s|vh|vw|fr|deg)?\b/iy;
+const NAME = /[a-zA-Z_$\u0080-\uffff][\w$\u0080-\uffff]*/y;
+const REGEX = /\/(?![*/])(?:[^\\/[\n]|\\.|\[(?:[^\]\\\n]|\\.)*\])+\/[a-z]*/y;
+const SPACE = /\s+/y;
+
+function tokenize(code, { keywords, comment, name: own_name, is_jsx, is_command }) {
+	const result = [];
+	let i = 0;
+	const read = x => { x.lastIndex = i; return x.exec(code)?.[0]; };
+	const add = (text, kind) => { result.push({ text, kind }); i += text.length; };
+	const last = () => { for (let j = result.length; j--; ) if (result[j].text.trim() && result[j].kind !== "comment") return result[j]; };
+	// Whether a value ends before this, so < and / are operators
+	const isAfterValue = () => { const x = last(); return Boolean(x) && (x.kind === "number" || x.kind === "string" || x.kind === "regex" || /[)\]}]$/.test(x.text) && x.kind !== "mark" || !x.kind && /[\w$]$/.test(x.text) || x.kind === "call" || x.kind === "value" || x.kind === "type"); };
+
+	function script(end) {
+		let depth = 0;
+		while (i < code.length) {
+			let text;
+			if (text = read(SPACE)) add(text);
+			else if (text = read(comment)) add(text, "comment");
+			else if (code[i] === "`") template();
+			else if (text = read(STRING)) add(text, "string");
+			else if (text = read(NUMBER)) add(text, "number");
+			else if (is_jsx && code[i] === "/" && !isAfterValue() && (text = read(REGEX))) add(text, "regex");
+			else if (is_jsx && /^<(?:[a-zA-Z][\w.:-]*(?:[\s/>]|$)|>)/.test(code.slice(i, i + 60)) && !isAfterValue() && !/^<\w+(?:,|\s+extends\b|>\s*\()/.test(code.slice(i, i + 60))) element();
+			else if (text = read(own_name ?? NAME)) {
+				const previous = last();
+				const next = code.slice(i + text.length).match(/^\s*(.)/)?.[1];
+				const is_property = previous?.text === "." || previous?.text === "?.";
+				const kind = is_command ? (!previous || /[\n;|&]\s*$/.test(code.slice(0, i))) && !keywords.has(text) ? "call" : keywords.has(text) ? "keyword" : /^--?\w/.test(text) ? "property" : undefined
+					: keywords.has(text) && !is_property && !(is_jsx && next === ":" && text !== "default") ? "keyword" : VALUES.has(text) ? "value" : next === "(" ? "call" : /^[A-Z]/.test(text) && is_jsx ? "type" : !is_jsx && next === ":" ? "property" : undefined;
+				add(text, kind);
+			}
+			else {
+				if (code[i] === "{") depth++;
+				if (code[i] === "}" && depth-- === 0 && end) return;
+				add(code[i] === "?" && code[i + 1] === "." ? "?." : code[i], "mark");
+			}
+		}
+	}
+
+	function template() {
+		let begin = i++;
+		const flush = () => { const text = code.slice(begin, i); i = begin; if (text) add(text, "string"); };
+		while (i < code.length) {
+			if (code[i] === "\\") i += 2;
+			else if (code[i] === "`") { i++; break; }
+			else if (code[i] === "$" && code[i + 1] === "{") {
+				flush();
+				add("${", "mark");
+				script(true);
+				if (i < code.length) add("}", "mark");
+				begin = i;
+			}
+			else i++;
+		}
+		i = Math.min(i, code.length);
+		flush();
+	}
+
+	function element() {
+		add("<", "mark");
+		let text = read(/[\w.:-]+/y);
+		if (text) add(text, "tag");
+		while (i < code.length) { // the attributes
+			if (text = read(SPACE)) add(text);
+			else if (text = read(/\/\*[^]*?\*\/|\/\/.*/y)) add(text, "comment");
+			else if (code.startsWith("/>", i)) { add("/>", "mark"); return; }
+			else if (code[i] === ">") { add(">", "mark"); break; }
+			else if (code[i] === "{") { add("{", "mark"); script(true); if (i < code.length) add("}", "mark"); }
+			else if (text = read(/"[^"]*"?|'[^']*'?/y)) add(text, "string");
+			else if (text = read(/[\w:-]+/y)) add(text, "property");
+			else add(code[i], "mark");
+		}
+		while (i < code.length) { // what is in it
+			if (code.startsWith("</", i)) {
+				add("</", "mark");
+				if (text = read(/[\w.:-]+/y)) add(text, "tag");
+				if (text = read(/\s*>/y)) add(text, "mark");
+				return;
+			}
+			if (code[i] === "{") { add("{", "mark"); script(true); if (i < code.length) add("}", "mark"); }
+			else if (code[i] === "<" && /[a-zA-Z>]/.test(code[i + 1] ?? "")) element();
+			else add(read(/[^<{]+|</y), "content");
+		}
+	}
+
+	script(false);
+	return result;
+}
+
+// The neighbors of the same kind are one
+function joined(tokens) {
+	const result = [];
+	for (const { text, kind } of tokens) {
+		const last = result.at(-1);
+		if (last && (last.kind === kind || !text.trim() && last.kind === "mark")) last.text += text;
+		else result.push({ text, kind });
+	}
+	return result;
+}
+
+/*
+	The live examples. Each one runs in its own frame, see live.html, and runs again while its code is changed. As it is a hot reload, the
+	components keep their state. The code that is in the page is shown until this is loaded, and also when the page is opened from a disk.
+*/
+
+const page = new URL("live.html", import.meta.url).href;
+
+const boxes = new Map;
+const schemeNow = () => document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+new MutationObserver(() => { for (const x of boxes.values()) x.view.contentWindow?.postMessage({ scheme: schemeNow() }, "*"); }).observe(document.documentElement, { attributeFilter: ["data-theme"] });
+
+addEventListener("message", ({ data, source }) => {
+	const box = boxes.get(data?.lilactDoc);
+	if (!box || source !== box.view.contentWindow) return;
+	if (data.ready) { source.postMessage({ scheme: schemeNow(), code: box.input.value }, "*"); }
+	if (data.height !== undefined) box.view.style.height = `${Math.min(1200, data.height)}px`;
+	if (data.error !== undefined) {
+		box.problem.textContent = data.error ? `${data.error.message}${data.error.line !== undefined ? ` (line ${data.error.line + 1})` : ""}` : "";
+		box.problem.hidden = !data.error;
+	}
+});
+
+const escape = text => text.replace(/[&<>]/g, x => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[x]);
+const colored = (code, language) => highlight(code, language).map(({ text, kind }) => kind ? `<span class="${kind}">${escape(text)}</span>` : escape(text)).join("");
+
+function start(element) {
+	const id = boxes.size + 1;
+	const { language, options = "" } = element.dataset;
+	const own_code = element.querySelector(".code");
+	const shown = own_code.querySelector("pre code");
+	const code = shown.textContent.replace(/\n$/, "");
+
+	const view = Object.assign(document.createElement("iframe"), { title: "The result of the example", name: String(id), src: page });
+	const problem = Object.assign(document.createElement("p"), { className: "problem", hidden: true });
+	problem.setAttribute("role", "status");
+	const input = Object.assign(document.createElement("textarea"), { value: code, rows: 1, spellcheck: false, autocapitalize: "off", autocomplete: "off", readOnly: options.includes("fixed") });
+	input.setAttribute("aria-label", "The code of the example. Press Escape and then Tab to leave it.");
+	boxes.set(id, { view, input, problem });
+
+	element.prepend(view);
+	element.append(problem);
+	element.classList.add("is-running");
+	if (options.includes("hide")) { own_code.hidden = true; return; }
+	if (input.readOnly) return;
+
+	own_code.classList.add("editable");
+	own_code.querySelector("pre").append(input);
+	let timeout, is_leaving = false;
+	input.addEventListener("input", () => {
+		shown.innerHTML = `${colored(input.value, language)}\n`;
+		clearTimeout(timeout);
+		timeout = setTimeout(() => view.contentWindow.postMessage({ code: input.value }, "*"), 250);
+	});
+	input.addEventListener("keydown", event => {
+		if (event.key === "Escape") { is_leaving = true; return; }
+		if (event.key === "Tab" && !event.shiftKey && !is_leaving && !event.ctrlKey && !event.altKey) { event.preventDefault(); document.execCommand("insertText", false, "  "); }
+		else if (event.key === "Enter" && !event.isComposing) {
+			event.preventDefault();
+			const line = input.value.slice(0, input.selectionStart).split("\n").at(-1);
+			document.execCommand("insertText", false, `\n${line.match(/^\s*/)[0]}${/[({[>]$/.test(line.trimEnd()) && /[({[]$/.test(line.trimEnd()) ? "  " : ""}`);
+		}
+		else if (event.key !== "Shift") is_leaving = false;
+	});
+	input.addEventListener("blur", () => { is_leaving = false; });
+}
+
+const observer = new IntersectionObserver(entries => {
+	for (const x of entries) if (x.isIntersecting) { observer.unobserve(x.target); start(x.target); }
+}, { rootMargin: "400px" });
+for (const x of document.querySelectorAll("[data-live]")) observer.observe(x);

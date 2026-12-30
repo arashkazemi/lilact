@@ -1491,7 +1491,7 @@ export const cases = {
 			message(() => Lilact.use(5)),
 			message(() => Lilact.Children.only([1, 2])),
 			message(() => Lilact.createElement(null)),
-		], ["Only an element can be cloned.", "use only accepts a promise or a context.", "Expected exactly one child, but received more than one.", "Invalid entity for createComponent."]);
+		], ["Only an element can be cloned.", "use only accepts a promise or a context.", "Expected exactly one child, but received more than one.", "An element can't be of the type null. Its component may not be exported, or be imported by a wrong name."]);
 	},
 
 	async "api: a Consumer needs a function"({ mount, errors, ok }) {

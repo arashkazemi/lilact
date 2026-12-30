@@ -27,6 +27,26 @@
 
 */
 
+/**
+ * A small router, with the main parts of React Router. The addresses are after the `#`, so the server needs nothing for them.
+ *
+ * ```jsx live
+ * import { HashRouter, NavLink, Route, Routes, useParams } from "lilact";
+ *
+ * const Page = () => <h2>This is {useParams().name}</h2>;
+ *
+ * export default () => (
+ *   <HashRouter>
+ *     <NavLink to="/one">One</NavLink> <NavLink to="/two">Two</NavLink>
+ *     <Routes>
+ *       <Route path="/" element={<h2>Choose one of them</h2>}/>
+ *       <Route path="/:name" element={<Page/>}/>
+ *     </Routes>
+ *   </HashRouter>
+ * );
+ * ```
+ */
+
 import {createContext, useContext, useState, useCallback, useEffect, useRef} from "./hooks.jsx"
 import {Children, Fragment} from "./misc.jsx"
 

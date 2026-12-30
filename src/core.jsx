@@ -31,11 +31,12 @@ import Lilact, { LOCATION } from './lilact.jsx';
 import { resolveHotEntity, getHotEntityToken, takePicker, mounted_roots } from './cache.jsx';
 
 import { CORE, COMPONENT, TEXT, CHILD_CLASS_ADDENDUM, MEMOIZED, CLONED_STYLE, SLOTS, FORWARDED } from "./symbols.jsx"
+import unitless from "@emotion/unitless";
 import { Fragment, isSameProps, toBool, isClass, isThenable } from "./misc.jsx";
 import { findContext, readContext, runTransition, use, HOOKS_CHANGED } from "./hooks.jsx";
 import { traceError } from "./errors.jsx";
 import { changeListener } from "./events.jsx";
-import { ElementListener, change_events, event_types } from "./listeners.jsx";
+import { ElementListener, change_events, event_types, target_events } from "./listeners.jsx";
 import { attempt as attemptEffect, isHidingUsed, isOff, passive_removals, scheduleEffects, updateVisibility } from "./effects.jsx";
 
 import { Component, HTMLComponent } from './components.jsx';
@@ -745,7 +746,7 @@ export class ComponentCore
 		else if(isThenable(item)) this.renderItem(picker, use(item), list, index);
 		else {
 			const element = Lilact.foreign.adopt?.(item);
-			if(element) this.renderItem(picker, element, list, index);
+			if(element?.entity) this.renderItem(picker, element, list, index);
 			else pickCore(picker, item, list, index); // it throws an error, as it can't be drawn
 		}
 	}
@@ -924,7 +925,12 @@ export class ComponentCore
 		const previous = this.applied_props;
 
 		// before the value and the others, as they depend on it
-		if(this.entity==="input" && patch?.type && patch.type!==element.type) element.type = patch.type;
+		if(this.entity==="input") {
+			if(patch.type && patch.type!==element.type) element.type = patch.type;
+
+			// React removes these also if a library has written them
+			if(this.is_react && previous) for(const x of ["type", "name"]) if(!isGiven(patch[x])) element.removeAttribute(x);
+		}
 
 		const { defaultIsEqual } = Lilact;
 
@@ -1100,7 +1106,7 @@ export class ComponentCore
 
 				if(current) current.replace(listener);
 				else {
-					const types = event==='onchange'? change_events : event_types[bubbling || event] ??= [(bubbling || event).slice(2)];
+					const types = event==='onchange'? change_events : this.is_react && event==='onselect'? [] /* see watchSelection in react.js */ : event_types[bubbling || event] ??= [(bubbling || event).slice(2)];
 					this.listeners[al] = new ElementListener(element, types, event!==al, listener);
 				}
 			}
@@ -1140,7 +1146,7 @@ export class ComponentCore
 
 			const is_flag = typeof(value)==='boolean' && !a.startsWith('data-') && !a.startsWith('aria-') && !true_or_false_attributes.has(al);
 
-			if(is_flag && value && empty_attributes.has(al)) {
+			if(is_flag && value && (empty_attributes.has(al) || this.is_react && this.entity.includes('-'))) {
 				element.setAttribute(name, '');
 			}
 			else if(is_empty || is_flag && (!value || this.is_react || boolean_html_attributes_set.has(a))) { // React only writes the ones that it knows
@@ -1177,7 +1183,8 @@ export class ComponentCore
 	{
 		if(core.portal) return;
 
-		const is_new = core.element.parentNode===null;
+		const { parentNode } = core.element;
+		const is_new = parentNode===null;
 
 		if(core.is_hoisted) {
 			if(!is_new) return;
@@ -1186,6 +1193,9 @@ export class ComponentCore
 			head.insertBefore(core.element, core.entity==='title'? head.querySelector('title') : null); // the first title is the one that is shown
 			return;
 		}
+
+		if(!is_new && parentNode!==this.element && core.placed_in===this.element) return; // a library has put it into an element of its own
+		core.placed_in = this.element;
 
 		if(core.element!==next_node) {
 			this.findNext(core.element);
@@ -1305,6 +1315,7 @@ export class ElementCore extends ComponentCore
 	applied_props;   // what is written in the element
 	applied_class;
 	must_arrange;
+	placed_in;       // the element that it was put into
 	text;
 
 	// The same as the one of the components, without what they don't have
@@ -1347,7 +1358,8 @@ export class ElementCore extends ComponentCore
 
 			this.change(updateProps, next_props);
 			this.props = next_props;
-			this.outlet = this.renderOutlet(next_props.children);
+			// the scripts are on, as this is one of them
+			this.outlet = this.renderOutlet(this.entity==='noscript' && !Lilact.foreign.is_text? undefined : next_props.children);
 
 			if(this.is_crashed) this.is_crashed = false;
 			if(this.outlet.length) this.arrangeLater();
@@ -1659,6 +1671,7 @@ function checkInnerHTML({ dangerouslySetInnerHTML: value, children })
 class TextCore
 {
 	element;
+	placed_in;
 	parent;
 	item_key;
 	item_list;
@@ -1697,6 +1710,7 @@ function pickCore(picker, element, list, index)
 
 function describe(value)
 {
+	if(value.$$typeof) return `an element of the type ${String(value.type)}. Its component may not be exported, or be imported by a wrong name`;
 	const name = Object.getPrototypeOf(value)?.constructor?.name;
 	return name && name!=='Object'? `a ${name}` : `an object with these members: ${Object.keys(value).join(", ") || "none"}`;
 }
@@ -1712,7 +1726,9 @@ function constructFunc(element, parent) {
 		comp = new HTMLComponent(entity, props);
 	}
 	else if (isClass(entity)) {
-		comp = new entity(withDefaults(propsOf(element, { entity }), entity.defaultProps), entity.contextType && findContext(entity.contextType, parent));
+		const given = [withDefaults(propsOf(element, { entity }), entity.defaultProps), entity.contextType && findContext(entity.contextType, parent)];
+		comp = new entity(...given);
+		if (!comp[CORE]) Lilact.foreign.adoptComponent?.(comp, ...given);
 
 		if (comp.getChildContext) has_legacy_contexts = true;
 
@@ -1751,36 +1767,25 @@ function constructFunc(element, parent) {
 
 	return core;
 }
-/** @ignore */
-export const special_attributes = new Set([
-		"classname", "ref", "lilact_jsx_loc", "children", "key",
-		"defaultvalue", "defaultchecked", "suppresshydrationwarning", "suppresscontenteditablewarning"
-	]);
+// It is shorter than a list of texts
+const wordsOf = text=>text.trim().split(/\s+/);
 
 /** @ignore */
-export const events_set = new Set([
-	"onafterprint","onbeforeprint","onbeforeunload","onerror","onhashchange","onload","onmessage",
-	"onoffline","ononline","onpagehide","onpageshow","onpopstate","onresize","onstorage","onunload",
-	"onblur","onchange","oncontextmenu","onfocus","oninput","oninvalid","onreset","onsearch","onselect",
-	"onsubmit", "oncancel",
-	"onkeydown","onkeypress","onkeyup",
-	"onclick","ondblclick","onmousedown","onmousemove","onmouseout","onmouseover","onmouseup","onmousewheel",
-	"onwheel",
-	"ondrag","ondragend","ondragenter","ondragleave","ondragover","ondragstart","ondrop","onscroll",
-	"oncopy","oncut","onpaste",
-	"onabort","oncanplay","oncanplaythrough","oncuechange","ondurationchange","onemptied","onended","onerror",
-	"onloadeddata","onloadedmetadata","onloadstart","onpause","onplay","onplaying","onprogress","onratechange",
-	"onseeked","onseeking","onstalled","onsuspend","ontimeupdate","onvolumechange","onwaiting",
-	"ontoggle",
-	"onpointerdown", "onpointerup", "onpointermove", "onpointercancel", "onpointerover", "onpointerout",
-	"onpointerenter", "onpointerleave", "ongotpointercapture", "onlostpointercapture",
-	"onmouseenter", "onmouseleave", "onauxclick",
-	"ontouchstart", "ontouchmove", "ontouchend", "ontouchcancel",
-	"onanimationstart", "onanimationiteration", "onanimationend", "onanimationcancel",
-	"ontransitionrun", "ontransitionstart", "ontransitionend", "ontransitioncancel",
-	"onbeforeinput", "oncompositionstart", "oncompositionupdate", "oncompositionend",
-	"onfocusin", "onfocusout", "onscrollend", "onclose", "onbeforetoggle", "onencrypted", "onformdata"
-]);
+export const special_attributes = new Set(wordsOf(`
+	classname ref lilact_jsx_loc children key defaultvalue defaultchecked suppresshydrationwarning
+	suppresscontenteditablewarning
+`));
+
+/** @ignore */
+export const events_set = new Set([...target_events, ...wordsOf(`
+	afterprint beforeprint beforeunload hashchange message offline online pagehide pageshow popstate storage unload blur
+	change contextmenu focus input reset search select submit keydown keypress keyup click dblclick mousedown mousemove
+	mouseout mouseover mouseup mousewheel wheel drag dragend dragenter dragleave dragover dragstart drop scroll copy cut
+	paste cuechange pointerdown pointerup pointermove pointercancel pointerover pointerout pointerenter pointerleave
+	gotpointercapture lostpointercapture mouseenter mouseleave auxclick touchstart touchmove touchend touchcancel
+	animationstart animationiteration animationend animationcancel transitionrun transitionstart transitionend
+	transitioncancel beforeinput compositionstart compositionupdate compositionend focusin focusout scrollend formdata
+`)].map(x=>`on${x}`));
 
 /** @ignore The names of React that are different from the ones of the browser, and the ones that listen in the capture phase. */
 export const capture_events_set = { ondoubleclickcapture: "ondblclick" };
@@ -1789,23 +1794,15 @@ for (const x of events_set) {
 }
 
 /** @ignore */
-export const length_css_attributes_set = new Set([
-	"width","height","minWidth","minHeight","maxWidth","maxHeight","top","right","bottom","left","margin",
-	"marginTop","marginRight","marginBottom","marginLeft","padding","paddingTop","paddingRight","paddingBottom",
-	"paddingLeft","borderWidth","borderTopWidth","borderRightWidth","borderBottomWidth","borderLeftWidth",
-	"outlineWidth","fontSize","letterSpacing","wordSpacing","textIndent","borderRadius",
-	"borderTopLeftRadius","borderTopRightRadius","borderBottomLeftRadius","borderBottomRightRadius",
-	"columnGap","rowGap","gap"
-]);
+export const length_css_attributes_set = new Set(wordsOf(`
+	width height minWidth minHeight maxWidth maxHeight top right bottom left margin marginTop marginRight marginBottom
+	marginLeft padding paddingTop paddingRight paddingBottom paddingLeft borderWidth borderTopWidth borderRightWidth
+	borderBottomWidth borderLeftWidth outlineWidth fontSize letterSpacing wordSpacing textIndent borderRadius
+	borderTopLeftRadius borderTopRightRadius borderBottomLeftRadius borderBottomRightRadius columnGap rowGap gap
+`));
 
 // As in React, a number is in pixels, except in these
-const unitless_css_attributes_set = new Set([
-	"animationIterationCount","aspectRatio","borderImageOutset","borderImageSlice","borderImageWidth","columnCount","columns",
-	"flex","flexGrow","flexShrink","gridArea","gridRow","gridRowEnd","gridRowStart","gridColumn","gridColumnEnd","gridColumnStart",
-	"fontWeight","lineClamp","lineHeight","opacity","order","orphans","scale","tabSize","widows","zIndex","zoom",
-	"fillOpacity","floodOpacity","stopOpacity","strokeDasharray","strokeDashoffset","strokeMiterlimit","strokeOpacity","strokeWidth",
-	"boxFlex","boxFlexGroup","boxOrdinalGroup"
-]);
+const unitless_css_attributes = { ...unitless, gridArea: 1, lineClamp: 1 };
 
 function ownClass(props)
 {
@@ -1824,7 +1821,7 @@ function isLength(name, value)
 {
 	if(value==='' || !isFinite(value)) return false;
 	if(length_css_attributes_set.has(name)) return true;
-	return typeof(value)==='number' && !unitless_css_attributes_set.has(name.replace(/^(Webkit|Moz|ms)(.)/, (_, prefix, x)=>x.toLowerCase()));
+	return typeof(value)==='number' && !(name.replace(/^(Webkit|Moz|ms)(.)/, (_, prefix, x)=>x.toLowerCase()) in unitless_css_attributes);
 }
 
 /** @ignore */
@@ -1833,35 +1830,31 @@ export const boolean_html_attributes_set = new
 			 "hidden","open","loop","muted","controls","playsInline"]);
 
 // These have a meaning when they are "false", so it is written.
-const true_or_false_attributes = new Set(["contenteditable", "draggable", "spellcheck", "autoreverse", "externalresourcesrequired", "focusable", "preservealpha"]);
+const true_or_false_attributes = new Set(wordsOf("contenteditable draggable spellcheck autoreverse externalresourcesrequired focusable preservealpha"));
 
 // These are written without a value when they are true. For example, <a download="true"> would name the file "true".
-const empty_attributes = new Set([
-	"allowfullscreen", "async", "autoplay", "capture", "default", "defer", "disablepictureinpicture", "disableremoteplayback", "download",
-	"formnovalidate", "inert", "itemscope", "nomodule", "novalidate", "reversed",
-	...["disabled", "readonly", "required", "hidden", "open", "loop", "controls", "playsinline"] // for the elements that don't have such a property
-]);
+const empty_attributes = new Set(wordsOf(`
+	allowfullscreen async autoplay capture default defer disablepictureinpicture disableremoteplayback download
+	formnovalidate inert itemscope nomodule novalidate reversed disabled readonly required hidden open loop controls
+	playsinline
+`)); // the ones from "disabled" on are for the elements that don't have such a property
 
 // The names that are not only different in case. The names of svg are case sensitive, and the ones that have
 // a dash are written in camel case in JSX.
-const attribute_names = {
-	htmlFor: "for", tabIndex: "tabindex", crossOrigin: "crossorigin", acceptCharset: "accept-charset", httpEquiv: "http-equiv",
-	xlinkHref: "xlink:href", xlinkTitle: "xlink:title", xmlLang: "xml:lang", xmlSpace: "xml:space", xmlnsXlink: "xmlns:xlink"
-};
+const attribute_names = { htmlFor: "for", tabIndex: "tabindex", crossOrigin: "crossorigin" };
 
-for (const name of [
-	"accent-height","alignment-baseline","arabic-form","baseline-shift","cap-height","clip-path","clip-rule",
-	"color-interpolation","color-interpolation-filters","color-profile","color-rendering","dominant-baseline",
-	"enable-background","fill-opacity","fill-rule","flood-color","flood-opacity","font-family","font-size",
-	"font-size-adjust","font-stretch","font-style","font-variant","font-weight","glyph-name",
-	"glyph-orientation-horizontal","glyph-orientation-vertical","horiz-adv-x","horiz-origin-x","image-rendering",
-	"letter-spacing","lighting-color","marker-end","marker-mid","marker-start","overline-position",
-	"overline-thickness","paint-order","panose-1","pointer-events","rendering-intent","shape-rendering","stop-color",
-	"stop-opacity","strikethrough-position","strikethrough-thickness","stroke-dasharray","stroke-dashoffset",
-	"stroke-linecap","stroke-linejoin","stroke-miterlimit","stroke-opacity","stroke-width","text-anchor",
-	"text-decoration","text-rendering","transform-origin","underline-position","underline-thickness","unicode-bidi",
-	"unicode-range","units-per-em","v-alphabetic","v-hanging","v-ideographic","v-mathematical","vector-effect",
-	"vert-adv-y","vert-origin-x","vert-origin-y","word-spacing","writing-mode","x-height"
-]) {
-	attribute_names[name.replace(/-(.)/g, (_, x) => x.toUpperCase())] = name;
+for (const name of wordsOf(`
+	accept-charset http-equiv xlink:href xlink:title xml:lang xml:space xmlns:xlink accent-height alignment-baseline
+	arabic-form baseline-shift cap-height clip-path clip-rule color-interpolation color-interpolation-filters color-profile
+	color-rendering dominant-baseline enable-background fill-opacity fill-rule flood-color flood-opacity font-family
+	font-size font-size-adjust font-stretch font-style font-variant font-weight glyph-name glyph-orientation-horizontal
+	glyph-orientation-vertical horiz-adv-x horiz-origin-x image-rendering letter-spacing lighting-color marker-end
+	marker-mid marker-start overline-position overline-thickness paint-order panose-1 pointer-events rendering-intent
+	shape-rendering stop-color stop-opacity strikethrough-position strikethrough-thickness stroke-dasharray
+	stroke-dashoffset stroke-linecap stroke-linejoin stroke-miterlimit stroke-opacity stroke-width text-anchor
+	text-decoration text-rendering transform-origin underline-position underline-thickness unicode-bidi unicode-range
+	units-per-em v-alphabetic v-hanging v-ideographic v-mathematical vector-effect vert-adv-y vert-origin-x vert-origin-y
+	word-spacing writing-mode x-height
+`)) {
+	attribute_names[name.replace(/[-:](.)/g, (_, x) => x.toUpperCase())] = name;
 }
