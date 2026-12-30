@@ -65,7 +65,7 @@ const errorsOf = code => findTypeErrors(file, code, parseTypeScript(code), { loa
 const code = fs.readFileSync(file, "utf8");
 check("types: no false alarm by checkTypes", errorsOf(code).map(text));
 
-const expected = code.split("\n").filter(x => x.includes("@ts-expect-error")).length;
+const expected = code.split("\n").filter(x => /@ts-expect-error(?! for tsc only)/.test(x)).length;
 const count = errorsOf(code.replaceAll("@ts-expect-error", "")).length;
 check("types: the same mistakes are found by checkTypes", count >= expected - 1 ? [] : [`${count} of ${expected}`]);
 

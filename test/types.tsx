@@ -11,7 +11,7 @@ const boxed: EmotionObject = { color: "red", padding: [4, "1em"], "&:hover": { o
 const names: string = emotion.cx("a", { b: true, c: undefined }, [emotion.css(boxed, false, emotion.css`color: ${"red"}; ${boxed}`), null], emotion.keyframes({ from: { top: 0 }, to: { top: 5 } }));
 emotion.injectGlobal`body { margin: ${0}; }`;
 emotion.cache.sheet.speedy(false);
-// @ts-expect-error a function isn't a style
+// @ts-expect-error for tsc only: a function isn't a style
 emotion.css(() => names);
 
 interface User { id: number; name: string; email?: string }
