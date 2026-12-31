@@ -72,6 +72,28 @@ function callAfterTarget(event, listener)
 	}, { once: true });
 }
 
+// The function in the action of a form is called after every onSubmit, as each of them can prevent it. It is also called if one of them only
+// stops the event.
+const form_actions = new WeakMap; // for each event
+const watched_pages = new WeakSet;
+
+function endSubmit(event)
+{
+	const callback = form_actions.get(event);
+	form_actions.delete(event);
+	if(!event.defaultPrevented) callback?.();
+}
+
+export function callAfterSubmit(event, callback)
+{
+	form_actions.set(event, callback);
+	if(event.cancelBubble) return endSubmit(event);
+
+	const page = event.target.getRootNode();
+	if(!watched_pages.has(page)) page.addEventListener("submit", endSubmit);
+	watched_pages.add(page);
+}
+
 export class ElementListener
 {
 	constructor(element, types, is_capture, listener)
@@ -115,7 +137,8 @@ export class ElementListener
 		}
 		const older = older_listeners.get(event);
 		const listener = older?.has(this)? older.get(this) : this.listener;
-		if(listener) wrapListener(listener).call(element, event);
+		try { if(listener) wrapListener(listener).call(element, event); }
+		finally { if(event.cancelBubble) endSubmit(event); }
 	}
 
 	removeFrom(element)

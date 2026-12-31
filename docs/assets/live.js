@@ -190,19 +190,21 @@ function makeFrame(id, title) {
 	if (document.documentElement.dataset.edit !== undefined) view.setAttribute("sandbox", "allow-scripts allow-forms allow-modals allow-popups");
 	return view;
 }
+// Safari takes the window whose function is still running for the sender. So nothing can come after "return" here, as such a call ends the function first.
+function tell(target, message) { target?.postMessage(message, "*"); }
 async function run(view, code) {
 	const sources = await loadSources(code);
-	view.contentWindow?.postMessage({ scheme: schemeNow(), code, sources }, "*");
+	tell(view.contentWindow, { scheme: schemeNow(), code, sources });
 }
 
 const boxes = new Map;
 const schemeNow = () => document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-new MutationObserver(() => { for (const x of boxes.values()) x.view.contentWindow?.postMessage({ scheme: schemeNow() }, "*"); }).observe(document.documentElement, { attributeFilter: ["data-theme"] });
+new MutationObserver(() => { for (const x of boxes.values()) tell(x.view.contentWindow, { scheme: schemeNow() }); }).observe(document.documentElement, { attributeFilter: ["data-theme"] });
 
 addEventListener("message", ({ data, source }) => {
 	const box = boxes.get(data?.lilactDoc);
 	if (!box || source !== box.view.contentWindow) return;
-	if (data.begins) loadModules().then(modules => source.postMessage({ modules, settings }, "*"), error => { box.problem.textContent = error.message; box.problem.hidden = false; });
+	if (data.begins) loadModules().then(modules => tell(source, { modules, settings }), error => { box.problem.textContent = error.message; box.problem.hidden = false; });
 	if (data.ready) run(box.view, box.input.value);
 	if (data.height !== undefined) box.view.style.height = `${Math.min(1200, data.height)}px`;
 	if (data.error !== undefined) {
@@ -277,7 +279,7 @@ function tryExample(code, { signal, time = 15000 } = {}) {
 		const finish = result => { clearTimeout(timeout); outer.remove(); resolve(result); };
 		const listen = ({ data, source }) => {
 			if (!view || source !== view.contentWindow || !data) return;
-			if (data.begins) loadModules().then(modules => source.postMessage({ modules, settings }, "*"), error => finish({ error: { message: error.message } }));
+			if (data.begins) loadModules().then(modules => tell(source, { modules, settings }), error => finish({ error: { message: error.message } }));
 			if (data.ready) run(view, code).catch(error => finish({ error: { message: error.message } }));
 			if (data.error) finish({ error: { message: String(data.error.message).slice(0, 500), line: Number.isInteger(data.error.line) ? data.error.line : undefined } });
 			else if (data.error === null) setTimeout(finish, 150, { text: String(data.text ?? "") }); // an effect can still fail

@@ -335,6 +335,8 @@ function generateComponentKey(entity)
 *	componentWillReceiveProps (nextProps)
 *	componentWillUpdate (nextProps, nextState)
 *
+* @param {object} props - What the component is given. It is only needed with an own constructor, for `super(props)`.
+*
 * @example
 * class Counter extends Component {
 *   state = { count: 0 };
@@ -641,6 +643,7 @@ export function createComponent(entity, props, ...children)
  * root it is unmounted.
  *
  * @param {HTMLElement|string} element - The element, or its selector.
+ * @param {object} [options] - The options of React's `createRoot`, like `onCaughtError`. They are only used by `lilact/react`.
  * @returns {Object} The root:
  * - `render(element)` draws an element, or updates what is drawn. The components that remain keep their state. If the render
  * fails, the page stays as it was.

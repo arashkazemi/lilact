@@ -22,7 +22,7 @@ const plain = { plugins: [createLilactJsxPlugin({ mode: "production" }), {
 	setup(build) {
 		const shims = {
 			"react": `export * from "lilact"; export { default } from "lilact"; export const flushSync = f => { f(); };`,
-			"react-dom": `export { createPortal, flushSync } from "lilact";`,
+			"react-dom": `export { createPortal, flushSync, useFormStatus } from "lilact";`,
 			"react-dom/client": `export { createRoot } from "lilact";`,
 			"react-router": `export * from "lilact";`,
 			"./react-libraries.jsx": "export const libraries = {};",

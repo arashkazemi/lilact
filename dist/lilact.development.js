@@ -6189,22 +6189,33 @@ function useMemo(factory, deps) {
   return hk.value;
 }
 function useActionState(action, initialState) {
-  const hk = useHook("useActionState");
-  const [is_pending, tran_start_func] = useTransition();
-  if (isEmpty(hk)) {
-    hk.state = initialState;
-    hk.form_action = (event) => {
-      event.preventDefault();
-      return tran_start_func(
-        async () => {
-          const form_data = new FormData(event.target, event.submitter);
-          hk.state = await hk.action(hk.state, form_data);
-        }
-      );
+  const [state, setState] = useState(() => initialState);
+  const [is_pending, start] = useTransition();
+  const { current } = useRef({ state: initialState, queue: void 0 });
+  useInsertionEffect(() => {
+    current.action = action;
+  });
+  const dispatch = useCallback((payload) => {
+    const keep = (state2) => {
+      current.state = state2;
+      setState(() => state2);
     };
-  }
-  hk.action = action;
-  return [hk.state, hk.form_action, is_pending];
+    const call = () => {
+      const result = current.action(current.state, payload);
+      return isThenable(result) ? Promise.resolve(result).then(keep) : keep(result);
+    };
+    start(() => {
+      const result = current.queue ? current.queue.then(call, call) : call();
+      if (!result) return;
+      const end = () => {
+        if (current.queue === result) current.queue = void 0;
+      };
+      current.queue = result;
+      result.then(end, end);
+      return result;
+    });
+  }, []);
+  return [state, dispatch, is_pending];
 }
 function useReducer(reducer, initialArg, init) {
   const hk = useHook("useReducer");
@@ -6278,24 +6289,29 @@ function startTransition(transition) {
 var transition_ends = null;
 function runTransition(callback) {
   const outer = transition_ends;
-  const own = transition_ends = /* @__PURE__ */ new Set();
+  const own = transition_ends = /* @__PURE__ */ new Set(), inner = own.inner = [];
   const end = () => {
     for (const x of own) x();
   };
   let result;
   try {
     result = callback();
+    if (inner.length) result = Promise.all([result, ...inner]).then(([value]) => value);
   } finally {
     transition_ends = outer;
     if (!isThenable(result)) end();
   }
-  return isThenable(result) ? result.then((value) => {
+  if (!isThenable(result)) return result;
+  outer?.inner.push(result.then(() => {
+  }, () => {
+  }));
+  return result.then((value) => {
     end();
     return value;
   }, (error2) => {
     end();
     throw error2;
-  }) : result;
+  });
 }
 function useOptimistic(state, update = (state2, value) => typeof value === "function" ? value(state2) : value) {
   const [values, setValues] = useState([]);
@@ -6980,14 +6996,16 @@ function locateSyntaxError(code, script) {
   const prefix2 = "function _(){";
   const frame = document.createElement("iframe");
   let location2 = null;
+  const lines = code.split("\n");
+  const locate = (line2, column2 = -1) => {
+    const text = lines[line2] ?? "";
+    location2 = mapLocation(script, line2, column2 >= 0 && column2 <= text.length ? column2 : text.search(/\S|$/));
+  };
   const listener = (event) => {
     event.preventDefault();
     event.stopImmediatePropagation();
     const line2 = event.lineno - 1;
-    if (line2 < 0) return;
-    const text = code.split("\n")[line2] ?? "";
-    const column2 = event.colno - 1 - (line2 === 0 ? prefix2.length : 0);
-    location2 = mapLocation(script, line2, column2 >= 0 && column2 <= text.length ? column2 : text.search(/\S|$/));
+    if (line2 >= 0) locate(line2, event.colno - 1 - (line2 === 0 ? prefix2.length : 0));
   };
   frame.hidden = true;
   document.documentElement.append(frame);
@@ -7002,6 +7020,23 @@ function locateSyntaxError(code, script) {
     element2.remove();
   }
   frame.remove();
+  if (!location2) {
+    const messageOf = (count) => {
+      try {
+        new Function(prefix2 + lines.slice(0, count).join("\n"));
+      } catch (error2) {
+        return error2.message;
+      }
+    };
+    const message = messageOf(lines.length);
+    let low = message === messageOf(0) ? lines.length : 0, high = lines.length;
+    while (high - low > 1) {
+      const middle = low + high >> 1;
+      if (messageOf(middle) === message) high = middle;
+      else low = middle;
+    }
+    locate(high - 1);
+  }
   return location2;
 }
 var traced_errors = /* @__PURE__ */ new WeakMap();
@@ -7643,6 +7678,20 @@ function callAfterTarget(event, listener) {
     while (list.length && !event.cancelBubble) list.pop()();
   }, { once: true });
 }
+var form_actions = /* @__PURE__ */ new WeakMap();
+var watched_pages = /* @__PURE__ */ new WeakSet();
+function endSubmit(event) {
+  const callback = form_actions.get(event);
+  form_actions.delete(event);
+  if (!event.defaultPrevented) callback?.();
+}
+function callAfterSubmit(event, callback) {
+  form_actions.set(event, callback);
+  if (event.cancelBubble) return endSubmit(event);
+  const page2 = event.target.getRootNode();
+  if (!watched_pages.has(page2)) page2.addEventListener("submit", endSubmit);
+  watched_pages.add(page2);
+}
 var ElementListener = class {
   constructor(element2, types, is_capture, listener) {
     this.types = types;
@@ -7674,7 +7723,11 @@ var ElementListener = class {
     }
     const older = older_listeners.get(event);
     const listener = older?.has(this) ? older.get(this) : this.listener;
-    if (listener) wrapListener(listener).call(element2, event);
+    try {
+      if (listener) wrapListener(listener).call(element2, event);
+    } finally {
+      if (event.cancelBubble) endSubmit(event);
+    }
   }
   removeFrom(element2) {
     for (const type of this.types) element2.removeEventListener(type, this, this.is_capture || this.is_of_target);
@@ -8510,7 +8563,7 @@ var ComponentCore = class _ComponentCore {
         const { submitter } = event;
         const own = submitter?.[COMPONENT]?.[CORE].applied_props?.formAction ?? submitter?.getAttribute("formaction");
         const action = own ?? patch.action;
-        if (typeof action === "function") this.submit(event, action, own ? void 0 : submitter);
+        if (typeof action === "function") callAfterSubmit(event, () => this.submit(event, action, own ? void 0 : submitter));
       };
     }
     this.updateElementClass(patch);
@@ -8567,24 +8620,25 @@ var ComponentCore = class _ComponentCore {
       }
     } else this.writeValue(applied_props);
   }
-  // Calls the function that is given to the action of a form.
+  // Gives the data of a form to the function in its action, and resets the form after that.
   async submit(event, action, submitter) {
+    event.preventDefault();
     const { target } = event;
-    if (this.is_react) {
-      if (event.defaultPrevented) return;
-      event.preventDefault();
-    }
     const data = new FormData(target, submitter);
-    const result = runTransition(() => action(this.is_react ? data : event));
-    if (isThenable(result)) {
-      this.setFormStatus({ pending: true, data, method: target.method, action });
-      try {
-        await result;
-      } finally {
-        this.setFormStatus(void 0);
+    try {
+      const result = runTransition(() => action(data));
+      if (isThenable(result)) {
+        this.setFormStatus({ pending: true, data, method: target.method, action });
+        try {
+          await result;
+        } finally {
+          this.setFormStatus(void 0);
+        }
       }
+      target.reset();
+    } catch (e) {
+      if (!this.is_react || !catchLateError(this, e)) throw e;
     }
-    if (this.is_react) target.reset();
   }
   // See useFormStatus.
   setFormStatus(status) {
@@ -10551,7 +10605,7 @@ var clamp = function(v, min, max, size, splitterSize) {
 
 // .tmp/src/lilact.jsx
 var Lilact2 = {
-  VERSION: "1.4.11",
+  VERSION: "1.4.12",
   // it is replaced by the one of package.json, see build.mjs
   // Configuration
   // Shows the errors that are not caught in a dialog, and checks the PropTypes and the types of TypeScript. It can be changed at any time. It is on

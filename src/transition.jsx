@@ -409,6 +409,9 @@ export function SwitchTransition({
  *
  * The only missing feature here is the childFactory. I may add it in
  * the future, but there are simple workarounds for that.
+ *
+ * @param {object} props
+ * @param {any} props.children - The transitions.
  */
 export function TransitionGroup({ children }) {
 	return children;

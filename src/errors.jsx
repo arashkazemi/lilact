@@ -287,17 +287,18 @@ export function locateSyntaxError(code, script) {
 	const frame = document.createElement("iframe");
 	let location = null;
 
+	const lines = code.split("\n");
+	const locate = (line, column = -1) => {
+		const text = lines[line] ?? "";
+
+		location = mapLocation(script, line, column >= 0 && column <= text.length ? column : text.search(/\S|$/));
+	};
 	const listener = event => {
 		event.preventDefault();
 		event.stopImmediatePropagation();
 
 		const line = event.lineno - 1;
-		if (line < 0) return;
-
-		const text = code.split("\n")[line] ?? "";
-		const column = event.colno - 1 - (line === 0 ? prefix.length : 0);
-
-		location = mapLocation(script, line, column >= 0 && column <= text.length ? column : text.search(/\S|$/));
+		if (line >= 0) locate(line, event.colno - 1 - (line === 0 ? prefix.length : 0));
 	};
 
 	frame.hidden = true;
@@ -319,6 +320,20 @@ export function locateSyntaxError(code, script) {
 	}
 
 	frame.remove();
+
+	// Safari hides the line in the frames that have a srcdoc. It is the last of the lines that are needed for having the same error.
+	if (!location) {
+		const messageOf = count => { try { new Function(prefix + lines.slice(0, count).join("\n")); } catch (error) { return error.message; } };
+		const message = messageOf(lines.length);
+		let low = message === messageOf(0) ? lines.length : 0, high = lines.length;
+
+		while (high - low > 1) {
+			const middle = low + high >> 1;
+			if (messageOf(middle) === message) high = middle;
+			else low = middle;
+		}
+		locate(high - 1);
+	}
 	return location;
 }
 

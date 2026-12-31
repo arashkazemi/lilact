@@ -60,8 +60,7 @@ import {cx} from "@emotion/css";
  * @param props.style Optional inline styles applied to the outer container.
  * @param props.color Color used for the animated segment (defaults to `currentColor`).
  * @param props.strokeWidth Ring/border thickness in pixels. Default: `3`.
- *
- * It also accepts `aria-label`, that is `"Loading"` by default.
+ * @param props.aria-label What the screen readers say.
  * @returns A centered spinner filling its parent container.
  */
 

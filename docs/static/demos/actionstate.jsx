@@ -7,7 +7,8 @@ async function subscribe(previous, data) {
   const email = data.get("email");
   await wait(1200);
 
-  if (email.endsWith("@example.com")) return { error: "Use your real address." };
+  // The form is reset after its action, so the address is given back to be corrected.
+  if (email.endsWith("@example.com")) return { email, error: "Use your real address." };
   return { message: `Thanks, ${email} is subscribed.` };
 }
 
@@ -18,7 +19,8 @@ export default function Newsletter() {
     <form action={submit} className="stack">
       <h2>Newsletter</h2>
       <div className="row">
-        <input name="email" type="email" required placeholder="you@example.com" aria-label="Email" />
+        <input name="email" type="email" required placeholder="you@example.com" aria-label="Email"
+          defaultValue={state.email} />
         <button className="primary" disabled={isPending}>subscribe</button>
         {isPending && <Spinner size={18} strokeWidth={2} style={{ width: 18 }} />}
       </div>

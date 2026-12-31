@@ -330,7 +330,7 @@ const isOther = ()=>internals.H && !Lilact.default.current_component[0];
 const makeHook = (name, own = Lilact[name])=>(...args)=>isOther()? internals.H[name](...args) : own(...args);
 
 const hooks = {
-	useActionState: makeHook("useActionState", useOwnActionState), useDebugValue: makeHook("useDebugValue", ()=>{}),
+	useActionState: makeHook("useActionState", Lilact.useActionState), useDebugValue: makeHook("useDebugValue", ()=>{}),
 	useRef: makeHook("useRef", value=>Lilact.useRef(value))
 };
 for(const name of [
@@ -342,26 +342,6 @@ export const {
 	use, useActionState, useCallback, useContext, useDebugValue, useDeferredValue, useEffect, useEffectEvent, useId, useImperativeHandle,
 	useInsertionEffect, useLayoutEffect, useMemo, useOptimistic, useReducer, useRef, useState, useSyncExternalStore, useTransition
 } = hooks;
-
-function useOwnActionState(action, initial)
-{
-	const [state, setState] = useState(()=>initial);
-	const [is_pending, start] = useTransition();
-	const latest = useRef({ state: initial, queue: undefined });
-
-	useInsertionEffect(()=>{ latest.current.action = action; });
-
-	const dispatch = useCallback(payload=>{
-		const { current } = latest;
-
-		start(()=>current.queue = Promise.resolve(current.queue).catch(()=>{}).then(async ()=>{
-			current.state = await current.action(current.state, payload);
-			setState(()=>current.state);
-		}));
-	}, []);
-
-	return [state, dispatch, is_pending];
-}
 
 export { useActionState as useFormState }; // its older name, in react-dom
 

@@ -6,10 +6,10 @@
 */
 import React, {
 	Children, Component, Fragment, PureComponent, StrictMode, Suspense, cloneElement, createContext, createElement, createRef, forwardRef,
-	isValidElement, lazy, memo, startTransition, use, useCallback, useContext, useDeferredValue, useEffect, useImperativeHandle,
-	useInsertionEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, useTransition
+	isValidElement, lazy, memo, startTransition, use, useActionState, useCallback, useContext, useDeferredValue, useEffect, useImperativeHandle,
+	useInsertionEffect, useLayoutEffect, useMemo, useOptimistic, useReducer, useRef, useState, useSyncExternalStore, useTransition
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, useFormStatus } from "react-dom";
 
 class Boundary extends Component {
 	state = { error: null };
@@ -820,6 +820,69 @@ export const cases = {
 			draw(<App on={on} />);
 			await wait(50);
 		}
+	},
+
+	async "forms: what an action receives, and what is left of the form"({ draw, log, root, click }) {
+		const show = name => (...list) => log(name, list.length, list[0] instanceof FormData, [...list[0]].map(x => x.join("=")).join("&"));
+		const values = () => log([...root.querySelectorAll("input, textarea")].map(x => x.type === "checkbox" ? x.checked : x.value).join("|"));
+		const Page = ({ action, onSubmit, own }) => {
+			const [kept, setKept] = useState("k");
+			return <form action={action} onSubmit={onSubmit}>
+				<input name="a" defaultValue="1"/><input name="b" value={kept} onChange={e => setKept(e.target.value)}/><input name="c" type="checkbox" defaultChecked/><textarea name="d" defaultValue="t"/>
+				<button id="x" name="by" value="x"/><button id="y" name="by" value="y" formAction={own}/><input id="z" type="submit" name="by" value="z" formAction={own}/>
+			</form>;
+		};
+		const change = () => { root.querySelector("[name=a]").value = "changed"; root.querySelector("[name=c]").checked = false; root.querySelector("textarea").value = "changed"; };
+
+		await draw(<Page action={show("form")} own={show("own")}/>);
+		for (const id of ["#x", "#y", "#z"]) { change(); await click(id); values(); }
+		root.querySelector("form").requestSubmit(); values();
+		// onSubmit is before it, and can stop it
+		await draw(<Page action={show("second")} onSubmit={e => log(e.type, e.defaultPrevented)}/>);
+		change(); await click("#x"); values();
+		await draw(<Page action={show("never")} onSubmit={e => { log("stopped"); e.preventDefault(); }}/>);
+		change(); await click("#x"); values();
+		await draw(<Page onSubmit={e => e.preventDefault()} own={show("never")}/>);
+		await click("#y");
+	},
+
+	async "forms: the status, the optimistic state, and useActionState"({ draw, log, root, click, wait, pages }) {
+		const Status = () => { const { pending, data, method, action } = useFormStatus(); return <i>{pending ? `sending ${data.get("name")} ${method} ${typeof action}` : "ready"}</i>; };
+		const First = () => {
+			const [list, setList] = useState(["a"]);
+			const [shown, add] = useOptimistic(list, (all, x) => [...all, `${x}?`]);
+			return <form action={async data => { const name = data.get("name"); add(name); await later(null, 250); setList(x => [...x, name]); }}><input name="name" defaultValue="b"/><Status/><p>{shown.join()}</p></form>;
+		};
+		const Second = () => {
+			const [state, submit, isPending] = useActionState(async (previous, data) => { log(previous, data instanceof FormData); await later(null, 250); return previous + data.get("name"); }, "s");
+			return <form action={submit}><input name="name" defaultValue="c"/><Status/><p>{state}{String(isPending)}</p><button formAction={submit}/></form>;
+		};
+		for (const Page of [First, Second]) {
+			await draw(<Page/>);
+			root.querySelector("input").value = "new";
+			root.querySelector("form").requestSubmit(); await wait(60); log(root.querySelector("input").value);
+			await wait(500); log(root.querySelector("input").value);
+		}
+		await click("button"); await wait(60); await wait(500);
+
+		// what was typed stays, if it is given back
+		const Again = () => {
+			const [state, submit] = useActionState(async (previous, data) => { await later(); return { error: "no", name: data.get("name"), n: (previous.n ?? 0) + 1 }; }, {});
+			return <form action={submit}><input name="name" defaultValue={state.name}/><input name="other"/><select name="s" defaultValue="b"><option>a</option><option>b</option></select>{state.error}{state.n}</form>;
+		};
+		await draw(<Again/>);
+		for (const text of ["one", "two"]) {
+			for (const x of root.querySelectorAll("input")) x.value = text;
+			root.querySelector("select").value = "a";
+			root.querySelector("form").requestSubmit(); await wait(300); log([...root.querySelectorAll("input, select")].map(x => x.value).join("|"), root.textContent);
+		}
+
+		const Counter = () => {
+			const [n, change, isPending] = useActionState((n, by) => { log("run", n, by); return n + by; }, 1), [f, setF] = useActionState((old, x) => x, () => "function");
+			return <button onClick={() => startTransition(() => { log(typeof change(5), typeof change(2)); setF(() => "other"); })}>{n}{String(isPending)}{f()}</button>;
+		};
+		await draw(<Counter/>); await click("button"); await wait(200);
+		pages.keep(0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 14);
 	},
 
 	async "random trees"({ draw, log }) {

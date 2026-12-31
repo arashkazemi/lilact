@@ -1,5 +1,28 @@
 # Changes
 
+## 1.4.12
+
+**The action of a form works as in React 19**
+
+- **This is a change.** The function in the `action` of a form, or in the `formAction` of a button, receives the `FormData` instead of the submit event:
+
+  ```jsx
+  <form action={async event => { event.preventDefault(); await save(new FormData(event.target)); }}>  // before
+  <form action={async data => { await save(data); }}>                                                 // now
+  ```
+
+  The page isn't sent anymore without `preventDefault`, and the form is reset when the action is done. If you need the event, or what is typed should stay, use
+  `onSubmit`. `<form action={submit}>` with the `submit` of `useActionState` needs no change, except that the form is reset after it. See its documentation for keeping what was typed.
+- `submit` of `useActionState` can be called with any value, that your function receives. It has to be given to `action` or called, and isn't for `onSubmit`.
+- The action is called after every `onSubmit`, and isn't called if one of them prevents it. This was wrong in `lilact/react` too.
+- A transition is also pending while the ones that are started in it are, like an action of `useActionState`.
+- In `lilact/react`, an error boundary receives the errors of the actions.
+
+**Others**
+
+- In Safari, a syntax error had the wrong line if the page is in a frame that is made with `srcdoc`, as Safari hides it there.
+- The documentation has a description for all the parameters, and shows which ones can be left out. It is made by [lilact-doc](https://www.npmjs.com/package/lilact-doc) 0.3.2, where the live examples run in Safari too.
+
 ## 1.4.11
 
 The own tests of seven packages (`vaul`, `sonner`, `cmdk`, `input-otp`, `react-hot-toast`, `react-use-measure` and `react-textarea-autosize`) give the

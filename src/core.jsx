@@ -36,7 +36,7 @@ import { Fragment, isSameProps, toBool, isClass, isThenable } from "./misc.jsx";
 import { findContext, readContext, runTransition, use, HOOKS_CHANGED } from "./hooks.jsx";
 import { traceError } from "./errors.jsx";
 import { changeListener } from "./events.jsx";
-import { ElementListener, change_events, event_types, target_events } from "./listeners.jsx";
+import { ElementListener, callAfterSubmit, change_events, event_types, target_events } from "./listeners.jsx";
 import { attempt as attemptEffect, isHidingUsed, isOff, passive_removals, scheduleEffects, updateVisibility } from "./effects.jsx";
 
 import { Component, HTMLComponent } from './components.jsx';
@@ -949,7 +949,7 @@ export class ComponentCore
 				const { submitter } = event;
 				const own = submitter?.[COMPONENT]?.[CORE].applied_props?.formAction ?? submitter?.getAttribute('formaction');
 				const action = own ?? patch.action;
-				if(typeof(action)==='function') this.submit(event, action, own? undefined : submitter); // as in React
+				if(typeof(action)==='function') callAfterSubmit(event, ()=>this.submit(event, action, own? undefined : submitter)); // as in React
 			};
 		}
 
@@ -1032,25 +1032,27 @@ export class ComponentCore
 		else this.writeValue(applied_props);
 	}
 
-	// Calls the function that is given to the action of a form.
+	// Gives the data of a form to the function in its action, and resets the form after that.
 	async submit(event, action, submitter)
 	{
+		event.preventDefault();
+
 		const { target } = event;
-
-		if(this.is_react) {
-			if(event.defaultPrevented) return;
-			event.preventDefault();
-		}
-
 		const data = new FormData(target, submitter);
-		const result = runTransition(()=>action(this.is_react? data : event));
 
-		if(isThenable(result)) {
-			this.setFormStatus({ pending: true, data, method: target.method, action });
-			try { await result; }
-			finally { this.setFormStatus(undefined); }
+		try {
+			const result = runTransition(()=>action(data));
+
+			if(isThenable(result)) {
+				this.setFormStatus({ pending: true, data, method: target.method, action });
+				try { await result; }
+				finally { this.setFormStatus(undefined); }
+			}
+			target.reset();
 		}
-		if(this.is_react) target.reset();
+		catch(e) {
+			if(!this.is_react || !catchLateError(this, e)) throw e;
+		}
 	}
 
 	// See useFormStatus.

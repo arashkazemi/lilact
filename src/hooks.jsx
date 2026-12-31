@@ -104,7 +104,7 @@ const isKept = (deps, hk)=>deps && hk.deps && !Lilact.current_component[0].is_re
 /**
  * Adds a state to a function component. The component is rendered again when it is set.
  *
- * @param {any} initialValue - Initial state value, or a function that returns it. The function is called only once.
+ * @param {any} [initialValue] - Initial state value, or a function that returns it. The function is called only once.
  * @returns {Array} `[state, setState]`. `setState` accepts the new value, or a function that receives the previous
  * value and returns the new one. It is always the same function. If the new value is the same as the current one, nothing
  * is rendered. So to change an object or an array, give a new one: `setList([...list, item])`.
@@ -609,7 +609,11 @@ export function useMemo(factory,deps)
  * @param {Function} action - Receives the previous state and the `FormData` of the form, and returns the new state or a
  * promise of it.
  * @param {any} initialState - Initial state.
- * @returns {Array} `[state, formAction, isPending]`. `formAction` should be given to the `action` of the form.
+ * @returns {Array} `[state, formAction, isPending]`. `formAction` is for the `action` of a form, or the `formAction` of a button.
+ * It can also be called with any other value, that `action` receives then.
+ *
+ * As in React, the form is reset after its action. If something is wrong, return what was typed too, and give it to the `defaultValue` of
+ * the field, so that it stays.
  *
  * @example
  * const [message, submit, isPending] = useActionState(async (previous, data) => {
@@ -620,28 +624,30 @@ export function useMemo(factory,deps)
  */
 export function useActionState(action, initialState)
 {
-	const hk = useHook("useActionState");
-	const [is_pending, tran_start_func] = useTransition();
+	const [state, setState] = useState(()=>initialState);
+	const [is_pending, start] = useTransition();
+	const { current } = useRef({ state: initialState, queue: undefined });
 
-	if( isEmpty(hk) ) {
+	useInsertionEffect(()=>{ current.action = action; });
 
-		hk.state = initialState;
+	const dispatch = useCallback(payload=>{
+		const keep = state=>{ current.state = state; setState(()=>state); };
+		const call = ()=>{
+			const result = current.action(current.state, payload);
+			return isThenable(result)? Promise.resolve(result).then(keep) : keep(result);
+		};
+		start(()=>{ // the calls wait for each other
+			const result = current.queue? current.queue.then(call, call) : call();
+			if(!result) return;
 
-		hk.form_action = (event)=>{
-			event.preventDefault();
+			const end = ()=>{ if(current.queue===result) current.queue = undefined; };
+			current.queue = result;
+			result.then(end, end);
+			return result;
+		});
+	}, []);
 
-			return tran_start_func(
-					async ()=> {
-						const form_data = new FormData(event.target, event.submitter);
-						hk.state = await hk.action(hk.state, form_data);
-					}
-				);
-		}
-	}
-
-	hk.action = action;
-
-	return [hk.state, hk.form_action, is_pending];
+	return [state, dispatch, is_pending];
 }
 
 /**
@@ -792,25 +798,29 @@ export function startTransition(transition)
 	runTransition(transition);
 }
 
-// What should be called when the transition that is running now ends. See useOptimistic.
+// What should be called when the transition that is running now ends. See useOptimistic. It also waits for the ones that are started in it.
 let transition_ends = null;
 
 /** @ignore Calls the function of a transition, or of a form. */
 export function runTransition(callback)
 {
 	const outer = transition_ends;
-	const own = transition_ends = new Set;
+	const own = transition_ends = new Set, inner = own.inner = [];
 	const end = ()=>{ for(const x of own) x(); };
 	let result;
 
 	try {
 		result = callback();
+		if(inner.length) result = Promise.all([result, ...inner]).then(([value])=>value);
 	}
 	finally {
 		transition_ends = outer;
 		if(!isThenable(result)) end();
 	}
-	return isThenable(result)? result.then(value=>{ end(); return value; }, error=>{ end(); throw error; }) : result;
+	if(!isThenable(result)) return result;
+
+	outer?.inner.push(result.then(()=>{}, ()=>{})); // its error isn't for the outer one
+	return result.then(value=>{ end(); return value; }, error=>{ end(); throw error; });
 }
 
 /**
@@ -825,7 +835,7 @@ export function runTransition(callback)
  * @example
  * const [shown, add] = useOptimistic(messages, (list, text) => [...list, text]);
  *
- * <form action={async event => { event.preventDefault(); add("Hi!"); await send("Hi!"); }}>
+ * <form action={async data => { add(data.get("text")); await send(data.get("text")); }}><input name="text"/></form>
  */
 export function useOptimistic(state, update = (state, value)=>typeof(value)==='function'? value(state) : value)
 {

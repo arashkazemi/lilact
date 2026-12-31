@@ -1,3 +1,5 @@
+# Lilact
+
 ### A Little React Runtime for the Browser, with JSX and TypeScript
 
 ---
@@ -488,7 +490,6 @@ The tests draw the same components with React 19 and with `Lilact`, and compare 
 
 - Events propagate in the DOM tree, also from a portal. The ones that don't propagate in the browser, like `load`, `toggle` and `close`, reach the parents too, as in React.
 - The router has the main parts of React Router, that work in the same way: `HashRouter`, `Routes`, `Route`, `Outlet`, `Link`, `NavLink`, and the hooks. A link to `.` leaves out the slash in the end of the address.
-- The function in the `action` of a form, or in the `formAction` of a button, receives the submit event, not the `FormData`. The one that `useActionState` returns is only for the `action` of a form, and gives the `FormData` to your function.
 
 **Hooks**
 
@@ -542,16 +543,16 @@ The libraries can also be used in a page that has no build step. Tell the browse
 <script type="importmap">
 {
   "imports": {
-    "lilact": "https://unpkg.com/lilact@1.4.11/dist/lilact.min.js",
-    "react": "https://unpkg.com/lilact@1.4.11/dist/lilact.react.min.js",
-    "react-dom": "https://unpkg.com/lilact@1.4.11/dist/lilact.react.min.js",
-    "react-dom/client": "https://unpkg.com/lilact@1.4.11/dist/lilact.react.min.js",
-    "react/jsx-runtime": "https://unpkg.com/lilact@1.4.11/dist/lilact.react.min.js",
+    "lilact": "https://unpkg.com/lilact@1.4.12/dist/lilact.min.js",
+    "react": "https://unpkg.com/lilact@1.4.12/dist/lilact.react.min.js",
+    "react-dom": "https://unpkg.com/lilact@1.4.12/dist/lilact.react.min.js",
+    "react-dom/client": "https://unpkg.com/lilact@1.4.12/dist/lilact.react.min.js",
+    "react/jsx-runtime": "https://unpkg.com/lilact@1.4.12/dist/lilact.react.min.js",
     "@radix-ui/react-dialog": "https://esm.sh/@radix-ui/react-dialog?external=react,react-dom"
   }
 }
 </script>
-<script type="module" src="https://unpkg.com/lilact@1.4.11/dist/lilact.min.js"></script>
+<script type="module" src="https://unpkg.com/lilact@1.4.12/dist/lilact.min.js"></script>
 
 <div id="app"></div>
 <script type="text/tsx">

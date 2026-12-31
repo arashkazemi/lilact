@@ -1033,12 +1033,26 @@ export const cases = {
 
 	async "errors: the syntax in a closed frame"({ equal }) {
 		const code = await (await fetch(new URL(new URLSearchParams(location.search).get("lib") || "../dist/lilact.js", location.href))).text();
-		const frame = Object.assign(document.createElement("iframe"), { srcdoc: `<!doctype html><script type="module">${code.replace(/<\/script/g, "<\\/script").replace(/^export\s*\{[^]*?\};?$/m, "")}\nLilact.debug = false; try { Lilact.run("const a = 1;\\nconst b = = 2;", "a.jsx"); } catch(error) { parent.postMessage([error.message, error.lineNumber], "*"); }</script>` });
-		frame.setAttribute("sandbox", "allow-scripts");
-		const answer = new Promise(resolve => addEventListener("message", event => resolve(event.data), { once: true }));
-		document.body.append(frame);
-		const [message, line] = await answer;
-		equal([/document|frame/.test(message), /unexpected|expected|expression/i.test(message), line], [false, true, 1]);
+		const mistakes = [ // with the line of each
+			["const a = 1;\nconst b = = 2;", 1], ["const = 1;\nconst b = 2;\n", 0], ["const a = <b>\n\t{1}\n</b>;\n\nlet a;\nconst c = 3;", 4],
+			["const a = `\n${1}\n`;\n/*\n*/\nfor (const x of [1]) {\n\tlet y z;\n}\nexport default a;", 6], ["ran();\n}\nran();\n{", 1], ["import b from \"b\";\nfunction a() {\n\treturn 1 +;\n}\nran();", 2],
+		];
+		const frames = [true, false].map(is_closed => {
+			const frame = Object.assign(document.createElement("iframe"), { srcdoc: `<!doctype html><script type="module">${code.replace(/<\/script/g, "<\\/script").replace(/^export\s*\{[^]*?\};?$/m, "")}
+				let count = 0;
+				globalThis.ran = () => count++;
+				Lilact.debug = false;
+				const found = ${JSON.stringify(mistakes).replace(/<\//g, "<\\/")}.map(([code], i) => { try { Lilact.run(code, i + ".jsx"); } catch(error) { return [/document|frame/.test(error.message), error.lineNumber]; } });
+				parent.postMessage([found, count], "*");</script>` });
+			if (is_closed) frame.setAttribute("sandbox", "allow-scripts");
+			return frame;
+		});
+		for (const frame of frames) {
+			const answer = new Promise(resolve => addEventListener("message", event => resolve(event.data), { once: true }));
+			document.body.append(frame);
+			equal(await answer, [mistakes.map(x => [false, x[1]]), 0]);
+			frame.remove();
+		}
 	},
 
 	async "transpiler: comments and regular expressions before JSX"({ run, equal }) {
@@ -2160,11 +2174,9 @@ export const cases = {
 		globalThis.log = [];
 		await mount(`import { Component } from "lilact";
 			const Box = ({ children }) => { log.push([Array.isArray(children), children.length]); return typeof children[0] === "function" ? children[0]() : children; };
-			export default () => <div><Box>text</Box><Box>{() => "called"}</Box><form action={e => { e.preventDefault(); log.push(e.type); }}/></div>;`);
+			export default () => <div><Box>text</Box><Box>{() => "called"}</Box></div>;`);
 		equal(log.splice(0), [[true, 1], [true, 1]], "children");
 		equal(root.textContent, "textcalled");
-		root.querySelector("form").requestSubmit();
-		equal(log, ["submit"], "forms");
 		equal(Lilact.createElement("p", { key: "k" }).props.key, "k", "the key in the props");
 	},
 
@@ -2399,13 +2411,23 @@ export const cases = {
 		equal(get("short").value, "xyz");
 	},
 
+	async "forms: an onSubmit that stops the event, and one of a parent"({ mount, root, equal }) {
+		globalThis.log = [];
+		await mount(`const show = name => data => { log.push(name + " " + [...data].join()); };
+			export default () => <><div onSubmit={e => { log.push("parent"); if (e.target.id === "b") e.preventDefault(); }}>
+				<form id="a" action={show("a")}><input name="n" defaultValue="1"/></form><form id="b" action={show("b")}/>
+				<form id="c" action={show("c")} onSubmit={e => { log.push("c"); e.stopPropagation(); }}/><form id="d" action={show("d")} onSubmit={e => { e.stopPropagation(); e.preventDefault(); }}/></div></>;`);
+		for (const form of root.querySelectorAll("form")) form.requestSubmit();
+		equal(log, ["parent", "a n,1", "parent", "c", "c "]);
+	},
+
 	async "forms: the status, and the optimistic state"({ mount, root, settle, equal }) {
 		await mount(`import { useFormStatus, useOptimistic, useState, useActionState, memo } from "lilact";
 			const later = ms => new Promise(resolve => setTimeout(resolve, ms));
 			const Status = memo(() => { const { pending, data } = useFormStatus(); return <i>{pending ? "sending " + data.get("name") : "ready"}</i>; });
 			const Second = () => { const [n, submit] = useActionState(async (n, data) => { await later(200); return n + data.get("name"); }, ""); return <form action={submit}><input name="name" defaultValue="z"/><Status/>{n}</form>; };
 			export default () => { const [list, setList] = useState(["a"]); const [shown, add] = useOptimistic(list, (all, x) => [...all, x + "?"]);
-				return <><form action={async e => { e.preventDefault(); add("b"); await later(200); setList([...list, "b"]); }}><input name="name" defaultValue="y"/><Status/>{shown.join()}</form><Second/><Status/></>; };`);
+				return <><form action={async data => { add(data.get("name").replace("y", "b")); await later(200); setList([...list, "b"]); }}><input name="name" defaultValue="y"/><Status/>{shown.join()}</form><Second/><Status/></>; };`);
 		equal(root.textContent, "readyareadyready");
 		for (const form of root.querySelectorAll("form")) form.requestSubmit();
 		await settle();

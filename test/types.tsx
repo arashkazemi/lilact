@@ -7,6 +7,9 @@ import Lilact, {
 import { createStore } from "redux";
 import { css } from "@emotion/css";
 
+const saved = <form action={async data => { const file: FormDataEntryValue | null = data.get("file"); await file; }}><button formAction="/other"/></form>;
+// @ts-expect-error for tsc only: an action receives the data, and not the event
+const older = <form action={event => { event.preventDefault(); }}/>;
 const boxed: EmotionObject = { color: "red", padding: [4, "1em"], "&:hover": { opacity: 0.5, "& > b": { "--gap": 2 } } };
 const names: string = emotion.cx("a", { b: true, c: undefined }, [emotion.css(boxed, false, emotion.css`color: ${"red"}; ${boxed}`), null], emotion.keyframes({ from: { top: 0 }, to: { top: 5 } }));
 emotion.injectGlobal`body { margin: ${0}; }`;

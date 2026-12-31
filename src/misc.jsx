@@ -145,6 +145,7 @@ export function Profiler({children})
  * @param {Object} props
  * @param {string} [props.mode="visible"] - `visible` or `hidden`.
  * @param {any} props.children - What is shown or hidden.
+ * @param {object} [props.suspense] - Only for `Suspense`, that hides its children in the same way.
  *
  * @example
  * <Activity mode={tab === "form" ? "visible" : "hidden"}><Form/></Activity>
@@ -457,7 +458,7 @@ const isSameChildren = (list, next_list)=>
  *
  * @param source - First object to compare.
  * @param target - Second object to compare.
- * @param ignore - specific property/index to be ignored in comparison.
+ * @param {string} [ignore] - A property, or an index, that isn't compared.
  * @returns True if shallowly equal; otherwise false.
  */
 export const shallowEqual = (source, target, ignore) => {

@@ -107,7 +107,7 @@ export function useId(prefix?: string): string;
 export function useTransition(): [boolean, <T>(callback: () => T | Promise<T>) => Promise<T>];
 export function startTransition(callback: () => void): void;
 export function useDeferredValue<T>(value: T, initial?: T): T;
-export function useActionState<S>(action: (state: S, data: FormData) => S | Promise<S>, initial: S): [S, (event: any) => any, boolean];
+export function useActionState<S, P = FormData>(action: (state: S, payload: P) => S | Promise<S>, initial: S): [S, (payload: P) => void, boolean];
 export function useImperativeHandle<T>(ref: Ref<T> | undefined, create: () => T, dependencies?: Dependencies): void;
 export function useDebugValue<T>(value: T, format?: (value: T) => any): void;
 export function useLocalStorage<T>(key: string | readonly string[], initial: T): [T, Dispatch<SetStateAction<T>>];
@@ -297,6 +297,10 @@ export interface HTMLAttributes<T> {
 	onChange?: (event: ChangeEvent<T>) => any;
 	onInput?: (event: ChangeEvent<T>) => any;
 	onSubmit?: EventHandler<SubmitEvent, T>;
+	/** An address, or a function that receives the `FormData` when the form is submitted. */
+	action?: string | ((data: FormData) => any);
+	/** The same as the `action` of the form, for a button. */
+	formAction?: string | ((data: FormData) => any);
 	onScroll?: EventHandler<Event, T>;
 	onWheel?: EventHandler<WheelEvent, T>;
 	onDragStart?: EventHandler<DragEvent, T>;

@@ -133,6 +133,18 @@ export const rules = {
 		await click("#a");
 	},
 
+	async "forms: a boundary receives the errors of an action"({ draw, root, log, wait, pages }) {
+		class Quiet extends Component { state = {}; static getDerivedStateFromError(error) { return { error }; } render() { return this.state.error ? <i>{this.state.error.message}</i> : this.props.children; } }
+		const fail = async name => { await later(); throw new Error(name); };
+		const Plain = ({ action }) => { const { pending } = useFormStatus(); return <form action={action}><input name="a" defaultValue="1"/>{String(pending)}</form>; };
+		const Kept = () => { const [state, submit] = useActionState(() => fail("kept"), "s"); return <Plain action={submit}/>; };
+		for (const [name, page] of [["now", <Plain action={() => { throw new Error("now"); }}/>], ["late", <Plain action={() => fail("late")}/>], ["kept", <Kept/>]]) {
+			await draw(<Quiet key={name}>{page}</Quiet>);
+			root.querySelector("form").requestSubmit(); await wait(400); log(root.textContent);
+		}
+		pages.keep(1, 3, 5);
+	},
+
 	async "createRoot: the functions for the errors"({ log, wait }) {
 		class Quiet extends Component { state = {}; static getDerivedStateFromError() { return { failed: true }; } componentDidCatch() { log("didCatch"); } render() { return this.state.failed ? "caught" : this.props.children; } }
 		const Bad = ({ at }) => {

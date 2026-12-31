@@ -121,8 +121,8 @@ export function useSelector(selector, equalityFn = (a, b) => a === b)
 /**
  * Higher-order component that connects a component to store state and dispatch.
  *
- * @param mapStateToProps - Maps store state to the wrapped component's props.
- * @param mapDispatchToProps - Maps dispatch (or action creators) to the wrapped component's props.
+ * @param {Function} [mapStateToProps] - Maps store state to the wrapped component's props.
+ * @param {Function|Object} [mapDispatchToProps] - Maps dispatch (or action creators) to the wrapped component's props.
  * @returns A connected component that receives store-derived props.
  */
 export function connect(mapStateToProps, mapDispatchToProps)
