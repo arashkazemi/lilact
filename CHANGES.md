@@ -1,5 +1,11 @@
 # Changes
 
+## 1.5.1
+
+- **`lilact-bundler --hot`** makes a bundle that can replace itself: after a change, only the components of the changed files are new, and what is in the page keeps its state. It has the same rules as [Hot Reload](README.md#in-a-bundle) without a bundler. *App* in `lilact-doc --edit --files` uses it by itself.
+- **`npm create lilact my-app`** makes a small project to begin with.
+- The README begins with an example, and has the sizes of now.
+
 ## 1.5.0
 
 **The components receive the same as in React 19.** These are changes, see [Upgrading](README.md#upgrading) for what to check:

@@ -20,16 +20,53 @@
 
 ---
 
+`Lilact` is React's API in one small file, together with a transpiler for JSX and TypeScript. This is a whole app. Save it as a page and open it, there is nothing to install or build:
+
+```html
+<!doctype html>
+<script type="module" src="https://unpkg.com/lilact/dist/lilact.min.js"></script>
+
+<script type="text/tsx">
+	import { render, useState } from "lilact";
+
+	function Flowers() {
+		const [count, setCount] = useState<number>(3);
+
+		return <button onClick={() => setCount(count + 1)}>
+			{"✿".repeat(count)} One more
+		</button>;
+	}
+
+	render(<Flowers/>, document.body);
+</script>
+```
+
+For a larger project, begin with npm:
+
+```bash
+npm create lilact my-app
+cd my-app
+npm install
+npm run dev
+```
+
+It opens your app beside its code and its documentation, in the browser. What you change is there at once, and the app [keeps its state](#hot-reload).
+
+- **Small.** All of it is around `191kb` minified and `70kb` gzipped. A [bundled project](#without-the-transpiler) can leave out the transpiler and the type checker, and is around `120kb` and `45kb`.
+- **The API that you know.** Its hooks and components work as in React 19, and it is [compared with it](#differences-from-react) in the tests, step by step. Many of the [libraries of React](#libraries-of-react) work too.
+- **More than React.** A router, Redux, styles by `@emotion/css`, transitions, error boundaries and clear [error messages](#errors) are already in it.
+- **Close to the speed of React**, see [Speed](#speed).
+
+It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
+
+---
+
 If you find Lilact useful, please consider sponsoring. Your support funds ongoing maintenance, performance improvements, and new features.  
 [Sponsor me on GitHub](https://github.com/sponsors/arashkazemi)
 
 ---
 
 ## Overview
-
-`Lilact` is a very lightweight implementation of the React API designed to run in the browser. It can be used as a single script that is around `188kb` minified and around `69kb` gzipped and includes its whole API, a transpiler for JSX and TypeScript, and a small type checker. The [bundled projects](#without-the-transpiler) can leave out the last two, and use a version that is around `117kb` minified and `44kb` gzipped. It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
-
-Its speed is close to the speed of React, see [Speed](#speed).
 
 In a Node.js environment, `Lilact` can be incorporated and imported similarly to React, and it can also be used as a static library in other platforms.
 
@@ -104,6 +141,7 @@ npx lilact-bundler --watch --minify --entry client/App.jsx --mode production --n
 | `--name` | `bundle` | The name of the bundle, without `.js`. |
 | `--mode` | `production` | `development` turns on the [debug switch](#debugging) in the bundle. |
 | `--watch` | off | Stays running, and updates the bundle if any file is changed. |
+| `--hot` | off | For writing: the components are replaced in the page and keep their state. See [Hot Reload](#in-a-bundle). |
 | `--minify` | off | Minifies the bundle. |
 | `--split` | off | Puts the shared code, and what is loaded by `import()`, in separate files. |
 | `--runtime` | off | Leaves the transpiler and the type checker out of the bundle. See below. |
@@ -360,6 +398,7 @@ The package has the types of its API, so `tsc` and the editors like VS Code can 
 ```json
 {
   "compilerOptions": {
+    "target": "esnext",
     "strict": true,
     "noEmit": true,
     "jsx": "preserve",
@@ -401,6 +440,25 @@ This works for the `injectGlobal` that is imported from `@emotion/css` in the mo
 If the new code can't be transpiled, or crashes, the last good page remains as it was, and the next successful run updates it.
 
 ---
+
+### In a bundle
+
+With `--hot`, the bundle can replace itself. It has the files of your project as they are, and `Lilact` runs them in the page:
+
+```bash
+npx lilact-bundler --watch --hot --entry src/main.jsx --name app --out public/dist
+```
+
+The button *App* of [`npx lilact-doc --edit --files`](#documentation-of-your-package) takes every change by itself. With your own server, load the bundle once more in the same page after it is changed. Only what is new runs:
+
+```js
+import("/dist/app.js?" + Date.now());
+```
+
+- If a file only exports components, they are replaced, and nothing else runs again. If it also exports something else, like a function or a context, the files that import it run again too. If this goes up to the first file, the page is loaded again. So keep the file with `createRoot` small.
+- If the new code has a mistake, the page stays as it was, and goes on after it is corrected.
+- If files import each other in a circle, they can't be replaced one by one. The bundler tells you, and then the page is loaded again after a change.
+- It is only for writing: the debug switch is on, and the bundle isn't made small. For your site, make it without `--hot`.
 
 ## Pausing a part of the page
 
@@ -555,16 +613,16 @@ The libraries can also be used in a page that has no build step. Tell the browse
 <script type="importmap">
 {
   "imports": {
-    "lilact": "https://unpkg.com/lilact@1.5.0/dist/lilact.min.js",
-    "react": "https://unpkg.com/lilact@1.5.0/dist/lilact.react.min.js",
-    "react-dom": "https://unpkg.com/lilact@1.5.0/dist/lilact.react.min.js",
-    "react-dom/client": "https://unpkg.com/lilact@1.5.0/dist/lilact.react.min.js",
-    "react/jsx-runtime": "https://unpkg.com/lilact@1.5.0/dist/lilact.react.min.js",
+    "lilact": "https://unpkg.com/lilact@1.5.1/dist/lilact.min.js",
+    "react": "https://unpkg.com/lilact@1.5.1/dist/lilact.react.min.js",
+    "react-dom": "https://unpkg.com/lilact@1.5.1/dist/lilact.react.min.js",
+    "react-dom/client": "https://unpkg.com/lilact@1.5.1/dist/lilact.react.min.js",
+    "react/jsx-runtime": "https://unpkg.com/lilact@1.5.1/dist/lilact.react.min.js",
     "@radix-ui/react-dialog": "https://esm.sh/@radix-ui/react-dialog?external=react,react-dom"
   }
 }
 </script>
-<script type="module" src="https://unpkg.com/lilact@1.5.0/dist/lilact.min.js"></script>
+<script type="module" src="https://unpkg.com/lilact@1.5.1/dist/lilact.min.js"></script>
 
 <div id="app"></div>
 <script type="text/tsx">
@@ -655,6 +713,7 @@ A package that uses Lilact has a documentation platform right away. Its command 
 npx lilact-doc          # writes the site into the folder `site`
 npx lilact-doc --watch  # shows it, and makes it again after every change
 npx lilact-doc --edit   # opens it for writing, also the comments of your code
+npx lilact-doc --edit --files   # opens all the files of the project, with your app beside them
 npx lilact-doc --check  # tells what isn't described, or is wrong
 ```
 
@@ -679,7 +738,7 @@ It is a separate package that is only used by this command, so nothing of it get
 | Remove all of them | 9.6 | 8.3 |
 | Draw a tree of 1,800 components with hooks | 15 | 16 |
 | Update all of them | 11 | 13 |
-| Memory of 10,000 rows, in MB | 16 | 23 |
+| Memory of 10,000 rows, in MB | 16 | 21 |
 
 They can change by 10% from one run to another. So the lists are about as fast as in React, and faster when they are reordered. The large trees of components take up to a quarter longer. Use `memo` for the items of long lists, as in React.
 

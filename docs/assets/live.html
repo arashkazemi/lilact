@@ -50,10 +50,11 @@ addEventListener("message", async ({ data, source }) => {
 	const own = ++turn;
 	try {
 		if (has_libraries) await Lilact.require("first.js", { isLazy: true }); // some of them need it as soon as they are loaded
-		if (data.sources && !Lilact.importObjectPaths[name]) { // the package that is documented
+		const is_loaded = Boolean(Lilact.importObjectPaths[name]);
+		if (data.sources && (!is_loaded || data.is_changed)) { // the package that is documented
 			({ sources } = data);
 			is_react = Object.values(sources).some(x => /\bfrom\s*["']react["']/.test(x));
-			await Lilact.require(`/@source/${entry}`, { isLazy: true });
+			await Lilact.require(`/@source/${entry}`, { isLazy: true, forceReload: is_loaded });
 			Lilact.importObjectPaths[name] = Lilact.require(`/@source/${entry}`);
 		}
 		if (own !== turn) return;

@@ -1,6 +1,6 @@
 {
   "name": "lilact",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "A little React runtime for the browser, in one script: JSX and TypeScript without a build step, type checking, hooks, Suspense, hot reload, routing, Redux, transitions and CSS-in-JS. It also runs the libraries that are made for React.",
   "repository": "github:arashkazemi/lilact",
   "homepage": "https://lilact.dev",
@@ -98,7 +98,7 @@
   },
   "dependencies": {
     "esbuild": ">=0.28.1 <1",
-    "lilact-doc": "^0.3.4",
+    "lilact-doc": "^0.3.7",
     "redux": "^5.0.1"
   },
   "exports": {

@@ -1,4 +1,5 @@
 /* Runs the test page headless: node test/run.mjs [--lib <path>] [--only <text>] [--browser chromium|firefox|webkit] */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -118,6 +119,59 @@ async function openPageWithCDN()
 	return { name: "loading: a library of React from a CDN", error: problems.join("; ") };
 }
 
+// A bundle that is made again only changes the components of the page
+async function replaceInPage(is_react)
+{
+	const folder = path.join(project, ".tmp/hot"), page = await browser.newPage(), problems = [];
+	const write = (name, text) => { fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true }); fs.writeFileSync(path.join(folder, name), text); };
+	const bundle = () => execFileSync(process.execPath, [path.join(project, "bin/bundle.cjs"), "--hot", "--entry", "src/main.jsx", "--out", ".", ...is_react ? ["--react"] : []], { cwd: folder, encoding: "utf8", stdio: "pipe" });
+	let loads = 0, text;
+	const change = async (name, code, wanted, is_kept = true) => {
+		write(name, code);
+		const said = bundle(), before = loads;
+		await Promise.all([page.evaluate(x => import(`./bundle.js?${x}`), Math.random()).catch(() => {}), is_kept || page.waitForEvent("load")]);
+		await page.waitForFunction(x => document.querySelector("#app").textContent === x, wanted, { timeout: 5000 }).catch(() => {});
+		text = await page.locator("#app").textContent();
+		if (text !== wanted || loads - before !== (is_kept ? 0 : 1)) problems.push(`${name}: it is "${text}" instead of "${wanted}", and the page was loaded ${loads - before} times`);
+		return said;
+	};
+	const from = is_react ? "react" : "lilact", count = (text, more = "") => `import { useState } from "${from}"; import { sign } from "./sign"; ${more}export function Count() { const [n, set] = useState(0); return <button onClick={() => set(n + 1)}>${text}{n}{sign}</button>; }`;
+	page.on("pageerror", error => problems.push(error.message));
+	page.on("load", () => { loads++; });
+
+	try {
+		fs.rmSync(folder, { recursive: true, force: true });
+		write("index.html", `<!doctype html><div id="app"></div><script type="module" src="bundle.js"></script>`);
+		write("src/main.jsx", `import { createRoot } from "${is_react ? "react-dom/client" : "lilact"}"; import App from "./App"; createRoot(document.getElementById("app")).render(<App/>);`);
+		write("src/App.jsx", `import { Count } from "./parts/Count"; import data from "./data.json"; import "./app.css"; export default () => <>{data.name}: <Count/></>;`);
+		write("src/parts/Count.jsx", count("a"));
+		write("src/parts/sign.ts", `export const sign: string = "!";`);
+		write("src/data.json", `{ "name": "One" }`);
+		write("src/app.css", "button { color: red }");
+		bundle();
+		await page.goto(`http://127.0.0.1:${server.address().port}/.tmp/hot/index.html`);
+		await page.locator("button").click();
+		await page.locator("button").click();
+
+		await change("src/parts/Count.jsx", count("b"), "One: b2!");
+		await change("src/parts/sign.ts", `export const sign: string = "?";`, "One: b2?"); // the ones that use it run again
+		await change("src/parts/Count.jsx", count("c", "nothing(); "), "One: b2?"); // the older one stays
+		if (await page.locator("dialog").count() !== 1) problems.push("The error isn't shown");
+		await change("src/parts/Count.jsx", count("d"), "One: d2?");
+		if (await page.locator("dialog").count()) problems.push("The error is still shown");
+		write("src/parts/Count.jsx", "export const Count = <;");
+		try { bundle(); problems.push("The bundler accepts a mistake"); } catch {}
+		await change("src/parts/Count.jsx", count("e"), "One: e2?");
+		await change("src/data.json", `{ "name": "Two" }`, "Two: e0?", false); // what isn't code is loaded with the page
+		const said = await change("src/parts/sign.ts", `import { Count } from "./Count"; export const sign: string = typeof Count === "function" ? "." : "";`, "Two: e0.", undefined);
+		if (!said.includes("import each other")) problems.push("It doesn't tell that the files import each other");
+	}
+	catch (error) { problems.push(error.message); }
+
+	await page.close();
+	return { name: `lilact-bundler --hot${is_react ? " --react" : ""}: the components are replaced, and keep their state`, error: problems.join("; ") };
+}
+
 const browser = await playwright[options.browser].launch();
 const page = await browser.newPage();
 const query = new URLSearchParams({ lib: options.lib, only: options.only });
@@ -131,6 +185,7 @@ for (const address of [`index.html?${query}`, ...options.only ? [] : ["runtime.h
 if ("the example that loads Lilact from a CDN".includes(options.only)) results.push(await openExample());
 if ("the example that loads a library of React from a CDN".includes(options.only)) results.push(await openLibraryExample());
 if ("loading: a library of React from a CDN".includes(options.only)) results.push(await openPageWithCDN());
+for (const x of [false, true]) if ("lilact-bundler --hot: the components are replaced, and keep their state".includes(options.only)) results.push(await replaceInPage(x));
 results.push(...await compareWithReact(browser, options.only));
 if (options.browser === "chromium") results.push(...await endure(browser, { only: options.only }));
 

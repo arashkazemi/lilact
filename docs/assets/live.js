@@ -88,7 +88,7 @@ function tokenize(code, { keywords, comment, name: own_name, is_jsx, is_command 
 			else if (code[i] === "`") template();
 			else if (text = read(STRING)) add(text, "string");
 			else if (text = read(NUMBER)) add(text, "number");
-			else if (is_jsx && code[i] === "/" && !isAfterValue() && (text = read(REGEX))) add(text, "regex");
+			else if (is_jsx && code[i] === "/" && !isAfterValue() && !/[)\]]$/.test(last()?.text) && (text = read(REGEX))) add(text, "regex");
 			else if (is_jsx && /^<(?:[a-zA-Z][\w.:-]*(?:[\s/>]|$)|>)/.test(code.slice(i, i + 60)) && !isAfterValue() && !/^<\w+(?:,|\s+extends\b|>\s*\()/.test(code.slice(i, i + 60))) element();
 			else if (text = read(own_name ?? NAME)) {
 				const previous = last();
@@ -192,9 +192,9 @@ function makeFrame(id, title) {
 }
 // Safari takes the window whose function is still running for the sender. So nothing can come after "return" here, as such a call ends the function first.
 function tell(target, message) { target?.postMessage(message, "*"); }
-async function run(view, code) {
+async function run(view, code, is_changed = false) {
 	const sources = await loadSources(code);
-	tell(view.contentWindow, { scheme: schemeNow(), code, sources });
+	tell(view.contentWindow, { scheme: schemeNow(), code, sources, is_changed });
 }
 
 const boxes = new Map;
@@ -297,4 +297,9 @@ function tryExample(code, { signal, time = 15000 } = {}) {
 		document.body.append(outer);
 	});
 }
-globalThis.lilactDocLive = { watch, tryExample }; // for the editor
+/** Runs the examples again with the changed code of the package. The components keep their state, if their hooks are the same. */
+function refresh() {
+	package_sources = undefined;
+	for (const { view, input } of boxes.values()) if (view.isConnected) run(view, input.value, true);
+}
+globalThis.lilactDocLive = { watch, tryExample, refresh }; // for the editor

@@ -29,10 +29,12 @@
 
 */
 
+const fs = require("fs");
 const path = require("path");
 const esbuild = require("esbuild");
 
 const { createLilactJsxPlugin } = require("../scripts/esbuild-preprocessor-plugin.cjs");
+const { buildHot } = require("../scripts/hot-bundle.cjs");
 
 
 function parseArgs(argv) {
@@ -42,7 +44,7 @@ function parseArgs(argv) {
 		if (!k || !k.startsWith("--")) continue;
 		const key = k.slice(2);
 
-		if (key === "watch" || key === "minify" || ["split", "runtime", "react"].includes(key)) {
+		if (key === "watch" || key === "minify" || ["split", "runtime", "react", "hot"].includes(key)) {
 			args[key] = true;
 			continue;
 		}
@@ -60,17 +62,18 @@ async function run() {
 
 	if (!userEntry) {
 		console.error(
-			"Usage: lilact-bundler --watch --split --minify --runtime --react --entry ./path/to/entry.js --mode production --out ./dist --name bundle"
+			"Usage: lilact-bundler --watch --hot --split --minify --runtime --react --entry ./path/to/entry.js --mode production --out ./dist --name bundle"
 			);
 		process.exit(1);
 	}
 
 	const name = args.name ?? "bundle";
-	const mode = args.mode ?? "production";
+	const hot = args?.hot === true; // the components are replaced in the page, and keep their state
+	const mode = args.mode ?? (hot ? "development" : "production");
 	const watch = args?.watch === true;
 	const minify = args?.minify === true;
 	const split = args?.split === true;
-	const runtime = args?.runtime === true; // without the transpiler and the type checker
+	const runtime = args?.runtime === true && !hot; // without the transpiler and the type checker
 	const react = args?.react === true; // for the libraries that are made for React
 
 	const userOutDir = args.out
@@ -86,7 +89,7 @@ async function run() {
 		},
 	};
 
-	const ctx = await esbuild.context({
+	const options = {
 		entryPoints: {[name]: userEntry},
 		bundle: true,
 		format: "esm",
@@ -123,7 +126,29 @@ async function run() {
 			createLilactJsxPlugin({ mode, factory: react? "createReactElement" : undefined }),
 			logOnBuildPlugin
 		],
-	});
+	};
+
+	// The usual build tells the mistakes and has the styles. Its script is replaced by the hot one, if everything is right.
+	const hotPlugin = {
+		name: "lilact-hot-bundle",
+		setup(build) {
+			build.onEnd(async ({ errors, metafile, outputFiles }) => {
+				if (errors.length) return;
+				const root = userProjectRoot, entry = path.relative(root, userEntry).split(path.sep).join("/");
+				const result = await buildHot({ metafile, root, entry, name, is_react: react, mode, build: more => esbuild.build({ ...options, splitting: false, inject: [], ...more }) }).catch(x => x);
+				if (result.errors?.length) return { errors: result.errors };
+				if (result instanceof Error) throw result;
+				if (result.circle) console.log(`These files import each other, so the whole page is loaded again after a change: ${result.circle.join(" > ")}`);
+
+				fs.mkdirSync(userOutDir, { recursive: true });
+				for (const x of result.circle ? outputFiles : [...result.outputFiles.filter(x => !/\.css(\.map)?$/.test(x.path)), ...outputFiles.filter(x => /\.css(\.map)?$/.test(x.path))]) {
+					if (!fs.existsSync(x.path) || !fs.readFileSync(x.path).equals(x.contents)) fs.writeFileSync(x.path, x.contents); // only what is changed, as the page looks for that
+				}
+			});
+		},
+	};
+
+	const ctx = await esbuild.context(hot ? { ...options, splitting: false, minify: false, write: false, metafile: true, plugins: [...options.plugins, hotPlugin] } : options);
 
 	const shutdown = async () => {
 		try {
