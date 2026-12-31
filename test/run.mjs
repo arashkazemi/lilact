@@ -80,6 +80,19 @@ async function openLibraryExample()
 	}
 	catch (error) { problems.push(error.message); }
 
+	// react-three-fiber itself is in the tests of the libraries. This only looks at the page.
+	await page.route("https://esm.sh/@react-three/fiber@**", route => route.fulfill({ headers, body: `
+		import { Children, createElement } from "react";
+		export const Canvas = ({ children }) => createElement("div", { id: "scene" }, Children.toArray(children).length), useFrame = () => {};` }));
+	await page.route("https://esm.sh/three@**", route => route.fulfill({ headers, body: `
+		const any = () => new Proxy(function () {}, { get: (_, name) => name === Symbol.toPrimitive ? () => 0 : any(), apply: any, construct: any });
+		export const Color = any(), ExtrudeGeometry = any(), Quaternion = any(), Shape = any(), Vector3 = any();` }));
+	try {
+		await page.goto(`http://127.0.0.1:${server.address().port}/examples/cdn-three.html`);
+		await page.waitForFunction(() => document.querySelector("#scene")?.textContent === "4" && document.querySelector("p")?.textContent.startsWith("130 flowers"), null, { timeout: 5000 });
+	}
+	catch (error) { problems.push(error.message); }
+
 	await page.close();
 	return { name: "the example that loads a library of React from a CDN", error: problems.join("; ") };
 }

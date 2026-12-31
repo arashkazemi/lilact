@@ -17,6 +17,16 @@ const bundle = async (page, options) => (await esbuild.build({
 const throughReact = { alias: { "react": "lilact/react", "react-dom": "lilact/react", "react-dom/server": "lilact/react" } };
 
 // Lilact itself, with its own elements
+// These cases are about what is written in the README as a difference, or what only the libraries need
+const other_rules = [
+	"Children: the keys, and what draws nothing", "elements: their type, key and props", "classes: the older ones, made by functions",
+	"events: the focus reaches the parents, and the updates are made before the next event", "portals: the events reach the parents of the component",
+	"portals: the mouse enters and leaves the parents of the component", "portals: the events of another document", "events: entering an element from the root",
+	"elements: scripts don't run", "classes: one that only has a copy of the members of Component", "elements: the default props, and the attributes that are taken away",
+	"elements: the flags of a custom element, and what is for the browsers without scripts", "portals: what is in them starts over in another element",
+	"the other hooks and components", "events: onSelect tells about every change of the selection", "classes: the props are a new object in every render only with defaultProps",
+];
+
 const plain = { plugins: [createLilactJsxPlugin({ mode: "production" }), {
 	name: "lilact-as-react",
 	setup(build) {
@@ -26,9 +36,10 @@ const plain = { plugins: [createLilactJsxPlugin({ mode: "production" }), {
 			"react-dom/client": `export { createRoot } from "lilact";`,
 			"react-router": `export * from "lilact";`,
 			"./react-libraries.jsx": "export const libraries = {};",
-			"./react-rules.jsx": "export const rules = {};",
+			"react-dom/server": `import { Lilact } from "lilact"; export const renderToStaticMarkup = Lilact.foreign.drawAsText;`,
+			"react/jsx-runtime": `import { createElement } from "lilact"; export const jsx = (type, props, key) => createElement(type, key === undefined ? props : { ...props, key });`,
 		};
-		build.onResolve({ filter: /^(react(-dom)?(\/client)?|react-router|\.\/react-(libraries|rules)\.jsx)$/ }, ({ path }) => ({ path, namespace: "shims" }));
+		build.onResolve({ filter: /^(react(-dom)?(\/client|\/server|\/jsx-runtime)?|react-router|\.\/react-libraries\.jsx)$/ }, ({ path }) => ({ path, namespace: "shims" }));
 		build.onLoad({ filter: /.*/, namespace: "shims" }, ({ path }) => ({ contents: shims[path], resolveDir: folder }));
 	},
 }] };
@@ -101,7 +112,7 @@ export async function compareWithReact(browser, only)
 		}
 	};
 
-	await compare("the same as React", ["react", "plain"], await namesOf("plain"));
+	await compare("the same as React", ["react", "plain"], (await namesOf("plain")).filter(x => !other_rules.includes(x)));
 	await compare("lilact/react", ["react", "lilact"], await namesOf("react"));
 	await compare("lilact/react", ["kits-react", "kits-lilact"], await namesOf("kits-react"));
 

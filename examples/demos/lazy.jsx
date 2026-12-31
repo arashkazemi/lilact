@@ -1,6 +1,6 @@
 import { Suspense, Spinner, lazy, useState } from "lilact";
 
-const Stopwatch = lazy(() => require("./stopwatch.jsx"));
+const Stopwatch = lazy(() => import("./stopwatch.jsx"));
 
 export default function App() {
   const [isOpen, setOpen] = useState(false);

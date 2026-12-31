@@ -273,6 +273,19 @@ export function processImportExports(nodes, jsx, meta, appendix, raiseError)
 		return i;
 	};
 
+	// The files that are asked for by a call. They are loaded from the place of this one.
+	nodes.forEach((node, i)=>{
+		if(node.type!=='token' || nodes[next(i)]?.type!=='parenthesis' || is(next(i,-1),'.') || is(next(i,-1),'function')) return;
+		if(nodes[next(next(i))]?.type==='js') return; // a method with this name
+		const { out: args = [] } = nodes[next(i)];
+
+		if(node.text==='import') {
+			node.text = 'Lilact.importModule';
+			args.unshift({ type: "code", text: 'module, ' });
+		}
+		else if(node.text==='require' && args.length && expressionEnd(args, 0, false)===args.length) args.push({ type: "code", text: ', {requirer:module}' });
+	});
+
 	for(let i=0; i<nodes.length; ) {
 		const node = nodes[i];
 		let end;
@@ -282,10 +295,6 @@ export function processImportExports(nodes, jsx, meta, appendix, raiseError)
 
 			if(node.text==='import') end = processImport(i);
 			else if(node.text==='export') end = processExport(i);
-			else if(node.text==='require' && nodes[next(i)]?.type==='parenthesis' && !is(next(i,-1),'function')) {
-				const args = nodes[next(i)].out ?? [];
-				if(args.length && expressionEnd(args, 0, false)===args.length) args.push({ type: "code", text: ', {requirer:module}' });
-			}
 		}
 
 		if(end===undefined) {

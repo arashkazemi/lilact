@@ -65,7 +65,7 @@ It also includes the amazing `@emotion/css` library to ease working with styles.
 
 For convenience, it already includes components such as:
 
-- `HashRouter`, with `Routes`, `Route`, `Outlet`, `Link` and `NavLink`
+- `HashRouter`, with `Routes`, `Route`, `Outlet`, `Link`, `NavLink`, `Navigate`, and the hooks `useNavigate`, `useLocation`, `useParams`, `useSearchParams` and `useMatch`
 - `ErrorBoundary`
 - `Transition`
 - `CSSTransition`
@@ -80,7 +80,7 @@ and helper components like:
 
 and `useLocalStorage`, that is a `useState` that is saved in the browser.
 
-`Lilact` supports module **hot-reload** and **async (lazy)** loading of components. It also includes an internal timeout implementation that can be paused and resumed at will, and the updates of [a part of the page](#pausing-a-part-of-the-page) can be paused too. `Lilact`’s `Suspense` includes additional features beyond the standard API.
+`Lilact` supports module **hot-reload** and **async (lazy)** loading of components, also in a page without a build step: `lazy(() => import("./page.jsx"))` loads the file and what it imports when it is needed, and transpiles it. It also includes an internal timeout implementation that can be paused and resumed at will, and the updates of [a part of the page](#pausing-a-part-of-the-page) can be paused too. `Lilact`’s `Suspense` includes additional features beyond the standard API.
 
 You can see all available members and methods in the documentation. There is also a list of demos you can view alongside their code at:  
 [Lilact Demo Examples](https://arashkazemi.github.io/lilact/static)
@@ -411,7 +411,7 @@ const resume = Lilact.pauseUpdates(document.querySelector("#preview"));
 resume(); // or Lilact.resumeUpdates(document.querySelector("#preview"));
 ```
 
-The target can be an element, the element of a root, or a component, like what a `ref` receives. To choose it in the page by a click:
+The target can be an element, the element of a root, or a component: what the `ref` of a class receives, or `this` in a function. To choose it in the page by a click:
 
 ```js
 const resume = Lilact.pauseUpdates(await Lilact.getComponentUnderPointer());
@@ -437,7 +437,22 @@ catch (error) {
 }
 ```
 
-If a component crashes while it is rendered, nothing of that render reaches the page. Use `ErrorBoundary` to show something in place of a crashed component. As in React, it doesn't catch the errors of event handlers and timers.
+If a component crashes while it is rendered, nothing of that render reaches the page. Use `ErrorBoundary` to show something in place of a crashed component:
+
+```jsx
+<ErrorBoundary fallback={<p>This page has a problem.</p>} resetKeys={[address]}>
+  <Page address={address}/>
+</ErrorBoundary>
+```
+
+The page is tried again when one of the `resetKeys` changes. If the reader should see the error or try again, give a component to `Fallback` instead, that receives `error` and `reset`. As in React, a boundary doesn't catch the errors of event handlers and timers, but it catches the ones of the actions of forms, and of async transitions.
+
+To send the errors to your server, give a function to the root. `onCaughtError` is for what a boundary has caught, and `onUncaughtError` for the others, that aren't shown or thrown then:
+
+```js
+const send = (error, { componentStack }) => navigator.sendBeacon("/errors", `${error}${componentStack}`);
+createRoot("#app", { onCaughtError: send, onUncaughtError: send }).render(<App/>);
+```
 
 ---
 
@@ -469,10 +484,9 @@ The tests draw the same components with React 19 and with `Lilact`, and compare 
 
 **Elements and props**
 
-- `props.children` is always an array, even if there is one child, or a text, or a function. Use `Children`, or `children[0]` for a function. When a component is given a second child after a list, the items of the list keep their state, while React starts them over.
 - `props.key` can be read, and is also in `element.key`.
-- `Children` leaves out what draws nothing, and doesn't change the keys.
-- A `ref` on a function component without `forwardRef` gets the component instance.
+- `Children` leaves out what draws nothing, and doesn't change the keys. `Children.only` also accepts a list with one child.
+- `forwardRef` isn't needed, as the `ref` is one of the props of a function component. It is there for the older code.
 
 **Rendering**
 
@@ -481,15 +495,13 @@ The tests draw the same components with React 19 and with `Lilact`, and compare 
 - When components that are independent of each other are updated together, the ones that are less deep in the tree are rendered first. In React, it is the order of the page. Their effects run in the same order as in React.
 - `StrictMode` and `Profiler` only draw their children.
 - If a component crashes and no error boundary catches it, the page stays as it was. React empties the root.
-- An error in an async transition is given to what calls it, and not to the error boundary.
 - `<title>`, `<meta>` and `<link>` are moved to the head of the page, but a `<link rel="stylesheet">` or a `<style>` with a `precedence` stays where it is written. A `<script>` with a code in it runs.
 - A page can be 400 components deep, each in the other. In a much deeper one, the browser runs out of stack.
-- In the page, `lazy` loads a file by `require`, like `lazy(() => require("./page.jsx"))`. `import()` is for the code that is bundled.
 
 **Events and forms**
 
 - Events propagate in the DOM tree, also from a portal. The ones that don't propagate in the browser, like `load`, `toggle` and `close`, reach the parents too, as in React.
-- The router has the main parts of React Router, that work in the same way: `HashRouter`, `Routes`, `Route`, `Outlet`, `Link`, `NavLink`, and the hooks. A link to `.` leaves out the slash in the end of the address.
+- The router has the main parts of React Router, that work in the same way: `HashRouter`, `Routes`, `Route`, `Outlet`, `Link`, `NavLink`, `Navigate`, and the hooks `useNavigate`, `useLocation`, `useParams`, `useSearchParams` and `useMatch`. The paths have to be written with the same capital letters. A link to `.` leaves out the slash in the end of the address.
 
 **Hooks**
 
@@ -543,16 +555,16 @@ The libraries can also be used in a page that has no build step. Tell the browse
 <script type="importmap">
 {
   "imports": {
-    "lilact": "https://unpkg.com/lilact@1.4.12/dist/lilact.min.js",
-    "react": "https://unpkg.com/lilact@1.4.12/dist/lilact.react.min.js",
-    "react-dom": "https://unpkg.com/lilact@1.4.12/dist/lilact.react.min.js",
-    "react-dom/client": "https://unpkg.com/lilact@1.4.12/dist/lilact.react.min.js",
-    "react/jsx-runtime": "https://unpkg.com/lilact@1.4.12/dist/lilact.react.min.js",
+    "lilact": "https://unpkg.com/lilact@1.5.0/dist/lilact.min.js",
+    "react": "https://unpkg.com/lilact@1.5.0/dist/lilact.react.min.js",
+    "react-dom": "https://unpkg.com/lilact@1.5.0/dist/lilact.react.min.js",
+    "react-dom/client": "https://unpkg.com/lilact@1.5.0/dist/lilact.react.min.js",
+    "react/jsx-runtime": "https://unpkg.com/lilact@1.5.0/dist/lilact.react.min.js",
     "@radix-ui/react-dialog": "https://esm.sh/@radix-ui/react-dialog?external=react,react-dom"
   }
 }
 </script>
-<script type="module" src="https://unpkg.com/lilact@1.4.12/dist/lilact.min.js"></script>
+<script type="module" src="https://unpkg.com/lilact@1.5.0/dist/lilact.min.js"></script>
 
 <div id="app"></div>
 <script type="text/tsx">
@@ -579,13 +591,13 @@ The libraries can also be used in a page that has no build step. Tell the browse
 </script>
 ```
 
-[`examples/cdn-library.html`](https://github.com/arashkazemi/lilact/blob/HEAD/examples/cdn-library.html) is a complete page that does this.
+[`examples/cdn-library.html`](https://github.com/arashkazemi/lilact/blob/HEAD/examples/cdn-library.html) is a complete page that does this. [`examples/cdn-three.html`](https://github.com/arashkazemi/lilact/blob/HEAD/examples/cdn-three.html) draws [a lilac in 3D](https://arashkazemi.github.io/lilact/static/cdn-three.html) by `react-three-fiber` in the same way.
 
 - The import map should be before all the modules of the page.
 - `lilact` in the import map and the script of the page should have exactly the same address. Otherwise there are two copies of `Lilact`, and the hooks don't work.
 - The CDN shouldn't put its own copy of React in a library. This is what `?external=react,react-dom` does for `esm.sh`. You can also keep the files on your own server.
 - Files that import `react` make the elements of React, as its libraries expect. So do the ones that only import other packages of the import map. In a file that imports `lilact` and not `react`, they are the ones of `Lilact`. Most of the libraries accept them too, but not the ones that change their children, like `asChild` of `Radix UI`.
-- It works for the scripts of the page, the files that they import, and what is loaded by `lazy`. A package that is only added by a [hot reload](#hot-reload) needs a reload of the page.
+- It works for the scripts of the page, the files that they import, and what is loaded by `lazy` and `import()`. A package that is only added by a [hot reload](#hot-reload) needs a reload of the page.
 - A package can have many files. What they import is found from the address of each file, as in the browser: `./../x.jsx` in `https://x.com/lib/yy/y.jsx` is `https://x.com/lib/x.jsx`. The names that they import, like `clsx`, should be in the import map too, except if the CDN replaces them with addresses, as `esm.sh` does. The packages that only have `require()` need a CDN that converts them.
 - An address can also be written in the import itself, as in `import confetti from "https://esm.sh/canvas-confetti"`. A library that needs React still needs the import map, to find the one of `Lilact`.
 - `Lilact.importObjectPaths` and the `resolver` come first. See [Configuration](#configuration).
@@ -654,19 +666,19 @@ It is a separate package that is only used by this command, so nothing of it get
 
 `npm run benchmark` does the same things with React 19 and with `Lilact`, in Chromium. These are the medians in milliseconds, with the layout of the page, on a server with a 2.3 GHz processor. A usual computer is faster, but the ratios are similar.
 
-| | React 19.3 | Lilact 1.4.10 |
+| | React 19.3 | Lilact 1.5.0 |
 | --- | --- | --- |
-| Create 1,000 rows | 27 | 28 |
-| Replace all of them | 32 | 34 |
-| Add 1,000 rows | 30 | 31 |
-| Change every 10th row | 6.9 | 7.2 |
-| Select a row | 0.4 | 0.5 |
-| Swap two rows | 26 | 3.2 |
-| Reverse the rows | 26 | 25 |
-| Remove a row | 2.3 | 2.5 |
-| Remove all of them | 9.9 | 8.8 |
-| Draw a tree of 1,800 components with hooks | 12 | 15 |
-| Update all of them | 9.7 | 12 |
+| Create 1,000 rows | 29 | 28 |
+| Replace all of them | 34 | 33 |
+| Add 1,000 rows | 30 | 32 |
+| Change every 10th row | 7.8 | 7.6 |
+| Select a row | 0.5 | 0.5 |
+| Swap two rows | 28 | 3.3 |
+| Reverse the rows | 27 | 26 |
+| Remove a row | 2.4 | 2.6 |
+| Remove all of them | 9.6 | 8.3 |
+| Draw a tree of 1,800 components with hooks | 15 | 16 |
+| Update all of them | 11 | 13 |
 | Memory of 10,000 rows, in MB | 16 | 23 |
 
 They can change by 10% from one run to another. So the lists are about as fast as in React, and faster when they are reordered. The large trees of components take up to a quarter longer. Use `memo` for the items of long lists, as in React.
@@ -676,6 +688,16 @@ They can change by 10% from one run to another. So the lists are about as fast a
 ## Upgrading
 
 See [CHANGES.md](https://github.com/arashkazemi/lilact/blob/main/CHANGES.md) for what is changed in each version, and what should be checked when upgrading from `0.31`.
+
+`1.5.0` changes what the components receive, to be the same as in React 19:
+
+| | Before | Now |
+| --- | --- | --- |
+| `children` | Always an array | What is written: one child, or an array if there are more. `Children.toArray(children)` gives a list in both. |
+| `ref` of a function component | Received the instance of the component | Is one of the props, for the component to use: `({ ref }) => <input ref={ref}/>` |
+| `useRef()` | Began with `null` | Begins with `undefined`. `useRef(null)` is as before. |
+| An error in an async transition, or in the `action` of a form | Was only given to what calls it | Is given to the error boundary above the component. If there is none, it is as before. |
+| `<Context.Provider>` without a value | Gave the default value | Gives `undefined` |
 
 ---
 

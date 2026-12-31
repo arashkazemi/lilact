@@ -3895,16 +3895,21 @@ function processImportExports(nodes, jsx, meta, appendix, raiseError2) {
     else return;
     return i;
   };
+  nodes.forEach((node2, i) => {
+    if (node2.type !== "token" || nodes[next2(i)]?.type !== "parenthesis" || is(next2(i, -1), ".") || is(next2(i, -1), "function")) return;
+    if (nodes[next2(next2(i))]?.type === "js") return;
+    const { out: args = [] } = nodes[next2(i)];
+    if (node2.text === "import") {
+      node2.text = "Lilact.importModule";
+      args.unshift({ type: "code", text: "module, " });
+    } else if (node2.text === "require" && args.length && expressionEnd(args, 0, false) === args.length) args.push({ type: "code", text: ", {requirer:module}" });
+  });
   for (let i = 0; i < nodes.length; ) {
     const node2 = nodes[i];
     let end;
     if (node2.type === "token" && !is(next2(i, -1), ".")) {
       if (node2.text === "import") end = processImport(i);
       else if (node2.text === "export") end = processExport(i);
-      else if (node2.text === "require" && nodes[next2(i)]?.type === "parenthesis" && !is(next2(i, -1), "function")) {
-        const args = nodes[next2(i)].out ?? [];
-        if (args.length && expressionEnd(args, 0, false) === args.length) args.push({ type: "code", text: ", {requirer:module}" });
-      }
     }
     if (end === void 0) {
       out.push(node2);
@@ -5157,14 +5162,12 @@ __export(symbols_exports, {
   COMPONENT: () => COMPONENT,
   CORE: () => CORE,
   DUE: () => DUE,
-  FORWARDED: () => FORWARDED,
   IDX: () => IDX,
   INTERVAL: () => INTERVAL,
   LAZY: () => LAZY,
   LOCATION: () => LOCATION,
   MEMOIZED: () => MEMOIZED,
   REPEAT: () => REPEAT,
-  SLOTS: () => SLOTS,
   TEXT: () => TEXT
 });
 var [
@@ -5177,8 +5180,6 @@ var [
   MEMOIZED,
   LAZY,
   CLONED_STYLE,
-  SLOTS,
-  FORWARDED,
   DUE,
   REPEAT,
   CLEARED,
@@ -5195,8 +5196,6 @@ var [
   "MEMOIZED",
   "LAZY",
   "CLONED_STYLE",
-  "SLOTS",
-  "FORWARDED",
   "TIMERS:DUE",
   "TIMERS:REPEAT",
   "TIMERS:CLEARED",
@@ -5776,10 +5775,7 @@ var Children = {
   }
 };
 var forwardRef = (render2) => {
-  const forwarded = function(props, ref) {
-    return render2({ ...props, ref: void 0 }, ref);
-  };
-  forwarded[FORWARDED] = true;
+  const forwarded = ({ ref = null, ...props }) => render2(props, ref);
   forwarded.render = render2;
   forwarded.displayName = "Forwarded " + (render2.displayName || render2.name || "Component");
   Object.defineProperty(forwarded, "name", { value: render2.name });
@@ -6034,11 +6030,7 @@ function providerOf(context, core) {
   while (core && core.entity !== context.own_provider) core = core.parent;
   return core;
 }
-function valueOf(context, provider) {
-  if (!provider) return context.default;
-  const { value } = provider.props;
-  return value === void 0 && !provider.is_react ? context.default : value;
-}
+var valueOf = (context, provider) => provider ? provider.props.value : context.default;
 function use(resource) {
   if (resource?.Provider) return useContext(resource);
   if (!isThenable(resource)) throw new Error("use only accepts a promise or a context.");
@@ -6100,7 +6092,7 @@ function useTransition() {
       try {
         return await runTransition(fn);
       } catch (e) {
-        if (!core.is_react || !catchLateError(core, e)) throw e;
+        if (!catchLateError(core, e)) throw e;
       } finally {
         hk2.count--;
         if (hk2.count === 0) {
@@ -6139,7 +6131,6 @@ function useLocalStorage(key, initialValue) {
 }
 function useRef(initialValue) {
   const hk = useHook("useRef");
-  if (!arguments.length) initialValue = null;
   if (isEmpty(hk)) {
     hk.current = initialValue;
   }
@@ -6261,13 +6252,10 @@ function useDeferredValue(value, initialValue) {
   return deferred;
 }
 function useImperativeHandle(ref, factory, deps) {
-  const core = lilact_default.current_component[0];
-  const is_added = !core.entity[FORWARDED] && !core.is_react && (ref === core.own_ref || ref === core.props.ref);
   scheduleEffect("Imperative handle", lilact_default.layout_effects, () => {
     if (!ref) return;
     const value = factory();
-    if (is_added) Object.assign(core.element || core.component, value);
-    else if (typeof ref === "function") {
+    if (typeof ref === "function") {
       const cleanup = ref(value);
       return typeof cleanup === "function" ? cleanup : () => ref(null);
     } else {
@@ -6362,6 +6350,7 @@ __export(errors_exports, {
 // .tmp/src/run.jsx
 var run_exports = {};
 __export(run_exports, {
+  importModule: () => importModule,
   joinPaths: () => joinPaths,
   lazy: () => lazy,
   require: () => require2,
@@ -6515,10 +6504,8 @@ function loadModule(path, options = {}) {
   }
   if (loadAsync) {
     lilact_default[LAZY] = false;
-    if (module.request && !options.forceReload) {
-      return module.request;
-    }
-    return loadAsyncResource(path, module, options);
+    const request = !options.forceReload && module.request || loadAsyncResource(path, module, package_errors.get(name), options);
+    return options.isWhole ? request : request.then((result) => result?.default ?? result);
   }
   const isResolved = lilact_default.resolver?.(path) != null;
   return run(
@@ -6539,13 +6526,9 @@ function sourceOf(path, packageError) {
     throw report(value, path);
   }
   if (request.status >= 200 && request.status < 300) return request.responseText;
-  throw report(
-    new Error(
-      `Unable to load ${path}: HTTP ${request.status || 0}${packageError ? `. It can't be imported as a package either: ${packageError.message}` : ""}`
-    ),
-    path
-  );
+  throw report(notLoaded(path, request.status || 0, packageError), path);
 }
+var notLoaded = (path, status, packageError) => new Error(`Unable to load ${path}: HTTP ${status}${packageError ? `. It can't be imported as a package either: ${packageError.message}` : ""}`);
 var sources = /* @__PURE__ */ new Map();
 function takeSource(path) {
   const source = sources.get(path);
@@ -6612,6 +6595,11 @@ function require2(path, options) {
   const exports = loadModule(path, options);
   if (options.checkExport && !isThenable(exports)) checkExports(path, exports, options);
   return exports ?? (options.checkExport && {});
+}
+async function importModule(requirer, name) {
+  name = String(name);
+  if (!lilact_default.importObjectPaths?.[name] && isPackage(name) && lilact_default.resolver?.(joinPaths(requirer.path, name)) == null) await loadPackage(name);
+  return await loadModule(name, { requirer, isLazy: true, isWhole: true }) ?? {};
 }
 function checkExports(path, exports, { checkExport, requirer }) {
   const names = exports && /^(object|function)$/.test(typeof exports) ? exports : {};
@@ -6746,7 +6734,7 @@ function transpileError(value, module) {
 function getOrCreateModule(path, options = {}) {
   return required_scripts[path] || createModule(path, options);
 }
-function loadAsyncResource(path, module, options = {}) {
+function loadAsyncResource(path, module, packageError, options) {
   let source;
   try {
     const resolved = lilact_default.resolver?.(path);
@@ -6756,12 +6744,7 @@ function loadAsyncResource(path, module, options = {}) {
       } else {
         source = fetch(path).then((response) => {
           if (!response.ok) {
-            throw report(
-              new Error(
-                `Unable to load ${path}: HTTP ${response.status}`
-              ),
-              path
-            );
+            throw report(notLoaded(path, response.status, packageError), path);
           }
           return response.text();
         });
@@ -6782,7 +6765,7 @@ function loadAsyncResource(path, module, options = {}) {
     } finally {
       forgetSources(known);
     }
-  }).then((result) => result?.default ?? result).catch((error2) => {
+  }).catch((error2) => {
     module.error = report(error2, path);
     throw module.error;
   }).finally(() => {
@@ -7313,27 +7296,6 @@ function runEffects(effects) {
   for (const effect of effects) effect.cleanup();
   for (const effect of effects) effect.run();
 }
-function prepareChildren(children) {
-  if (children?.[SLOTS]) return children;
-  if (!Array.isArray(children)) children = children === void 0 ? [] : [children];
-  const prepared = new Array(children.length);
-  let count = 0;
-  let slots;
-  for (let i = 0; i < children.length; i++) {
-    const ch = children[i];
-    if (ch === void 0 || ch === null || typeof ch === "boolean") {
-      slots ??= Array.from({ length: count }, (_, i2) => i2);
-      continue;
-    }
-    slots?.push(i);
-    prepared[count++] = ch;
-  }
-  if (slots) {
-    prepared.length = count;
-    prepared[SLOTS] = slots;
-  }
-  return prepared;
-}
 var tag_keys = /* @__PURE__ */ new Map();
 var function_keys = /* @__PURE__ */ new Map();
 function generateComponentKey(entity) {
@@ -7391,17 +7353,6 @@ var Component = class {
   }
   set props(v) {
     throw new Error("Assigning component props this way is not allowed.");
-  }
-  /**
-  * A reference associated with the component to be used with useRef.
-  * Can be used to expose the component instance or an underlying DOM node.
-  * @type {any}
-  */
-  get ref() {
-    return this[CORE].ref;
-  }
-  set ref(v) {
-    throw new Error("Component ref is immutable.");
   }
   /**
   * A unique identifier for the component instance.
@@ -7539,14 +7490,14 @@ function createComponent2(entity, props, ...children) {
   props = { ...props };
   const key = props.key ?? null;
   props.key ??= generateComponentKey(entity);
-  props.children = prepareChildren(children.length ? children : props.children);
+  if (children.length) props.children = children.length === 1 ? children[0] : children;
   return { entity, type, key, props, [CORE]: null };
 }
 function createRoot(element2, options) {
   let root;
   return {
     render(component) {
-      const props = { children: [component] };
+      const props = { children: component };
       if (!root) {
         root = new RootComponent(element2, props);
         root[CORE].root_options = options;
@@ -7576,7 +7527,7 @@ function drawAsText(children) {
   const lists = ["update_set", "update_cbs", "insertion_effects", "layout_effects", "passive_effects"];
   const kept = lists.map((x) => lilact_default[x]);
   for (const x of lists) lilact_default[x] = /* @__PURE__ */ new Set();
-  const core = new RootComponent(document.createElement("div"), { children: [children] })[CORE];
+  const core = new RootComponent(document.createElement("div"), { children })[CORE];
   try {
     throwAll(renderCores([core]));
     return core.element.innerHTML;
@@ -7595,7 +7546,7 @@ function cloneComponent(component, propsPatch, ...children) {
   if (!component?.entity) throw new Error("Only an element can be cloned.");
   const props = { ...component.props, ...propsPatch };
   if (props.ref === void 0) props.ref = component.props.ref;
-  props.children = prepareChildren(children.length ? children : props.children);
+  if (children.length) props.children = children.length === 1 ? children[0] : children;
   return { ...component, props, key: propsPatch?.key ?? component.key, [CORE]: null };
 }
 var cloneElement = cloneComponent;
@@ -8307,13 +8258,12 @@ var ComponentCore = class _ComponentCore {
   }
   // Renders the component and what is in it, and returns the cores of its children.
   renderChildren(props) {
-    if (typeof this.entity === "function" && !this.entity[FORWARDED] && !this.is_react) this.own_ref = { current: this.element || this.component };
-    const ref = this.entity[FORWARDED] ? props.ref ?? null : this.own_ref;
+    const ref = this.is_react ? void 0 : props.ref ?? null;
     let outlet;
     if (this.hooks !== void 0) {
       outlet = this.is_refreshing ? this.renderWithNewCode(props, ref) : this.renderWithHooks(props, ref);
     } else {
-      outlet = this.component.render(ref);
+      outlet = this.component.render();
     }
     return this.renderOutlet(outlet);
   }
@@ -8384,7 +8334,7 @@ var ComponentCore = class _ComponentCore {
     }
     const cores = this.outlet ?? NOTHING2;
     const picker = takePicker(this, cores);
-    outlet = withoutFragment(outlet, this.is_react);
+    outlet = withoutFragment(outlet);
     this.renderItem(picker, outlet, "", Array.isArray(outlet) ? -1 : 0);
     const next2 = picker.end();
     if (next2 === cores) return cores;
@@ -8406,9 +8356,8 @@ var ComponentCore = class _ComponentCore {
     } else if (typeof item !== "object") this.renderText(picker, item, list, index);
     else if (item[Symbol.iterator]) {
       const items = Array.isArray(item) ? item : [...item];
-      const slots = item[SLOTS];
       const place = index === -1 ? "" : `${list}.${index}`;
-      for (let i = 0; i < items.length; i++) this.renderItem(picker, items[i], place, slots ? slots[i] : i);
+      for (let i = 0; i < items.length; i++) this.renderItem(picker, items[i], place, i);
     } else if (isThenable(item)) this.renderItem(picker, use(item), list, index);
     else {
       const element2 = lilact_default.foreign.adopt?.(item);
@@ -8438,7 +8387,7 @@ var ComponentCore = class _ComponentCore {
     if (isThenable(e) && !entity.catchesPromises) return false;
     const { is_updated } = this;
     const { componentStackLog } = error2;
-    const componentStack = this.is_react ? reactStack(error2) : error2.componentStack;
+    const stack = reactStack(error2), componentStack = this.is_react ? stack : error2.componentStack;
     this.is_updated = false;
     if (this.is_react) error2 = e;
     if (entity?.getDerivedStateFromError) {
@@ -8451,7 +8400,7 @@ var ComponentCore = class _ComponentCore {
       }
       if (state) component.setState(state);
     }
-    if (!isThenable(e)) optionsOf(this)?.onCaughtError?.(e, { componentStack, errorBoundary: component });
+    if (!isThenable(e)) optionsOf(this)?.onCaughtError?.(e, { componentStack: stack, errorBoundary: component });
     component.componentDidCatch?.(error2, this.is_react ? { componentStack } : { componentStack, componentStackLog });
     this.is_recovering = this.is_updated;
     this.is_updated ||= is_updated;
@@ -8516,8 +8465,9 @@ var ComponentCore = class _ComponentCore {
     } else if (children?.cleanup) attempt2(work, () => children.cleanup());
     if (is_removed && (!is_inside || this.is_hoisted)) removeElement(this.element);
   }
+  // The ref of a function component is one of its props, as in React 19. The one of a class receives its instance.
   ownRef() {
-    if (!this.entity[FORWARDED]) return this.is_react ? this.given_ref : this.props.ref;
+    if (!this.hooks) return this.is_react ? this.given_ref : this.props.ref;
   }
   attachRef() {
     const ref = this.ownRef();
@@ -8637,7 +8587,7 @@ var ComponentCore = class _ComponentCore {
       }
       target.reset();
     } catch (e) {
-      if (!this.is_react || !catchLateError(this, e)) throw e;
+      if (!catchLateError(this, e)) throw e;
     }
   }
   // See useFormStatus.
@@ -8989,10 +8939,7 @@ function isHoisted(entity, { itemProp, rel, href, onLoad, onError }) {
   if (isGiven(itemProp)) return false;
   return entity === "title" || entity === "meta" || entity === "link" && Boolean(rel && href) && rel !== "stylesheet" && !onLoad && !onError;
 }
-function withoutFragment(outlet, is_react) {
-  const only = !is_react && Array.isArray(outlet) && outlet.length === 1 && !outlet[SLOTS] ? outlet[0] : outlet;
-  return only?.entity === Fragment2 && only.key === null ? only.props.children : outlet;
-}
+var withoutFragment = (outlet) => outlet?.entity === Fragment2 && outlet.key === null ? outlet.props.children : outlet;
 var NOTHING2 = [];
 function textOf(outlet) {
   if (Array.isArray(outlet)) {
@@ -9075,7 +9022,7 @@ function checkInnerHTML({ dangerouslySetInnerHTML: value, children }) {
   if (typeof value !== "object" || !("__html" in value)) {
     throw new Error("dangerouslySetInnerHTML should be in the form of {__html: ...}.");
   }
-  if (children?.length) {
+  if ([children].flat(Infinity).some((x) => isGiven(x) && typeof x !== "boolean")) {
     throw new Error("dangerouslySetInnerHTML can not be used on an element that has children.");
   }
 }
@@ -9854,19 +9801,24 @@ __export(router_exports, {
   HashRouter: () => HashRouter,
   Link: () => Link,
   NavLink: () => NavLink,
+  Navigate: () => Navigate,
   Outlet: () => Outlet,
   Route: () => Route,
   Routes: () => Routes,
   useLocation: () => useLocation,
+  useMatch: () => useMatch,
   useNavigate: () => useNavigate,
-  useParams: () => useParams
+  useParams: () => useParams,
+  useSearchParams: () => useSearchParams
 });
 var RouterContext = createContext(null);
 var RouteContext = createContext({ params: {}, outlet: null, bases: [], pathname: "" });
-var createURL = (to) => typeof to === "string" ? to : (to.pathname || "") + (to.search || "") + (to.hash || "");
-function resolveTo(to, { bases, pathname }) {
+var withSign = (sign, text) => text && text !== sign ? text.startsWith(sign) ? text : sign + text : "";
+var createURL = (to) => typeof to === "string" ? to : (to.pathname || "") + withSign("?", to.search) + withSign("#", to.hash);
+function resolveTo(to, { bases, pathname }, location2) {
   const url = createURL(to);
   const [, path, rest] = /^([^?#]*)([^]*)$/.exec(url);
+  if (!path && rest && location2) return location2.pathname + rest;
   if (!path || path.startsWith("/")) return url;
   const parts = path.split("/");
   let level = bases.length - 1;
@@ -9948,9 +9900,44 @@ function useNavigate() {
   const ctx = useContext(RouterContext);
   if (!ctx) throw new Error("useNavigate must be used inside a Router");
   const { navigate } = ctx;
-  const route = useRef();
-  route.current = useContext(RouteContext);
-  return useCallback((to, options) => navigate(typeof to === "number" ? to : resolveTo(to, route.current), options), [navigate]);
+  const latest = useRef();
+  latest.current = [useContext(RouteContext), ctx.location];
+  return useCallback((to, options) => navigate(typeof to === "number" ? to : resolveTo(to, ...latest.current), options), [navigate]);
+}
+function Navigate({ to, replace: replace2, state }) {
+  const navigate = useNavigate();
+  const url = createURL(to);
+  useEffect(() => {
+    navigate(url, { replace: replace2, state });
+  }, [navigate, url, replace2, state]);
+  return null;
+}
+function useSearchParams(initial) {
+  const { search } = useLocation();
+  const navigate = useNavigate();
+  const { current } = useRef({ initial, isSet: false });
+  const params = useMemo(() => {
+    const params2 = createSearchParams(search);
+    if (!current.isSet) {
+      const defaults = createSearchParams(current.initial);
+      for (const name of new Set(defaults.keys())) if (!params2.has(name)) for (const value of defaults.getAll(name)) params2.append(name, value);
+    }
+    return params2;
+  }, [search]);
+  current.params = params;
+  const setParams = useCallback((next2, options) => {
+    current.isSet = true;
+    navigate("?" + createSearchParams(typeof next2 === "function" ? next2(new URLSearchParams(current.params)) : next2), options);
+  }, [navigate]);
+  return [params, setParams];
+}
+function createSearchParams(init = "") {
+  const is_object = typeof init === "object" && !(init instanceof URLSearchParams) && !Array.isArray(init);
+  return new URLSearchParams(is_object ? Object.entries(init).flatMap(([name, value]) => [value].flat().map((x) => [name, x])) : init);
+}
+function useMatch(pattern) {
+  const { path, end = true } = typeof pattern === "string" ? { path: pattern } : pattern;
+  return findMatch(path, useLocation().pathname, end);
 }
 function useParams() {
   const ctx = useContext(RouteContext);
@@ -9968,7 +9955,8 @@ function Link({ to, replace: replace2 = false, state, onClick, target, download,
   return createComponent("a", { "href": href, "onClick": handleClick, "target": target, "download": download, "className": className, "style": style, ...rest }, children);
 }
 function useHref(to) {
-  return "#" + (useContext(RouterContext)?.basename ?? "") + resolveTo(to, useContext(RouteContext));
+  const { basename = "", location: location2 } = useContext(RouterContext) ?? {};
+  return "#" + basename + resolveTo(to, useContext(RouteContext), location2);
 }
 function normalizePath(p) {
   if (!p) return "/";
@@ -9991,7 +9979,7 @@ function NavLink({
 }) {
   const navigate = useNavigate();
   const location2 = useLocation();
-  const targetPath = resolveTo(to, useContext(RouteContext)).split(/[?#]/)[0];
+  const targetPath = resolveTo(to, useContext(RouteContext), location2).split(/[?#]/)[0];
   const currentPath = location2.pathname || "/";
   const [current, own] = [currentPath, targetPath].map(normalizePath);
   const isActive = current === own || !end && (current + "/").startsWith(own.replace(/\/$/, "") + "/");
@@ -10008,7 +9996,7 @@ function NavLink({
   }
   return createComponent("a", { "href": href, "onClick": handleClick, "target": target, "download": download, "className": finalClassName, "style": mergedStyle, "aria-current": isActive ? "page" : void 0, ...rest }, typeof children === "function" ? children({ isActive }) : children);
 }
-function compilePath(pattern) {
+function compilePath(pattern, end) {
   const paramNames = [];
   const regexSource = pattern.split("/").filter(Boolean).map((part, i, parts) => {
     if (part === "*" && i === parts.length - 1) return "(?:/(.*))?";
@@ -10018,7 +10006,7 @@ function compilePath(pattern) {
     }
     return "/" + escapeRegExp(part);
   }).join("");
-  return { regex: new RegExp(`^${regexSource}/?$`), paramNames };
+  return { regex: new RegExp(`^${regexSource}${end ? "/?$" : "(?=/|$)"}`), paramNames };
 }
 function listBranches(children, parents = [], paths = []) {
   const base = (paths.at(-1) ?? "").replace(/\/?\*$/, "");
@@ -10043,14 +10031,17 @@ function decode(text = "") {
     return text;
   }
 }
-function matchPath(pattern, pathname) {
-  const { regex, paramNames } = compilePath(pattern);
+var decodePath = (path) => path.split("/").map((x) => decode(x).replaceAll("/", "%2F")).join("/");
+function findMatch(path, pathname, end = true) {
+  const { regex, paramNames } = compilePath(path, end);
   const m = regex.exec(pathname);
   if (!m) return null;
   const params = {};
   paramNames.forEach((n, i) => params[n] = decode(m[i + 1]));
   if (m.length > paramNames.length + 1) params["*"] = decode(m[paramNames.length + 1]);
-  return params;
+  const [matched] = m, rest = path.endsWith("*") ? (m.at(-1) ?? "").length : 0;
+  const base = matched.slice(0, matched.length - rest).replace(/\/+$/, "") || "/";
+  return { params, pathname: decodePath(matched) || "/", pathnameBase: decodePath(base), pattern: { path, end } };
 }
 function scoreOf({ routes, paths }) {
   const parts = paths.at(-1).split("/").filter(Boolean);
@@ -10083,7 +10074,7 @@ function Routes({ children }) {
   const branches = listBranches(children);
   branches.sort((a, b) => scoreOf(b) - scoreOf(a));
   for (const { routes, paths } of branches) {
-    const matches = paths.map((path) => matchPath(path, pathname));
+    const matches = paths.map((path) => findMatch(path, pathname)?.params);
     if (!matches.at(-1)) continue;
     const params = Object.assign({}, parent.params, ...matches);
     const own = basesOf(routes, location2.pathname, base);
@@ -10146,12 +10137,16 @@ var ErrorBoundary = class extends Component {
       console.error("onError threw", e);
     }
   }
+  componentDidUpdate({ resetKeys }, { hasError }) {
+    if (hasError && this.state.hasError && !shallowEqual(resetKeys ?? [], this.props.resetKeys ?? [])) this.reset();
+  }
   reset = () => this.setState({ hasError: false, error: null });
   render() {
-    const { Fallback, children } = this.props;
-    if (this.state.hasError && !Fallback) throw this.state.error;
-    if (this.state.hasError) return createComponent(Fallback, { "error": this.state.error, "reset": this.reset });
-    return children;
+    const { Fallback, fallback, children } = this.props;
+    if (!this.state.hasError) return children;
+    if (Fallback) return createComponent(Fallback, { "error": this.state.error, "reset": this.reset });
+    if (fallback === void 0) throw this.state.error;
+    return fallback;
   }
 };
 var Suspense = class extends Component {
@@ -10498,8 +10493,9 @@ var SplitPane = forwardRef(function SplitPane2({
     ...secondPaneStyle || {}
   };
   const computedSplitterStyle = {
-    background: "rgba(0,0,0,0.08)",
-    boxShadow: "inset 0 0 2px rgba(0,0,0,0.25)",
+    background: "rgba(127,127,127,0.3)",
+    // on light and dark pages
+    boxShadow: "inset 0 0 2px rgba(127,127,127,0.6)",
     zIndex: 1e6,
     position: "absolute",
     cursor: internalMode === "horizontal" ? "col-resize" : "row-resize",
@@ -10605,7 +10601,7 @@ var clamp = function(v, min, max, size, splitterSize) {
 
 // .tmp/src/lilact.jsx
 var Lilact2 = {
-  VERSION: "1.4.12",
+  VERSION: "1.5.0",
   // it is replaced by the one of package.json, see build.mjs
   // Configuration
   // Shows the errors that are not caught in a dialog, and checks the PropTypes and the types of TypeScript. It can be changed at any time. It is on
@@ -10681,7 +10677,6 @@ export {
   DUE,
   DragHandle,
   ErrorBoundary,
-  FORWARDED,
   Fragment2 as Fragment,
   HOOKS_CHANGED,
   HTMLComponent,
@@ -10694,6 +10689,7 @@ export {
   Link,
   MEMOIZED,
   NavLink,
+  Navigate,
   Outlet,
   Portal,
   Profiler,
@@ -10704,7 +10700,6 @@ export {
   RootComponent,
   Route,
   Routes,
-  SLOTS,
   Spinner,
   SplitPane,
   StrictMode,
@@ -10756,6 +10751,7 @@ export {
   globalErrorHandler,
   grabTimers,
   id_num,
+  importModule,
   insertion_effects,
   isAsync,
   isBeforeChange,
@@ -10829,12 +10825,14 @@ export {
   useLayoutEffect,
   useLocalStorage,
   useLocation,
+  useMatch,
   useMemo,
   useNavigate,
   useOptimistic,
   useParams,
   useReducer,
   useRef,
+  useSearchParams,
   useSelector,
   useState,
   useStore,

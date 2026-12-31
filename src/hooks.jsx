@@ -51,7 +51,7 @@ import { isEmpty, isThenable, shallowEqual } from "./misc.jsx"
 import { onRollBack, catchLateError, markPath } from "./core.jsx"
 
 import { ScheduledEffect, scheduleEffects } from "./effects.jsx"
-import { CORE, FORWARDED } from "./symbols.jsx"
+import { CORE } from "./symbols.jsx"
 
 
 /** @ignore It is thrown when the code of a component is replaced, and its hooks aren't the same anymore. See core.jsx. */
@@ -181,7 +181,7 @@ export function useCallback(callback, deps)
 /**
  * Creates a context object for sharing a value through the component tree.
  *
- * @param {any} [defaultValue] - The value when there is no `Provider` above the component.
+ * @param {any} [defaultValue] - The value when there is no `Provider` above the component. It isn't for a `Provider` without a `value`.
  * @returns {Object} A context object. Its `Provider` component receives the `value`. Its `Consumer` component receives a
  * function as its child, that is called with the current value. It is for the class components, and the others can use
  * {@link useContext}.
@@ -260,13 +260,7 @@ function providerOf(context, core)
 	return core;
 }
 
-function valueOf(context, provider)
-{
-	if(!provider) return context.default;
-
-	const { value } = provider.props;
-	return value===undefined && !provider.is_react? context.default : value;
-}
+const valueOf = (context, provider)=>provider? provider.props.value : context.default;
 
 /**
  * Reads a promise or a context. Unlike the hooks, it can also be called in conditions and loops.
@@ -395,7 +389,7 @@ export function useTransition()
 			try {
 				return await runTransition(fn);
 			} catch(e) {
-				if(!core.is_react || !catchLateError(core, e)) throw e;
+				if(!catchLateError(core, e)) throw e;
 			} finally {
 				hk.count--;
 
@@ -457,7 +451,7 @@ export function useLocalStorage(key, initialValue)
  * Creates an object that stays the same in all the renders. Changing it doesn't render the component. If it is given to
  * the `ref` of an element, its `current` is the DOM element while the element is in the page, and `null` after that.
  *
- * @param {any} [initialValue=null] - Initial value of `current`.
+ * @param {any} [initialValue] - Initial value of `current`.
  * @returns {Object} Ref object with `current`.
  *
  * @example
@@ -468,8 +462,6 @@ export function useLocalStorage(key, initialValue)
 export function useRef(initialValue)
 {
 	const hk = useHook("useRef");
-	if(!arguments.length) initialValue = null;
-
 	if( isEmpty(hk) ) {
 		hk.current = initialValue;
 	}
@@ -725,14 +717,11 @@ export function useDeferredValue(value, initialValue)
 }
 
 /**
- * Customizes the value that is exposed to the parent when it uses a `ref` on a component created with
- * {@link misc.forwardRef}. The value is given to the `ref` after the component is drawn and before the effects run,
+ * Customizes the value that is exposed to the parent when it gives a `ref` to a component. The value is given to the `ref` after the component is drawn and before the effects run,
  * and it is replaced by `null` when the component is unmounted.
  *
- * Without {@link misc.forwardRef}, the parent gets the component itself, and the value is added to it.
- *
  * @param {Ref<any>} ref
- *   The ref that was received in your component as the second argument. It can be an object, a function, or `null`.
+ *   The ref that was received in the props of your component. It can be an object, a function, or `null`.
  * @param {function(): any} factory
  *   Function that returns the value to expose to the parent. Commonly an object with methods.
  * @param {Array<any>} [deps]
@@ -740,26 +729,20 @@ export function useDeferredValue(value, initialValue)
  * @returns {void}
  *
  * @example
- * const Field = forwardRef((props, ref) => {
+ * const Field = ({ ref }) => {
  *   const input = useRef(null);
  *   useImperativeHandle(ref, () => ({ clear() { input.current.value = ""; } }), []);
  *   return <input ref={input}/>;
- * });
+ * };
  */
 export function useImperativeHandle(ref, factory, deps)
 {
-	const core = Lilact.current_component[0];
-
-	// Without forwardRef the parent gets the component itself, so the value is added to it
-	const is_added = !core.entity[FORWARDED] && !core.is_react && (ref===core.own_ref || ref===core.props.ref);
-
 	scheduleEffect("Imperative handle", Lilact.layout_effects, ()=>{
 		if(!ref) return;
 
 		const value = factory();
 
-		if(is_added) Object.assign(core.element || core.component, value);
-		else if(typeof(ref)==='function') {
+		if(typeof(ref)==='function') {
 			const cleanup = ref(value);
 			return typeof(cleanup)==='function'? cleanup : ()=>ref(null);
 		}

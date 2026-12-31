@@ -1,5 +1,30 @@
 # Changes
 
+## 1.5.0
+
+**The components receive the same as in React 19.** These are changes, see [Upgrading](README.md#upgrading) for what to check:
+
+- `children` is what is written: one child as it is, and an array only if there are more. So a function as the only child can be called by `children(value)`. It was always an array.
+- The `ref` of a function component is one of its props, so `({ ref }) => <input ref={ref}/>` works without `forwardRef`. The parent received the instance of the component before.
+- `useRef()` without a value begins with `undefined`. It was `null`.
+- An error boundary receives the errors of the async transitions and of the actions of the forms. If there is none, the caller receives them as before.
+- A `Provider` without a value gives `undefined`, and not the default value of the context.
+
+**New**
+
+- `import()` works in the page, like `lazy(() => import("./page.jsx"))`. It loads and transpiles the file and what it imports. It also loads styles, packages of the import map, and addresses of a CDN.
+- The router has `Navigate`, `useSearchParams` and `useMatch`. A link like `?page=2` or `#part` stays on its page, and went to `/` before.
+- `ErrorBoundary` accepts an element as its `fallback`, and tries again when one of its `resetKeys` changes.
+- `onCaughtError` and `onUncaughtError` of `createRoot` are documented, and receive the component stack as a text. They already worked, but the documentation said that they are only for `lilact/react`.
+- [An example](https://arashkazemi.github.io/lilact/static/cdn-three.html) in 3D, that loads `react-three-fiber` from a CDN.
+
+**Others**
+
+- A class can have a member with the name `ref`, like `this.ref = createRef()`. It was an error.
+- `require("./x.jsx")` in an `export const` is found from the place of its file.
+- The splitter of `SplitPane` can be seen on dark pages too. Its color was a transparent black.
+- Lilact itself is compared with React in 15 more cases. Most of them were only for `lilact/react` until now, as Lilact had other rules for them.
+
 ## 1.4.12
 
 **The action of a form works as in React 19**

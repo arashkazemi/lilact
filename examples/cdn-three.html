@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<title>Lilac in 3D</title>
+
+	<!--
+		react-three-fiber, that draws three.js by components, in a page that has nothing to install or build. Its React is Lilact.
+		"?external" keeps React and three.js out of its file, so they are the ones of this import map.
+	-->
+	<script type="importmap">
+	{
+		"imports": {
+			"lilact": "https://unpkg.com/lilact@1.5.0/dist/lilact.min.js",
+			"react": "https://unpkg.com/lilact@1.5.0/dist/lilact.react.min.js",
+			"react-dom": "https://unpkg.com/lilact@1.5.0/dist/lilact.react.min.js",
+			"react-dom/client": "https://unpkg.com/lilact@1.5.0/dist/lilact.react.min.js",
+			"react/jsx-runtime": "https://unpkg.com/lilact@1.5.0/dist/lilact.react.min.js",
+			"three": "https://esm.sh/three@0.188.0",
+			"@react-three/fiber": "https://esm.sh/@react-three/fiber@9.8.2?external=react,react-dom,three"
+		}
+	}
+	</script>
+	<script type="module" src="https://unpkg.com/lilact@1.5.0/dist/lilact.min.js"></script>
+
+	<style>
+		body { margin: 0; background: #121314; color: #f5f5f5; font: 17px/1.5 ui-serif, Georgia, serif }
+		main { display: grid; grid-template-rows: 1fr auto; height: 100dvh }
+		.scene { min-height: 0 }
+		footer { display: grid; gap: 14px; justify-items: center; padding: 0 24px 32px }
+		p { margin: 0; text-align: center; text-wrap: balance }
+		output { color: #c4b0f0; font-variant-numeric: tabular-nums }
+		button { padding: 7px 26px; border: 1px solid #c4b0f057; border-radius: 99px; background: repeating-linear-gradient(-45deg, #c4b0f030 0 1px, #c4b0f012 1px 5px); color: inherit; font: inherit; cursor: pointer }
+		button:hover:enabled { border-color: #c4b0f0 }
+		button:disabled { opacity: 0.4; cursor: default }
+		:focus-visible { outline: 2px solid #c4b0f0; outline-offset: 3px }
+	</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="text/tsx">
+	import { useRef, useState } from "react";
+	import { createRoot } from "react-dom/client";
+	import { Canvas, useFrame } from "@react-three/fiber";
+	import { Color, ExtrudeGeometry, Quaternion, Shape, Vector3 } from "three";
+
+	type FlowerProps = { index: number; isPicked: boolean; onPick: () => void };
+
+	const COUNT = 130, SIZE = 0.2;
+	const isStill = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+	// The icon of Lilact: a petal is a circle with a corner, and there are four of them
+	const petals = [0, 1, 2, 3].map(i => {
+		const turn = i * Math.PI / 2, at = (x: number, y: number): [number, number] => [x * Math.cos(turn) - y * Math.sin(turn), x * Math.sin(turn) + y * Math.cos(turn)];
+		return new Shape().moveTo(...at(0, 0.09)).lineTo(...at(0.297, 0.387)).absarc(...at(0, 0.684), 0.42, turn - Math.PI / 4, turn + Math.PI * 5 / 4, false);
+	});
+	const flower = new ExtrudeGeometry(petals, { depth: 0.06, bevelSize: 0.03, bevelThickness: 0.08, bevelSegments: 3, curveSegments: 10 });
+
+	// Every flower turns by the golden angle from the one before it. There is more room for them at the bottom.
+	function placeOf(index: number) {
+		const height = index / (COUNT - 1), width = 1.25 * Math.sqrt(1 - height) * (0.55 + 0.45 * Math.min(1, height * 6)), turn = index * 2.39996;
+		const out = new Vector3(Math.cos(turn), 0.15 + height * 1.4, Math.sin(turn)).normalize();
+		return {
+			position: new Vector3(Math.cos(turn) * width, height * 3.6 - 1.7, Math.sin(turn) * width),
+			quaternion: new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), out),
+			color: new Color().setHSL(0.75 + 0.025 * Math.sin(index * 7), 0.55, 0.42 + 0.34 * height ** 1.5),
+		};
+	}
+	const places = Array.from({ length: COUNT }, (_, i) => placeOf(i));
+
+	function Flower({ index, isPicked, onPick }: FlowerProps) {
+		const mesh = useRef(null);
+		const fall = useRef(0);
+		const [isOver, setOver] = useState<boolean>(false);
+		const { position, quaternion, color } = places[index];
+
+		useFrame((_, passed) => {
+			const { current } = mesh, time = Math.min(passed, 0.05);
+			fall.current = isPicked ? fall.current + time : 0;
+			const size = isPicked ? Math.max(0, 1 - fall.current * 0.7) : isOver ? 1.5 : 1;
+
+			current.scale.setScalar(isStill ? size * SIZE : current.scale.x + (size * SIZE - current.scale.x) * Math.min(1, time * 9));
+			current.position.copy(position);
+			current.position.x += Math.sin(fall.current * 5 + index) * fall.current * 0.2;
+			current.position.y -= fall.current ** 2 * 1.8;
+			if (isPicked) current.rotateZ(time * 3); else current.quaternion.copy(quaternion);
+			current.visible = !isPicked || size > 0;
+		});
+
+		return (
+			<mesh ref={mesh} geometry={flower} scale={0.001}
+				onClick={event => { event.stopPropagation(); onPick(); }}
+				onPointerOver={event => { event.stopPropagation(); setOver(true); }}
+				onPointerOut={() => setOver(false)}>
+				<meshStandardMaterial color={isOver ? "white" : color} roughness={0.55}/>
+			</mesh>
+		);
+	}
+
+	function Lilac({ children }) {
+		const group = useRef(null);
+
+		useFrame(({ pointer }, passed) => { // it follows the pointer
+			const { rotation } = group.current, speed = Math.min(1, passed * 3);
+			rotation.y += (pointer.x * 1.4 - rotation.y) * speed;
+			rotation.x += (0.25 - pointer.y * 0.4 - rotation.x) * speed;
+		});
+
+		return (
+			<group ref={group}>
+				{children}
+				<mesh position={[0, -1.9, 0]}>
+					<cylinderGeometry args={[0.05, 0.08, 1.9, 12]}/>
+					<meshStandardMaterial color="#6d8a5a" roughness={0.8}/>
+				</mesh>
+			</group>
+		);
+	}
+
+	function App() {
+		const [picked, setPicked] = useState<number[]>([]);
+
+		return (
+			<main>
+				<div className="scene">
+					<Canvas camera={{ position: [0, 0.2, 6.4], fov: 45 }}>
+						<ambientLight intensity={0.9}/>
+						<directionalLight position={[3, 5, 6]} intensity={2.4}/>
+						<directionalLight position={[-6, -2, 2]} intensity={1.2} color="#c4b0f0"/>
+						<Lilac>
+							{places.map((_, i) => <Flower key={i} index={i} isPicked={picked.includes(i)} onPick={() => setPicked(list => [...list, i])}/>)}
+						</Lilac>
+					</Canvas>
+				</div>
+				<footer>
+					<p><output>{COUNT - picked.length}</output> flowers. Press one to pick it.</p>
+					<button disabled={!picked.length} onClick={() => setPicked([])}>Bloom again</button>
+				</footer>
+			</main>
+		);
+	}
+
+	createRoot(document.getElementById("app")!).render(<App/>);
+</script>
+</body>
+</html>

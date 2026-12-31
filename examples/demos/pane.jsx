@@ -21,7 +21,6 @@ export default function App() {
           min={0.2}
           max={0.8}
           splitterSize={8}
-          splitterStyle={{ background: "#242728" }}
           onSizeChange={setPosition}
         >
           <div style={{ padding: 16 }}>first</div>

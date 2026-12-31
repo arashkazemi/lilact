@@ -281,6 +281,12 @@ export const cases = {
 		equal(root.innerHTML, "<p>two</p>");
 	},
 
+	async "a ref without a value"({ mount, equal }) {
+		await mount(`import { useRef } from "lilact";
+			export default function App() { globalThis.refs = [useRef(), useRef(null), useRef(0)].map(x => x.current); return null; }`);
+		equal(refs.map(String).join(), "undefined,null,0");
+	},
+
 	async "13. a new key does not clear the ref"({ mount, root, equal, settle }) {
 		await mount(`${state}
 			import { useRef } from "lilact";
@@ -1175,9 +1181,9 @@ export const cases = {
 			const C = createContext(0);
 			const Deep = memo(() => { const [n, setN] = useState(0); globalThis.setDeep = setN; const c = useContext(C);
 				useEffect(() => { globalThis.log.push(n); }, [n]); return <i>${mark}{n}/{c}</i>; });
-			const Part = ({ n }) => { const [own, setOwn] = useState(0); globalThis.setOwn = setOwn; return <><b>{n}:{own}</b><div><p><Deep/></p></div></>; };
+			function Part({ n }) { const [own, setOwn] = useState(0); Object.assign(globalThis, { setOwn, part: this }); return <><b>{n}:{own}</b><div><p><Deep/></p></div></>; }
 			export default function App() { const [n, setN] = useState(0); const [on, setOn] = useState(true); Object.assign(globalThis, { setApp: setN, setOn });
-				return <C.Provider value={n}><u>{n}</u>{on && <Part n={n} ref={x => { if (x) globalThis.part = x; }}/>}<s>{n}</s></C.Provider>; }`;
+				return <C.Provider value={n}><u>{n}</u>{on && <Part n={n}/>}<s>{n}</s></C.Provider>; }`;
 		globalThis.log = [];
 		await mount(app());
 		const text = () => root.textContent;
@@ -1634,9 +1640,9 @@ export const cases = {
 		equal(calls, [], "removed");
 	},
 
-	async "hooks: useRef keeps undefined, and useDebugValue logs only if the debug switch is on"({ Lilact, run, mount, equal }) {
+	async "hooks: useRef begins with undefined, and useDebugValue logs only if the debug switch is on"({ Lilact, run, mount, equal }) {
 		await mount(`import { useRef } from "lilact"; export default () => { globalThis.refs = [useRef().current, useRef(undefined).current, useRef(0).current]; return null; };`);
-		equal([refs[0] === null, refs[1] === undefined, refs[2]], [true, true, 0]);
+		equal([refs[0] === undefined, refs[1] === undefined, refs[2]], [true, true, 0]);
 		const { log } = console;
 		const logs = [];
 		console.log = x => logs.push(x);
@@ -2170,14 +2176,55 @@ export const cases = {
 		} finally { Object.assign(console, { error, warn }); }
 	},
 
-	async "the differences from React that are in the README"({ Lilact, mount, root, equal }) {
-		globalThis.log = [];
-		await mount(`import { Component } from "lilact";
-			const Box = ({ children }) => { log.push([Array.isArray(children), children.length]); return typeof children[0] === "function" ? children[0]() : children; };
-			export default () => <div><Box>text</Box><Box>{() => "called"}</Box></div>;`);
-		equal(log.splice(0), [[true, 1], [true, 1]], "children");
-		equal(root.textContent, "textcalled");
+	"the differences from React that are in the README"({ Lilact, equal }) {
 		equal(Lilact.createElement("p", { key: "k" }).props.key, "k", "the key in the props");
+	},
+
+	async "ErrorBoundary: a simple fallback, and the keys that try again"({ mount, root, settle, equal }) {
+		await mount(`import { ErrorBoundary, useState } from "lilact";
+			globalThis.fail = true; globalThis.tries = 0;
+			const Bad = () => { tries++; if (fail) throw new Error("x"); return <b>fine</b>; };
+			export default () => { const [n, setN] = useState(0); globalThis.setN = setN;
+				return <ErrorBoundary Fallback={() => "outer"}><ErrorBoundary fallback={<i>simple</i>} resetKeys={[n > 1]}><Bad/></ErrorBoundary><ErrorBoundary fallback={null}><Bad/></ErrorBoundary></ErrorBoundary>; };`);
+		equal(root.innerHTML, "<i>simple</i>");
+		tries = 0; fail = false;
+		setN(1); await settle(); equal([root.innerHTML, tries], ["<i>simple</i>", 0], "the same keys");
+		fail = true; setN(2); await settle(); equal([root.innerHTML, tries], ["<i>simple</i>", 1], "it fails again");
+		fail = false; setN(3); await settle(); equal([root.innerHTML, tries], ["<i>simple</i>", 1], "the same keys again");
+		setN(0); await settle(); equal(root.innerHTML, "<b>fine</b>");
+	},
+
+	async "refs: a function component receives it, and can give something else"({ mount, root, equal }) {
+		await mount(`import { Component, createRef, memo, lazy, useImperativeHandle, useRef } from "lilact";
+			const Field = ({ ref, name }) => <input ref={ref} name={name}/>, Kept = memo(Field), Later = lazy(() => Field);
+			const Handle = ({ ref }) => { useImperativeHandle(ref, () => ({ five: 5 }), []); return null; };
+			const Second = (props, ref) => { useImperativeHandle(ref, () => ({ six: 6 }), []); return null; };
+			const Unused = () => <b/>;
+			class Old extends Component { constructor(props) { super(props); this.ref = createRef(); globalThis.old = this; } render() { return <p ref={this.ref}/>; } }
+			export default () => { const refs = globalThis.refs = Array.from({ length: 7 }, () => useRef());
+				return <><Field ref={refs[0]} name="a"/><Kept ref={refs[1]} name="b"/><Later ref={refs[2]} name="c"/><Handle ref={refs[3]}/><Second ref={refs[4]}/><Unused ref={refs[5]}/><Old ref={refs[6]}/></>; };`);
+		equal([refs.slice(0, 3).map(x => x.current.name).join(), refs[3].current.five, refs[4].current.six, refs[5].current, refs[6].current === old, old.ref.current === root.querySelector("p")], ["a,b,c", 5, 6, undefined, true, true]);
+	},
+
+	async "import() in the page: files, styles, styles of a package, and their errors"({ mount, run, files, root, settle, equal, errors }) {
+		Object.assign(files, {
+			"parts/page.jsx": `import { word } from "./word.ts"; export default () => <b>{word}</b>; export const five = 5;`,
+			"parts/word.ts": `export const word: string = "loaded";`,
+			"parts/p.css": "b { color: rgb(1, 2, 3) }",
+		});
+		await mount(`import { lazy, Suspense } from "lilact";
+			const Page = lazy(() => import("./parts/page.jsx"));
+			export const load = async (name, x = { import(y) { return y; } }) => [x.import(1), await import("./parts/" + name)][1];
+			export default () => <Suspense fallback="wait"><Page/></Suspense>;
+			globalThis.load = load;`);
+		await settle(); await new Promise(done => setTimeout(done, 100)); await settle();
+		equal(root.innerHTML, "<b>loaded</b>");
+		const page = await load("page.jsx");
+		equal([page.five, typeof page.default, page === await load("page.jsx"), Object.keys(await load("p.css"))], [5, "function", true, []], "the whole module");
+		equal(getComputedStyle(root.querySelector("b")).color, "rgb(1, 2, 3)");
+		const { default: Lilact, useState } = await run(`export const all = import("lilact");`, "own.jsx").all;
+		equal([typeof Lilact.render, typeof useState], ["function", "function"], "what is already there");
+		equal((await load("none.jsx").catch(e => e.message)).includes("parts/none.jsx"), true, "a file that is missing");
 	},
 
 	async "imports: a name that isn't exported"({ mount, run, files, equal, errors }) {
@@ -2514,9 +2561,9 @@ export const cases = {
 	async "children: the texts and numbers are given as they are"({ mount, root, equal }) {
 		globalThis.seen = [];
 		await mount(`import { Children } from "lilact";
-			const Box = ({ children }) => { seen.push(children.map(x => typeof x), Children.toArray(children).length); return <p>{children}{children[0]}</p>; };
+			const Box = ({ children }) => { seen.push(children.map(x => x === null ? "null" : typeof x), Children.toArray(children).length); return <p>{children}{children[0]}</p>; };
 			export default () => <Box>a{5}{10n}{null}{["b", 6]}<b/></Box>;`);
-		equal([seen, root.innerHTML], [[["string", "number", "bigint", "object", "object"], 6], "<p>a510b6<b></b>a</p>"]);
+		equal([seen, root.innerHTML], [[["string", "number", "bigint", "null", "object", "object"], 6], "<p>a510b6<b></b>a</p>"]);
 	},
 
 	async "findDOMNode: any component, and the ones that draw nothing"({ Lilact, mount, root, equal }) {

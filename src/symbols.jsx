@@ -38,8 +38,6 @@ export const [
 				MEMOIZED,
 				LAZY,
 				CLONED_STYLE,
-				SLOTS,
-				FORWARDED,
 
 				DUE,
 				REPEAT,
@@ -51,7 +49,7 @@ export const [
 			[
 				'LOCATION',
 
-				'CORE', 'COMPONENT', 'TEXT', 'IDX', 'CHILD_CLASS_ADDENDUM', 'MEMOIZED', 'LAZY', 'CLONED_STYLE', 'SLOTS', 'FORWARDED',
+				'CORE', 'COMPONENT', 'TEXT', 'IDX', 'CHILD_CLASS_ADDENDUM', 'MEMOIZED', 'LAZY', 'CLONED_STYLE',
 
 				'TIMERS:DUE', 'TIMERS:REPEAT', 'TIMERS:CLEARED', 'TIMERS:INTERVAL', 'TIMERS:CALLBACK', 'TIMERS:ARGS'
 			].map(x=>Symbol.for(`LILACT:${x}`));

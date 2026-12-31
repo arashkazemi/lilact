@@ -49,7 +49,7 @@
 import Lilact from './lilact.jsx';
 import { ComponentCore, ElementCore, ROOT_ENTITY, inTreeOrder, markPath, renderCores, rootOf, throwAll } from './core.jsx';
 
-import { CORE, COMPONENT, MEMOIZED, SLOTS } from "./symbols.jsx"
+import { CORE, COMPONENT, MEMOIZED } from "./symbols.jsx"
 import { isSameProps, isThenable, shallowEqual } from "./misc.jsx"
 import { attempt, passive_removals } from "./effects.jsx"
 
@@ -256,35 +256,6 @@ function runEffects(effects)
 }
 
 
-// The children that don't draw anything are dropped.
-function prepareChildren(children)
-{
-	if(children?.[SLOTS]) return children; // it is already prepared, and is passed on
-	if(!Array.isArray(children)) children = children===undefined? [] : [children];
-
-	const prepared = new Array(children.length);
-	let count = 0;
-	let slots; // the original places. they are needed to match the elements that have no key.
-
-	for(let i=0; i<children.length; i++) {
-		const ch = children[i];
-
-		if(ch===undefined || ch===null || typeof(ch)==='boolean') {
-			slots ??= Array.from({ length: count }, (_, i)=>i);
-			continue;
-		}
-		slots?.push(i);
-		prepared[count++] = ch;
-	}
-
-	if(slots) {
-		prepared.length = count;
-		prepared[SLOTS] = slots;
-	}
-
-	return prepared;
-}
-
 // The elements that have no key are matched by their type and their place. Their keys begin with two colons.
 const tag_keys = new Map;
 const function_keys = new Map;
@@ -387,14 +358,6 @@ export class Component
 	*/
 	get props() { return this[CORE].props }
 	set props(v) { throw new Error('Assigning component props this way is not allowed.') }
-
-	/**
-	* A reference associated with the component to be used with useRef.
-	* Can be used to expose the component instance or an underlying DOM node.
-	* @type {any}
-	*/
-	get ref() { return this[CORE].ref }
-	set ref(v) { throw new Error('Component ref is immutable.') }
 
 	/**
 	* A unique identifier for the component instance.
@@ -632,7 +595,7 @@ export function createComponent(entity, props, ...children)
 	props = { ...props }; // the given object may be frozen, or shared by several elements
 	const key = props.key ?? null;
 	props.key ??= generateComponentKey(entity);
-	props.children = prepareChildren(children.length? children : props.children);
+	if(children.length) props.children = children.length===1? children[0] : children;
 
 	// type and key are for the code that is written for React
 	return { entity, type, key, props, [CORE]: null };
@@ -643,7 +606,10 @@ export function createComponent(entity, props, ...children)
  * root it is unmounted.
  *
  * @param {HTMLElement|string} element - The element, or its selector.
- * @param {object} [options] - The options of React's `createRoot`, like `onCaughtError`. They are only used by `lilact/react`.
+ * @param {object} [options]
+ * @param {Function} [options.onCaughtError] - Called with `(error, { componentStack, errorBoundary })` when an error boundary catches an error.
+ * @param {Function} [options.onUncaughtError] - Called with `(error, { componentStack })` for the errors that no component catches. They are not
+ * shown or thrown then.
  * @returns {Object} The root:
  * - `render(element)` draws an element, or updates what is drawn. The components that remain keep their state. If the render
  * fails, the page stays as it was.
@@ -652,15 +618,18 @@ export function createComponent(entity, props, ...children)
  * @example
  * const root = createRoot("#app");
  * root.render(<App/>);
+ *
+ * @example
+ * createRoot("#app", { onUncaughtError: (error, { componentStack }) => send(String(error), componentStack) }).render(<App/>);
  */
-export function createRoot(element, options) // the options are only for lilact/react
+export function createRoot(element, options)
 {
 	let root;
 
 	return {
 
 		render(component) {
-			const props = {children: [component]};
+			const props = {children: component};
 
 			if(!root) {
 				root = new RootComponent( element, props );
@@ -701,7 +670,7 @@ function drawAsText(children)
 	const kept = lists.map(x=>Lilact[x]);
 	for(const x of lists) Lilact[x] = new Set;
 
-	const core = new RootComponent(document.createElement("div"), { children: [children] })[CORE];
+	const core = new RootComponent(document.createElement("div"), { children })[CORE];
 	try {
 		throwAll(renderCores([core]));
 		return core.element.innerHTML;
@@ -791,7 +760,7 @@ export function cloneComponent(component, propsPatch, ...children)
 
 	const props = { ...component.props, ...propsPatch };
 	if(props.ref===undefined) props.ref = component.props.ref;
-	props.children = prepareChildren(children.length? children : props.children);
+	if(children.length) props.children = children.length===1? children[0] : children;
 
 	return { ...component, props, key: propsPatch?.key ?? component.key, [CORE]: null };
 }

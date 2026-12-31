@@ -45,7 +45,7 @@
  */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useImperativeHandle, useCallback } from "./hooks.jsx";
-import { Activity, Children, forwardRef, isThenable } from "./misc.jsx";
+import { Activity, Children, forwardRef, isThenable, shallowEqual } from "./misc.jsx";
 
 import {Component, flushUpdates} from "./components.jsx";
 
@@ -113,9 +113,12 @@ export function Spinner({
  *
  * @param {Object} props
  * @param {any} props.children - The component subtree to render and monitor for runtime errors.
- * @param {any} props.Fallback - UI to render when an error is caught. Receives two props:
+ * @param {any} [props.Fallback] - The component that is drawn when an error is caught. Receives two props:
  *  - `error` (the exception)
  *  - `reset` (function to clear the error)
+ * @param {any} [props.fallback] - An element that is drawn then, if it doesn't need these. Without any of the two, the error is left to the
+ * boundary above this one.
+ * @param {Array<any>} [props.resetKeys] - When one of them changes after an error, the children are tried again.
  * @param {Function} props.onError - Callback invoked on error with arguments `(error, info)`. `info` has the
  * `componentStackLog`.
  *
@@ -123,6 +126,9 @@ export function Spinner({
  * const Failed = ({ error, reset }) => <p>{error.message} <button onClick={reset}>Try again</button></p>;
  *
  * <ErrorBoundary Fallback={Failed}><Page/></ErrorBoundary>
+ *
+ * @example
+ * <ErrorBoundary fallback={<p>This page has a problem.</p>} resetKeys={[address]}><Page address={address}/></ErrorBoundary>
  */
 
 export class ErrorBoundary extends Component {
@@ -139,13 +145,19 @@ export class ErrorBoundary extends Component {
 		try { if (onError) onError(error, info); } catch (e) { console.error("onError threw", e); }
 	}
 
+	componentDidUpdate({ resetKeys }, { hasError }) {
+		// not in the update that shows the error
+		if (hasError && this.state.hasError && !shallowEqual(resetKeys ?? [], this.props.resetKeys ?? [])) this.reset();
+	}
+
 	reset = () => this.setState({ hasError: false, error: null });
 
 	render() {
-		const { Fallback, children } = this.props;
-		if (this.state.hasError && !Fallback) throw this.state.error; // it can't be shown here, but another one may catch it
-		if (this.state.hasError) return <Fallback error={this.state.error} reset={this.reset} />;
-		return children;
+		const { Fallback, fallback, children } = this.props;
+		if (!this.state.hasError) return children;
+		if (Fallback) return <Fallback error={this.state.error} reset={this.reset} />;
+		if (fallback === undefined) throw this.state.error; // it can't be shown here, but another one may catch it
+		return fallback;
 	}
 }
 
@@ -161,7 +173,7 @@ export class ErrorBoundary extends Component {
  * @param {number} [props.minShowTime=300] - The least time that the fallback is shown, to prevent flickers.
  *
  * @example
- * const Page = lazy(() => require("./page.jsx"));
+ * const Page = lazy(() => import("./page.jsx"));
  *
  * <Suspense fallback={<Spinner/>}><Page/></Suspense>
  */
@@ -735,8 +747,8 @@ export const SplitPane = forwardRef(function SplitPane(
 	};
 
 	const computedSplitterStyle = {
-		background: "rgba(0,0,0,0.08)",
-		boxShadow: "inset 0 0 2px rgba(0,0,0,0.25)",
+		background: "rgba(127,127,127,0.3)", // on light and dark pages
+		boxShadow: "inset 0 0 2px rgba(127,127,127,0.6)",
 		zIndex: 1000000,
 		position: "absolute",
 		cursor: internalMode === "horizontal" ? "col-resize" : "row-resize",

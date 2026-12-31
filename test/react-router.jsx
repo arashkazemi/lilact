@@ -2,7 +2,7 @@
 	The router of Lilact is compared with the one of React, and the one of React is also run by Lilact.
 */
 import { useEffect, useState } from "react";
-import { HashRouter, Link, NavLink, Outlet, Route, Routes, useNavigate, useParams } from "react-router";
+import { HashRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useMatch, useNavigate, useParams, useSearchParams } from "react-router";
 
 const Show = ({ name, children }) => <section title={name}>
 	{JSON.stringify(Object.entries(useParams()).sort())}
@@ -68,5 +68,36 @@ export const routers = {
 		</Route></Routes></HashRouter>);
 		await click("button");
 		for (const to of ["../2", "edit", "..", { pathname: "9", search: "?a=1" }]) { navigate(to); await wait(80); log(location.hash); }
+	},
+
+	async "router: the search, and going to another place"({ draw, wait, log, click }) {
+		let set, navigate;
+		const Page = () => {
+			const [params, setParams] = useSearchParams({ page: "1", tag: ["x", "y"] });
+			set = setParams; navigate = useNavigate();
+			return <p>{String(params)} {useLocation().pathname}<Link to="?a=1">search</Link><Link to="#h">hash</Link><Link to={{ search: "b=2" }}>object</Link><Link to="/">home</Link></p>;
+		};
+		location.hash = "#/list/7?q=a%20b&tag=z";
+		await wait(50);
+		const show = async () => { await wait(60); log(location.hash); };
+		await draw(<HashRouter><Routes>
+			<Route path="/list/:id" element={<Page/>}/><Route path="/old/*" element={<Navigate to="/list/1?from=old" replace state={{ a: 1 }}/>}/><Route path="/up/x" element={<Navigate to="../list/2"/>}/><Route path="*" element={<b>none</b>}/>
+		</Routes></HashRouter>);
+		set({ q: "c d", n: [1, 2] }); await show();
+		set(params => { params.append("n", "3"); return params; }); await show();
+		set("z=9", { replace: true }); await show();
+		set(new URLSearchParams([["m", "1"]])); await show();
+		set([["k", "v"], ["k", "w"]]); await show();
+		await click("a"); await show();
+		const { length } = history;
+		navigate("/old/a/b", { replace: true }); await show(); log(history.length - length);
+		navigate("/up/x"); await show();
+		navigate("?only=search"); await show();
+	},
+
+	async "router: useMatch"({ visit }) {
+		const patterns = ["/", { path: "/", end: false }, "/u/:id", { path: "/u/:id", end: false }, "/u/*", "/u/:id/*", "*", "u/1", { path: "/u", end: false }];
+		const Show = () => { const all = patterns.map(x => useMatch(x)); return <pre>{JSON.stringify(all.map(x => x && [x.params, x.pathname, x.pathnameBase]))}</pre>; };
+		await visit(<HashRouter><Show/></HashRouter>, ["/", "/u", "/u/1", "/u/1/", "/u/1/a/b", "/u/a%20b", "/users"]);
 	},
 };

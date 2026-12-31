@@ -13,7 +13,7 @@ export type Node = Element | string | number | bigint | boolean | null | undefin
 export type Key = string | number;
 
 export interface RefObject<T> { current: T }
-export type Ref<T> = RefObject<T | null> | RefObject<T> | ((value: T | null) => void | (() => void)) | null;
+export type Ref<T> = RefObject<T | null | undefined> | RefObject<T> | ((value: T | null) => void | (() => void)) | null;
 
 export type FunctionComponent<P = {}> = ((props: P) => Node) & { displayName?: string; defaultProps?: Partial<P>; propTypes?: any };
 export type FC<P = {}> = FunctionComponent<P>;
@@ -74,7 +74,11 @@ export const Children: {
 };
 
 export interface Root { render(element: Node): void; unmount(): void }
-export function createRoot(element: globalThis.Element | DocumentFragment | string): Root;
+export interface RootOptions {
+	onCaughtError?: (error: any, info: { componentStack: string; errorBoundary: Component<any, any> }) => void;
+	onUncaughtError?: (error: any, info: { componentStack: string }) => void;
+}
+export function createRoot(element: globalThis.Element | DocumentFragment | string, options?: RootOptions): Root;
 export function render(element: Node, container: globalThis.Element | string): void;
 export function flushUpdates(): void;
 
@@ -97,7 +101,7 @@ export function useReducer<S, A = any>(reducer: (state: S, action: A) => S, init
 export function useReducer<S, A, I>(reducer: (state: S, action: A) => S, initial: I, init: (initial: I) => S): [S, Dispatch<A>];
 export function useRef<T>(initial: T): RefObject<T>;
 export function useRef<T>(initial: T | null): RefObject<T | null>;
-export function useRef<T = undefined>(): RefObject<T | null>;
+export function useRef<T = undefined>(): RefObject<T | null | undefined>;
 export function useEffect(effect: EffectCallback, dependencies?: Dependencies): void;
 export function useLayoutEffect(effect: EffectCallback, dependencies?: Dependencies): void;
 export function useInsertionEffect(effect: EffectCallback, dependencies?: Dependencies): void;
@@ -130,7 +134,7 @@ export function useSyncExternalStore<T>(subscribe: (update: () => void) => () =>
 export type Style = CSSProperties | string;
 interface Styled { className?: string; style?: Style }
 
-export const ErrorBoundary: ComponentClass<{ children?: Node; Fallback: ComponentType<{ error: any; reset: () => void }>; onError?: (error: any, info: ErrorInfo) => void }>;
+export const ErrorBoundary: ComponentClass<{ children?: Node; Fallback?: ComponentType<{ error: any; reset: () => void }>; fallback?: Node; resetKeys?: readonly unknown[]; onError?: (error: any, info: ErrorInfo) => void }>;
 export const Suspense: ComponentClass<{ children?: Node; fallback?: Node; minDelay?: number; minShowTime?: number }>;
 export const Spinner: FC<Styled & { size?: number; color?: string; strokeWidth?: number; "aria-label"?: string }>;
 export const DragHandle: FC<Styled & { children?: Node; data?: any; onStart?: (data: any) => void; onDelta?: (x: number, y: number, data: any) => void; onEnd?: (event: "up" | "cancel", data: any) => void }>;
@@ -167,9 +171,14 @@ export const Outlet: FC<{}>;
 export const Link: FC<LinkProps & Styled>;
 type ByActivity<T> = T | ((state: { isActive: boolean }) => T | undefined);
 export const NavLink: FC<LinkProps & { end?: boolean; className?: ByActivity<string>; style?: ByActivity<Style>; activeClassName?: string; activeStyle?: CSSProperties }>;
+export const Navigate: FC<NavigateOptions & { to: To }>;
 export function useLocation(): Location;
 export function useNavigate(): (to: To | number, options?: NavigateOptions) => void;
 export function useParams<T extends Record<string, string | undefined> = Record<string, string>>(): T;
+export type SearchParamsInit = string | URLSearchParams | [string, string][] | Record<string, unknown>;
+export function useSearchParams(initial?: SearchParamsInit): [URLSearchParams, (next: SearchParamsInit | ((current: URLSearchParams) => SearchParamsInit), options?: NavigateOptions) => void];
+export interface PathMatch { params: Record<string, string>; pathname: string; pathnameBase: string; pattern: { path: string; end: boolean } }
+export function useMatch(pattern: string | { path: string; end?: boolean }): PathMatch | null;
 
 
 // Redux and Emotion

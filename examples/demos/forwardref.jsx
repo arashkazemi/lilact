@@ -1,10 +1,10 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from "lilact";
+import { useImperativeHandle, useRef, useState } from "lilact";
 
-// The parent gets the input element itself.
-const Field = forwardRef((props, ref) => <input {...props} ref={ref} />);
+// The ref is one of the props, so the parent gets the input element itself.
+const Field = props => <input {...props} />;
 
 // The parent gets only these two methods.
-const Dice = forwardRef(function Dice({ sides = 6 }, ref) {
+function Dice({ sides = 6, ref }) {
   const [value, setValue] = useState(1);
 
   useImperativeHandle(ref, () => ({
@@ -13,7 +13,7 @@ const Dice = forwardRef(function Dice({ sides = 6 }, ref) {
   }), [sides]);
 
   return <div className="number">{value}</div>;
-});
+}
 
 export default function App() {
   const field = useRef(null);

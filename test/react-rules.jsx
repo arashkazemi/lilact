@@ -1,4 +1,4 @@
-/* What only lilact/react does like React, as Lilact itself has other rules for them. See react-cases.jsx. */
+/* The rules that the libraries depend on. Lilact itself also follows most of them, see other_rules in react.mjs. */
 import { createRoot } from "react-dom/client";
 import React, {
 	Activity, Children, Component, Fragment, PureComponent, Suspense, cloneElement, createContext, createElement, createRef, forwardRef,

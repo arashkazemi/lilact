@@ -30,7 +30,7 @@
 import Lilact, { LOCATION } from './lilact.jsx';
 import { resolveHotEntity, getHotEntityToken, takePicker, mounted_roots } from './cache.jsx';
 
-import { CORE, COMPONENT, TEXT, CHILD_CLASS_ADDENDUM, MEMOIZED, CLONED_STYLE, SLOTS, FORWARDED } from "./symbols.jsx"
+import { CORE, COMPONENT, TEXT, CHILD_CLASS_ADDENDUM, MEMOIZED, CLONED_STYLE } from "./symbols.jsx"
 import unitless from "@emotion/unitless";
 import { Fragment, isSameProps, toBool, isClass, isThenable } from "./misc.jsx";
 import { findContext, readContext, runTransition, use, HOOKS_CHANGED } from "./hooks.jsx";
@@ -296,7 +296,7 @@ const optionsOf = core=>{
 
 const reactStack = error=>`\n${error.componentStackLog}`;
 
-// The roots of lilact/react can have a function for the errors that no component catches.
+// A root can have a function for the errors that no component catches.
 function giveToRoot(core, error, e)
 {
 	const onUncaughtError = optionsOf(core)?.onUncaughtError;
@@ -604,16 +604,14 @@ export class ComponentCore
 	// Renders the component and what is in it, and returns the cores of its children.
 	renderChildren(props)
 	{
-		// a component that doesn't use forwardRef gets a reference to itself
-		if(typeof(this.entity)==='function' && !this.entity[FORWARDED] && !this.is_react) this.own_ref = {current: this.element || this.component};
-		const ref = this.entity[FORWARDED]? props.ref ?? null : this.own_ref;
+		const ref = this.is_react? undefined : props.ref ?? null; // it was the way to receive it without forwardRef
 		let outlet;
 
 		if(this.hooks!==undefined) {
 			outlet = this.is_refreshing? this.renderWithNewCode(props, ref) : this.renderWithHooks(props, ref);
 		}
 		else {
-			outlet = this.component.render(ref);
+			outlet = this.component.render();
 		}
 
 		return this.renderOutlet(outlet);
@@ -705,7 +703,7 @@ export class ComponentCore
 
 		const cores = this.outlet ?? NOTHING;
 		const picker = takePicker(this, cores);
-		outlet = withoutFragment(outlet, this.is_react);
+		outlet = withoutFragment(outlet);
 
 		// in React, a single child is the same as the first one
 		this.renderItem(picker, outlet, '', Array.isArray(outlet)? -1 : 0);
@@ -738,10 +736,9 @@ export class ComponentCore
 		else if(typeof(item)!=='object') this.renderText(picker, item, list, index);
 		else if(item[Symbol.iterator]) {
 			const items = Array.isArray(item)? item : [...item];
-			const slots = item[SLOTS];
 			const place = index===-1? '' : `${list}.${index}`;
 
-			for(let i=0; i<items.length; i++) this.renderItem(picker, items[i], place, slots? slots[i] : i);
+			for(let i=0; i<items.length; i++) this.renderItem(picker, items[i], place, i);
 		}
 		else if(isThenable(item)) this.renderItem(picker, use(item), list, index);
 		else {
@@ -777,7 +774,7 @@ export class ComponentCore
 
 		const { is_updated } = this;
 		const { componentStackLog } = error;
-		const componentStack = this.is_react? reactStack(error) : error.componentStack;
+		const stack = reactStack(error), componentStack = this.is_react? stack : error.componentStack;
 		this.is_updated = false;
 
 		if(this.is_react) error = e; // the libraries expect what is thrown
@@ -796,7 +793,7 @@ export class ComponentCore
 			if(state) component.setState(state);
 		}
 
-		if(!isThenable(e)) optionsOf(this)?.onCaughtError?.(e, { componentStack, errorBoundary: component });
+		if(!isThenable(e)) optionsOf(this)?.onCaughtError?.(e, { componentStack: stack, errorBoundary: component });
 		component.componentDidCatch?.(error, this.is_react? { componentStack } : { componentStack, componentStackLog });
 		this.is_recovering = this.is_updated;
 		this.is_updated ||= is_updated;
@@ -880,9 +877,10 @@ export class ComponentCore
 		if(is_removed && (!is_inside || this.is_hoisted)) removeElement(this.element);
 	}
 
+	// The ref of a function component is one of its props, as in React 19. The one of a class receives its instance.
 	ownRef()
 	{
-		if(!this.entity[FORWARDED]) return this.is_react? this.given_ref : this.props.ref;
+		if(!this.hooks) return this.is_react? this.given_ref : this.props.ref;
 	}
 
 	attachRef()
@@ -1051,7 +1049,7 @@ export class ComponentCore
 			target.reset();
 		}
 		catch(e) {
-			if(!this.is_react || !catchLateError(this, e)) throw e;
+			if(!catchLateError(this, e)) throw e;
 		}
 	}
 
@@ -1542,12 +1540,7 @@ function isHoisted(entity, { itemProp, rel, href, onLoad, onError })
 }
 
 // As in React, a Fragment that is around everything is the same as what is in it, if it has no key.
-function withoutFragment(outlet, is_react)
-{
-	const only = !is_react && Array.isArray(outlet) && outlet.length===1 && !outlet[SLOTS]? outlet[0] : outlet;
-
-	return only?.entity===Fragment && only.key===null? only.props.children : outlet;
-}
+const withoutFragment = outlet=>outlet?.entity===Fragment && outlet.key===null? outlet.props.children : outlet;
 
 const NOTHING = [];
 
@@ -1666,7 +1659,7 @@ function checkInnerHTML({ dangerouslySetInnerHTML: value, children })
 	if(typeof(value)!=='object' || !('__html' in value)) {
 		throw new Error('dangerouslySetInnerHTML should be in the form of {__html: ...}.');
 	}
-	if(children?.length) {
+	if([children].flat(Infinity).some(x=>isGiven(x) && typeof(x)!=="boolean")) {
 		throw new Error('dangerouslySetInnerHTML can not be used on an element that has children.');
 	}
 }

@@ -47,7 +47,7 @@
  * ```
  */
 
-import {createContext, useContext, useState, useCallback, useEffect, useRef} from "./hooks.jsx"
+import {createContext, useContext, useState, useCallback, useEffect, useMemo, useRef} from "./hooks.jsx"
 import {Children, Fragment} from "./misc.jsx"
 
 const RouterContext = createContext(null);
@@ -56,13 +56,16 @@ const RouterContext = createContext(null);
 // pathname: the whole path of the last one, for the relative links
 const RouteContext = createContext({ params: {}, outlet: null, bases: [], pathname: "" });
 
+const withSign = (sign, text) => (text && text !== sign ? (text.startsWith(sign) ? text : sign + text) : "");
 const createURL = (to) =>
-	typeof to === "string" ? to : (to.pathname || "") + (to.search || "") + (to.hash || "");
+	typeof to === "string" ? to : (to.pathname || "") + withSign("?", to.search) + withSign("#", to.hash);
 
 // A path that doesn't start with / is relative to the route that it is used in, and each .. goes to the parent of a route.
-function resolveTo(to, { bases, pathname }) {
+// What only has a search or a hash stays on the current page.
+function resolveTo(to, { bases, pathname }, location) {
 	const url = createURL(to);
 	const [, path, rest] = /^([^?#]*)([^]*)$/.exec(url);
+	if (!path && rest && location) return location.pathname + rest;
 	if (!path || path.startsWith("/")) return url;
 
 	const parts = path.split("/");
@@ -196,10 +199,85 @@ export function useNavigate() {
 	if (!ctx) throw new Error("useNavigate must be used inside a Router");
 
 	const { navigate } = ctx;
-	const route = useRef();
-	route.current = useContext(RouteContext);
+	const latest = useRef();
+	latest.current = [useContext(RouteContext), ctx.location];
 
-	return useCallback((to, options) => navigate(typeof to === "number" ? to : resolveTo(to, route.current), options), [navigate]);
+	return useCallback((to, options) => navigate(typeof to === "number" ? to : resolveTo(to, ...latest.current), options), [navigate]);
+}
+
+/**
+ * Goes to another location as soon as it is drawn, for example if the user has to log in first.
+ *
+ * @param props - Component props.
+ * @param props.to - The location, as in {@link Link}.
+ * @param [props.replace=false] - If true, it replaces the current history entry. Then the back button doesn't return to the page that
+ * goes away at once.
+ * @param [props.state] - Optional state to associate with the navigation.
+ *
+ * @example
+ * <Route path="/account" element={user ? <Account/> : <Navigate to="/login" replace/>}/>
+ */
+export function Navigate({ to, replace, state }) {
+	const navigate = useNavigate();
+	const url = createURL(to);
+	useEffect(() => { navigate(url, { replace, state }); }, [navigate, url, replace, state]);
+	return null;
+}
+
+/**
+ * Hook for reading and changing the search part of the location, like `?page=2&sort=name`.
+ *
+ * @param {string|Object|URLSearchParams|Array} [initial] - What `params` has for the names that aren't in the location, until it is set.
+ * @returns {Array} `[params, setParams]`. `params` is a `URLSearchParams`. `setParams` receives all of the new ones, as a text, an object, or a
+ * function that is called with the current ones and returns them. The second argument has the options of the navigation, like `{ replace: true }`.
+ *
+ * @example
+ * const [params, setParams] = useSearchParams({ page: "1" });
+ * const page = Number(params.get("page"));
+ * return <button onClick={() => setParams({ page: page + 1 })}>Page {page}</button>;
+ */
+export function useSearchParams(initial) {
+	const { search } = useLocation();
+	const navigate = useNavigate();
+	const { current } = useRef({ initial, isSet: false });
+
+	const params = useMemo(() => {
+		const params = createSearchParams(search);
+		if (!current.isSet) {
+			const defaults = createSearchParams(current.initial);
+			for (const name of new Set(defaults.keys())) if (!params.has(name)) for (const value of defaults.getAll(name)) params.append(name, value);
+		}
+		return params;
+	}, [search]);
+	current.params = params;
+
+	const setParams = useCallback((next, options) => {
+		current.isSet = true;
+		navigate("?" + createSearchParams(typeof next === "function" ? next(new URLSearchParams(current.params)) : next), options);
+	}, [navigate]);
+
+	return [params, setParams];
+}
+
+// The value of a name in an object can be a list
+function createSearchParams(init = "") {
+	const is_object = typeof init === "object" && !(init instanceof URLSearchParams) && !Array.isArray(init);
+	return new URLSearchParams(is_object ? Object.entries(init).flatMap(([name, value]) => [value].flat().map((x) => [name, x])) : init);
+}
+
+/**
+ * Hook that tells whether the location matches a path, also outside of the {@link Routes}.
+ *
+ * @param {string|Object} pattern - The path, as in a {@link Route}, or `{ path, end }`. If `end` is false, the location can continue after it.
+ * @returns {Object|null} `{ params, pathname, pathnameBase, pattern }`, or `null` if it doesn't match. `pathnameBase` is without what is matched by `*`.
+ *
+ * @example
+ * const match = useMatch("/users/:id");
+ * return match && <p>The user {match.params.id} is open.</p>;
+ */
+export function useMatch(pattern) {
+	const { path, end = true } = typeof pattern === "string" ? { path: pattern } : pattern;
+	return findMatch(path, useLocation().pathname, end);
 }
 
 /**
@@ -256,7 +334,8 @@ export function Link({ to, replace = false, state, onClick, target, download, cl
 
 // The address of a link, with the base name of the router.
 function useHref(to) {
-	return "#" + (useContext(RouterContext)?.basename ?? "") + resolveTo(to, useContext(RouteContext));
+	const { basename = "", location } = useContext(RouterContext) ?? {};
+	return "#" + basename + resolveTo(to, useContext(RouteContext), location);
 }
 
 function normalizePath(p) {
@@ -302,7 +381,7 @@ export function NavLink({
 }) {
 	const navigate = useNavigate();
 	const location = useLocation();
-	const targetPath = resolveTo(to, useContext(RouteContext)).split(/[?#]/)[0];
+	const targetPath = resolveTo(to, useContext(RouteContext), location).split(/[?#]/)[0];
 	const currentPath = location.pathname || "/";
 	const [current, own] = [currentPath, targetPath].map(normalizePath);
 	const isActive = current === own || !end && (current + "/").startsWith(own.replace(/\/$/, "") + "/");
@@ -328,7 +407,7 @@ export function NavLink({
 
 // --- Simple route matching utility ---
 // supports params like /users/:id and wildcard * at end (e.g., /files/*)
-function compilePath(pattern) {
+function compilePath(pattern, end) {
 	const paramNames = [];
 
 	const regexSource = pattern.split("/").filter(Boolean).map((part, i, parts) => {
@@ -340,7 +419,7 @@ function compilePath(pattern) {
 		return "/" + escapeRegExp(part);
 	}).join("");
 
-	return { regex: new RegExp(`^${regexSource}/?$`), paramNames };
+	return { regex: new RegExp(`^${regexSource}${end ? "/?$" : "(?=/|$)"}`), paramNames };
 }
 
 // Every way to a route, with the routes that it goes through and their paths from the beginning. The routes that are in another
@@ -374,15 +453,20 @@ function decode(text = "") {
 	}
 }
 
-function matchPath(pattern, pathname) {
-	const { regex, paramNames } = compilePath(pattern);
+const decodePath = (path) => path.split("/").map((x) => decode(x).replaceAll("/", "%2F")).join("/");
+
+function findMatch(path, pathname, end = true) {
+	const { regex, paramNames } = compilePath(path, end);
 	const m = regex.exec(pathname);
 	if (!m) return null;
 
 	const params = {};
 	paramNames.forEach((n, i) => (params[n] = decode(m[i + 1])));
 	if (m.length > paramNames.length + 1) params["*"] = decode(m[paramNames.length + 1]); // what is matched by the wildcard
-	return params;
+
+	const [matched] = m, rest = path.endsWith("*") ? (m.at(-1) ?? "").length : 0;
+	const base = matched.slice(0, matched.length - rest).replace(/\/+$/, "") || "/";
+	return { params, pathname: decodePath(matched) || "/", pathnameBase: decodePath(base), pattern: { path, end } };
 }
 
 // As in React Router, the most exact path wins, wherever it is written. A fixed part counts more than a parameter, and that more than a *.
@@ -470,7 +554,7 @@ export function Routes({ children }) {
 	branches.sort((a, b) => scoreOf(b) - scoreOf(a));
 
 	for (const { routes, paths } of branches) {
-		const matches = paths.map((path) => matchPath(path, pathname));
+		const matches = paths.map((path) => findMatch(path, pathname)?.params);
 		if (!matches.at(-1)) continue;
 
 		const params = Object.assign({}, parent.params, ...matches); // the parents that end with * have matched the whole path too

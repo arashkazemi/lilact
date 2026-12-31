@@ -143,11 +143,8 @@ function loadModule(path, options = {}) {
 	if (loadAsync) {
 		Lilact[LAZY] = false;
 
-		if (module.request && !options.forceReload) {
-			return module.request;
-		}
-
-		return loadAsyncResource(path, module, options);
+		const request = !options.forceReload && module.request || loadAsyncResource(path, module, package_errors.get(name), options);
+		return options.isWhole ? request : request.then(result => result?.default ?? result);
 	}
 
 	const isResolved = Lilact.resolver?.(path) != null;
@@ -177,13 +174,11 @@ export function sourceOf(path, packageError) {
 
 	if (request.status >= 200 && request.status < 300) return request.responseText;
 
-	throw report(
-		new Error(
-		`Unable to load ${path}: HTTP ${request.status || 0}${packageError ? `. It can't be imported as a package either: ${packageError.message}` : ""}`
-	),
-		path
-	);
+	throw report(notLoaded(path, request.status || 0, packageError), path);
 }
+
+const notLoaded = (path, status, packageError) =>
+	new Error(`Unable to load ${path}: HTTP ${status}${packageError ? `. It can't be imported as a package either: ${packageError.message}` : ""}`);
 
 // The files that are loaded ahead. Each of them is used once, so a reload always goes to the server.
 const sources = new Map();
@@ -288,6 +283,14 @@ export function require(path, options)
 	const exports = loadModule(path, options);
 	if(options.checkExport && !isThenable(exports)) checkExports(path, exports, options);
 	return exports ?? (options.checkExport && {}); // a file that has only types
+}
+
+/** @ignore What `import()` becomes in the code that runs in the page. */
+export async function importModule(requirer, name)
+{
+	name = String(name);
+	if(!Lilact.importObjectPaths?.[name] && isPackage(name) && Lilact.resolver?.(joinPaths(requirer.path, name))==null) await loadPackage(name);
+	return await loadModule(name, { requirer, isLazy: true, isWhole: true }) ?? {}; // a stylesheet, or a file that has only types
 }
 
 // Throws an error if an import names something that the other file doesn't export.
@@ -511,7 +514,7 @@ function getOrCreateModule(path, options = {}) {
 	return required_scripts[path] || createModule(path, options);
 }
 
-function loadAsyncResource(path, module, options = {})
+function loadAsyncResource(path, module, packageError, options)
 {
 	let source;
 
@@ -524,12 +527,7 @@ function loadAsyncResource(path, module, options = {})
 			} else {
 				source = fetch(path).then(response => {
 					if (!response.ok) {
-						throw report(
-							new Error(
-								`Unable to load ${path}: HTTP ${response.status}`
-							),
-							path
-						);
+						throw report(notLoaded(path, response.status, packageError), path);
 					}
 
 					return response.text();
@@ -560,7 +558,6 @@ function loadAsyncResource(path, module, options = {})
 				forgetSources(known);
 			}
 		})
-		.then(result => result?.default ?? result)
 		.catch(error => {
 			module.error = report(error, path);
 			throw module.error;
@@ -580,17 +577,17 @@ function loadAsyncResource(path, module, options = {})
 }
 
 /**
- * Creates a lazily evaluated component from a module or promise factory.
+ * Makes a component whose code is loaded when it is first needed. A {@link accessories.Suspense} above it shows something in the meantime.
  *
- * The factory is executed while lazy-loading mode is enabled. The returned
- * component suspends by throwing the pending promise until the factory
- * resolves, or throws the loading error if the factory fails.
+ * The factory is called at once, so the file is loaded ahead.
  *
- * @param {Function} factory - Function that returns a component, module,
- * promise, or thenable resolving to a component or module.
- * @returns {Function} A component that renders the resolved component.
- * @throws {*} The pending promise or loading error while the component is
- * unresolved.
+ * @param {Function} factory - Gives the component, the module that has it as its default export, or a promise of one of them.
+ * @returns {Function} The component. If its code can't be loaded, the error is given to the error boundary above it.
+ *
+ * @example
+ * const Page = lazy(() => import("./page.jsx"));
+ *
+ * const App = () => <Suspense fallback={<Spinner/>}><Page/></Suspense>;
  */
 export function lazy(factory)
 {

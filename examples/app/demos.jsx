@@ -32,7 +32,7 @@ export const groups = [
 				text: "Shows that something is being saved, until the asynchronous function ends." },
 			{ name: "usedefered", title: "Deferred value", uses: ["useDeferredValue", "memo"],
 				text: "The field is drawn first, and the long list follows it." },
-			{ name: "forwardref", title: "Refs and handles", uses: ["forwardRef", "useImperativeHandle", "useRef"],
+			{ name: "forwardref", title: "Refs and handles", uses: ["useImperativeHandle", "useRef"],
 				text: "One component gives its element to its parent, and another one gives only what it wants to." },
 			{ name: "activity", title: "Activity", uses: ["Activity"],
 				text: "The tabs are hidden, not removed, so they keep what is in them." },

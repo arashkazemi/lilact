@@ -2,7 +2,7 @@
 import Lilact, {
 	Component, CSSTransition, PureComponent, StrictMode, ErrorBoundary, HashRouter, Link, NavLink, Outlet, Provider, Route, Routes, Spinner, SplitPane, Suspense, Transition, checkTypes, createContext,
 	Activity, Profiler, act, createRef, createRoot, flushSync, use, useEffectEvent, useFormStatus, useOptimistic, useSyncExternalStore, forwardRef, lazy, memo, pauseUpdates, render, useActionState, useCallback, useContext, useEffect, useImperativeHandle, useLocalStorage,
-	emotion, type EmotionObject, useMemo, useNavigate, useParams, useReducer, useRef, useSelector, useState, useTransition, type FC, type Node, type Ref,
+	emotion, type EmotionObject, useMemo, useNavigate, useParams, useReducer, useRef, useMatch, useSearchParams, Navigate, useSelector, useState, useTransition, type FC, type Node, type Ref,
 } from "lilact";
 import { createStore } from "redux";
 import { css } from "@emotion/css";
@@ -50,8 +50,11 @@ const Panel: FC<{ title: string; children?: Node }> = ({ title, children }) => {
 	const [size, setSize] = useLocalStorage(["panel", "size"], 0.5);
 	const [message, submit, isPending] = useActionState(async (previous: string, data: FormData) => String(data.get("name")), "");
 	const [isSaving, startSaving] = useTransition();
-	const field = useRef<HTMLInputElement>(null);
+	const field = useRef<HTMLInputElement>(null), later = useRef<HTMLParagraphElement>();
+	const latest: number | null | undefined = useRef<number>().current;
 	const dice = useRef<DiceHandle>(null);
+	const [search, setSearch] = useSearchParams({ page: "1", tags: ["a", "b"] }), match = useMatch({ path: "/users/:id", end: false });
+	useEffect(() => { setSearch(current => { current.set("page", match?.params.id ?? search.get("page") ?? ""); return current; }, { replace: true }); }, []);
 	const count = useMemo(() => users.length, [users]);
 	const pick = useCallback((id: number) => setPicked(users.find(x => x.id === id) ?? null), [users]);
 	const total = useSelector((state: { users: User[] }) => state.users.length);
@@ -69,8 +72,9 @@ const Panel: FC<{ title: string; children?: Node }> = ({ title, children }) => {
 			<form action={submit}><input name="name" value={message.trim()} onChange={event => navigate("/" + event.target.value)}/></form>
 			<button onClick={event => { event.preventDefault(); dispatch({ type: "remove", id: Number(id) }); startSaving(async () => { await 1; }); }}>{theme.toUpperCase()}</button>
 			<ul>{users.map(user => <Row key={user.id} user={user} onPick={pick}/>)}</ul>
+			<ErrorBoundary fallback={<p/>} resetKeys={[id]}><Navigate to={{ search: "a=1" }} replace/></ErrorBoundary>
 			<Field label="a" ref={field}/><Dice handle={dice}/>
-			<CSSTransition in timeout={{ enter: 1, exit: 2 }} classNames={{ enter: "a", enterActive: "b", exitDone: "c" }}><p/></CSSTransition>
+			<p ref={later}>{latest}</p><CSSTransition in timeout={{ enter: 1, exit: 2 }} classNames={{ enter: "a", enterActive: "b", exitDone: "c" }}><p/></CSSTransition>
 			<SplitPane mode="vertical" position={size} onSizeChange={setSize}><p/><p/></SplitPane>
 			<svg viewBox="0 0 1 1"><circle r={count + total} strokeWidth={2}/></svg>
 			{picked && picked.name}{children}

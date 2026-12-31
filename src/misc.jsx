@@ -32,7 +32,7 @@
  * values and elements.
  */
 
-import { CORE, COMPONENT, FORWARDED } from "./symbols.jsx"
+import { CORE, COMPONENT } from "./symbols.jsx"
 import { setHidden } from "./effects.jsx"
 
 
@@ -357,11 +357,11 @@ export const Children = {
 
 
 /**
- * Wraps a render function so that a parent can pass a `ref` into it.
+ * Wraps a render function so that a parent can pass a `ref` into it. A component also receives the `ref` in its props without this, as in
+ * React 19. So it is only needed for the code that is written for the older versions of React.
+ *
  * The `ref` of the parent is provided as the second argument of the render function, or `null` if there is none.
  * It can be given to an element, or be used with {@link hooks.useImperativeHandle}.
- *
- * A function component that is not wrapped by it doesn't receive the `ref`. The `ref` gets the component instance.
  *
  * @param {function(props: any, ref: any)} render
  *   The component render function that receives the props and the forwarded ref.
@@ -377,9 +377,7 @@ export const Children = {
  */
 export const forwardRef = (render)=>
 {
-	const forwarded = function(props, ref) { return render({ ...props, ref: undefined }, ref); }
-
-	forwarded[FORWARDED] = true;
+	const forwarded = ({ ref = null, ...props })=>render(props, ref);
 	forwarded.render = render; // for the hot reload
 	forwarded.displayName = "Forwarded " + (render.displayName || render.name || "Component");
 	Object.defineProperty(forwarded, "name", { value: render.name });
