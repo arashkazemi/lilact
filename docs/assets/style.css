@@ -277,7 +277,8 @@ mark { background: none; color: var(--accent); font-weight: 700; }
 	.search-button kbd { display: none; }
 	.round { width: 44px; height: 44px; }
 	.anchor { display: none; }
-	.sidebar { position: fixed; align-self: stretch; inset: 60px auto 0 0; z-index: 6; width: min(320px, 86vw); height: auto; max-height: none; background: var(--page); font-size: 16px; visibility: hidden; transform: translateX(-100%); transition: transform .18s ease-out, visibility .18s; }
+	.sidebar { position: fixed; align-self: stretch; inset: 60px auto 0 0; z-index: 6; width: min(320px, 86vw); height: auto; max-height: none; background: var(--page); font-size: 16px; visibility: hidden; transform: translateX(-100%); }
+	.menu-used .sidebar { transition: transform .18s ease-out, visibility .18s; } /* but not while the page is opened */
 	.sidebar a { min-height: 40px; }
 	.sidebar .count { min-width: 44px; padding: 12px 4px; }
 	.menu-open .sidebar { visibility: visible; transform: none; box-shadow: 0 0 0 100vmax #0008; }

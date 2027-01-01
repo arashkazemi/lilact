@@ -1,0 +1,3649 @@
+# Lilact
+
+> A little React runtime for the browser, in one script: JSX and TypeScript without a build step, type checking, hooks, Suspense, hot reload, routing, Redux, transitions and CSS-in-JS. It also runs the libraries that are made for React.
+
+---
+
+# Lilact
+
+### A Little React Runtime for the Browser, with JSX and TypeScript
+
+---
+
+[Docs on GitHub Pages](https://arashkazemi.github.io/lilact/) 
+|| 
+[Demos on GitHub Pages](https://arashkazemi.github.io/lilact/static) 
+|| 
+[Official Repository](https://github.com/arashkazemi/lilact) 
+|| 
+[npm Package](https://www.npmjs.com/package/lilact) 
+|| 
+[Lilact/Node/Express Demo](https://github.com/arashkazemi/lilact-express) 
+|| 
+[Lilact/PHP Demo](https://github.com/arashkazemi/lilact-php-demo) 
+|| 
+[Lilact/Python Demo](https://github.com/arashkazemi/lilact-python-demo)
+
+---
+
+`Lilact` is React's API in one small file, together with a transpiler for JSX and TypeScript. This is a whole app. Save it as a page and open it, there is nothing to install or build:
+
+```html
+<!doctype html>
+<script type="module" src="https://unpkg.com/lilact/dist/lilact.min.js"></script>
+
+<script type="text/tsx">
+	import { render, useState } from "lilact";
+
+	function Flowers() {
+		const [count, setCount] = useState<number>(3);
+
+		return <button onClick={() => setCount(count + 1)}>
+			{"✿".repeat(count)} One more
+		</button>;
+	}
+
+	render(<Flowers/>, document.body);
+</script>
+```
+
+For a larger project, begin with npm:
+
+```bash
+npm create lilact my-app
+cd my-app
+npm install
+npm run dev
+```
+
+It opens your app beside its code and its documentation, in the browser. What you change is there at once, and the app [keeps its state](#hot-reload).
+
+- **Small.** All of it is around `194kb` minified and `71kb` gzipped. A [bundled project](#without-the-transpiler) can leave out the transpiler and the type checker, and is around `122kb` and `46kb`.
+- **The API that you know.** Its hooks and components work as in React 19, and it is [compared with it](#differences-from-react) in the tests, step by step. Many of the [libraries of React](#libraries-of-react) work too.
+- **More than React.** A router, Redux, styles by `@emotion/css`, transitions, error boundaries and clear [error messages](#errors) are already in it.
+- **Close to the speed of React**, see [Speed](#speed).
+
+It is tested and works on **Chrome**, **Firefox**, **Edge**, and **Safari**.
+
+---
+
+If you find Lilact useful, please consider sponsoring. Your support funds ongoing maintenance, performance improvements, and new features.  
+[Sponsor me on GitHub](https://github.com/sponsors/arashkazemi)
+
+---
+
+## Overview
+
+In a Node.js environment, `Lilact` can be incorporated and imported similarly to React, and it can also be used as a static library in other platforms.
+
+---
+
+## JSX Transpiler
+
+`Lilact` uses its own JSX transpiler (not Babel). It is a recursive-descent parser with lookahead. It doesn’t parse the full JavaScript syntax and instead relies on the JS runtime to detect some errors.
+
+It also runs TypeScript, see [TypeScript](#typescript).
+
+The transpiler is around `7kb` gzipped, or `14kb` with TypeScript, and can be incorporated into other React engines as well. It even generates sourcemaps without relying on any third-party library.
+
+There is a `transpile.js` helper in the `bin` directory to demonstrate how to use it: `npx -p lilact transpile App.jsx --out App.js`.
+
+---
+
+## React APIs, Libraries, and Built-in Components
+
+`Lilact` implements both the **legacy class-based** API and the **modern hook-based** API, and it includes almost everything you need:
+
+| | |
+| --- | --- |
+| Hooks | `useState`, `useReducer`, `useEffect`, `useLayoutEffect`, `useInsertionEffect`, `useRef`, `useImperativeHandle`, `useMemo`, `useCallback`, `useContext`, `useSyncExternalStore`, `useId`, `useTransition`, `useDeferredValue`, `useActionState`, `useFormStatus`, `useOptimistic`, `useEffectEvent`, `useDebugValue`, and `use` |
+| Components | `Component`, `PureComponent`, `Fragment`, `Suspense`, `Activity`, `StrictMode`, `Profiler` |
+| Functions | `createRoot`, `createElement`, `cloneElement`, `isValidElement`, `createContext`, `createRef`, `createPortal`, `forwardRef`, `memo`, `lazy`, `startTransition`, `flushSync`, `act`, `Children` |
+
+What is not available, and what works in another way, is listed in [Differences from React](#differences-from-react). There is also an entry for the [libraries of React](#libraries-of-react).
+
+In addition to the API itself, it bundles the official `Redux` library (see the `redux.jsx` example). As a result, it has Redux support and provides all necessary functions and hooks for working with it.
+
+It also includes the amazing `@emotion/css` library to ease working with styles. You can access it via `Lilact.emotion`, or by `import { emotion } from "lilact"`. In a page, and with `lilact-bundler`, it can also be imported from `@emotion/css`.
+
+For convenience, it already includes components such as:
+
+- `HashRouter`, with `Routes`, `Route`, `Outlet`, `Link`, `NavLink`, `Navigate`, and the hooks `useNavigate`, `useLocation`, `useParams`, `useSearchParams` and `useMatch`
+- `ErrorBoundary`
+- `Transition`
+- `CSSTransition`
+- `SwitchTransition`
+- `PropTypes`
+
+and helper components like:
+
+- `Spinner`
+- `SplitPane`
+- `DragHandle`
+
+and `useLocalStorage`, that is a `useState` that is saved in the browser.
+
+`Lilact` supports module **hot-reload** and **async (lazy)** loading of components, also in a page without a build step: `lazy(() => import("./page.jsx"))` loads the file and what it imports when it is needed, and transpiles it. It also includes an internal timeout implementation that can be paused and resumed at will, and the updates of [a part of the page](#pausing-a-part-of-the-page) can be paused too. `Lilact`’s `Suspense` includes additional features beyond the standard API.
+
+You can see all available members and methods in the documentation. There is also a list of demos you can view alongside their code at:  
+[Lilact Demo Examples](https://arashkazemi.github.io/lilact/static)
+
+Note: modules are separated in the documentation to improve structure, but in practice all members and methods are accessible directly via the `Lilact` object.
+
+---
+
+## ESBuild-based Bundler
+
+An `ESBuild` based bundler is available in the `bin` directory. It can be used like this:
+
+```bash
+npx lilact-bundler --watch --minify --entry client/App.jsx --mode production --name bundle --out public/dist
+```
+
+| Argument | Default | Description |
+| --- | --- | --- |
+| `--entry` | | The file to start from. It is required. |
+| `--out` | `dist` | The directory of the bundle. |
+| `--name` | `bundle` | The name of the bundle, without `.js`. |
+| `--mode` | `production` | `development` turns on the [debug switch](#debugging) in the bundle. |
+| `--watch` | off | Stays running, and updates the bundle if any file is changed. |
+| `--hot` | off | For writing: the components are replaced in the page and keep their state. See [Hot Reload](#in-a-bundle). |
+| `--minify` | off | Minifies the bundle. |
+| `--split` | off | Puts the shared code, and what is loaded by `import()`, in separate files. |
+| `--runtime` | off | Leaves the transpiler and the type checker out of the bundle. See below. |
+| `--react` | off | For the projects that use [the libraries of React](#libraries-of-react). |
+
+The `.ts` and `.tsx` files are bundled too, and their [type errors](#what-is-checked) are listed after every build. They don't stop it.
+
+### Without the transpiler
+
+By default, a bundle has the whole `Lilact`, so it can still run other JSX and TypeScript files in the page. If yours doesn't need this, add `--runtime`:
+
+```bash
+npx lilact-bundler --runtime --minify --entry client/App.jsx --name bundle --out public/dist
+```
+
+The bundle gets around `25kb` smaller when it is gzipped. Your files are transpiled and their types are checked while the bundle is made, as before. All of the components, the hooks and the other libraries are still there, and so is the debug switch. The differences are only these:
+
+- What transpiles in the page doesn't work: `Lilact.run`, `Lilact.require` and `lazy` with the address of a JSX, TypeScript or JavaScript file, `Lilact.transpileJSX`, and the scripts with `type="text/jsx"` or `type="text/tsx"`. They throw an error that tells the reason. The `.css` files, and `lazy` with `import()`, work.
+- `Lilact.checkTypes` always gives an empty list.
+- `eval` isn't used, so the page can have a strict [security policy](#content-security-policy).
+
+With another bundler, use the `lilact-runtime` condition of the package, or replace `lilact` with `lilact/runtime`. It should be the same in the whole project, otherwise the bundle has two copies of `Lilact`:
+
+```js
+// esbuild
+{ conditions: ["lilact-runtime"] }
+
+// Vite
+{ resolve: { alias: { lilact: "lilact/runtime" } } }
+```
+
+This version is always minified, and its debug switch is off until `Lilact.debug = true`, except with `lilact-bundler --mode development`. The file is `dist/lilact.runtime.min.js`.
+
+---
+
+## Using Lilact Outside Node.js (Browser / Script Tag Integration)
+
+`Lilact` runs in the browser, and uses `eval` to run the transpiled scripts. You can use both ESModule and CommonJS syntax,
+but in the background `Lilact` converts the ES import and exports to CommonJS as `eval` doesn't allow ES syntax.
+The scripts run in the strict mode, and only see `module` and the globals of the page.
+
+```js
+import { useState, useRef, render } from "lilact";
+
+import App from './App.jsx'; // imports the default export
+```
+
+or
+
+```js
+const { useState, useRef, render } = Lilact;
+
+const App = require('./App.jsx');
+```
+
+If a file doesn't export a name that is imported, an error tells it on the line of the import. Two files can import each other, if they use the names later, like in `import * as other from "./other.jsx"` and `other.name`.
+
+To export:
+
+```js
+export default ...
+// or other standard export statements
+```
+
+or
+
+```js
+module.exports.default = ...
+```
+
+Bundled projects can also be used statically on other backends. However, bundling is not required: JSX files can be served and transpiled live.
+
+A complete example of a `Lilact` project with an `express` request handler is available at:  
+[lilact-express](https://github.com/arashkazemi/lilact-express)
+
+An example using it with a PHP/MySQL data store is available at:  
+[lilact-php-demo](https://github.com/arashkazemi/lilact-php-demo)
+
+An example using it with a Python/SQLite data store is available at:  
+[lilact-python-demo](https://github.com/arashkazemi/lilact-python-demo)
+
+---
+
+## Installation and Delivery
+
+### Node.js (npm)
+
+To use `Lilact` in other Node projects, install it from the npm public repository:
+
+```bash
+npm i lilact
+```
+
+### Browser / Static (dist + CDN)
+
+To use `Lilact` in a webpage, first download the source code and extract it. The minified script itself is available in the `/dist` directory, and the documentation can be found in `/docs` and also in the source files.
+
+It is also available via unpkg CDN and can be included in HTML like:
+
+```html
+<script type="module" src="https://unpkg.com/lilact/dist/lilact.min.js"></script>
+```
+
+So a page can be a single file, that has nothing to install or build. [`examples/cdn.html`](https://github.com/arashkazemi/lilact/blob/HEAD/examples/cdn.html) is one, with a component in TSX that draws [this flower](https://arashkazemi.github.io/lilact/static/cdn.html). Save it anywhere, open it and change it.
+
+`lilact.js` is the same script, that is not minified. `lilact.runtime.min.js` is only for the code that is [already transpiled](#without-the-transpiler), and `lilact.react.min.js` is for the [libraries of React](#libraries-of-react).
+
+### Debugging
+
+While you are changing the code, turn on the debug switch by adding `?debug` to the address:
+
+```html
+<script type="module" src="https://unpkg.com/lilact/dist/lilact.min.js?debug"></script>
+```
+
+Then the errors that are not caught are shown in a dialog, with their source and component stack, the `PropTypes` are checked, the types of TypeScript [are checked](#what-is-checked), and `useDebugValue` logs its values. The switch can also be changed at any time by `Lilact.debug = true`. If it is off, the errors are only logged by the browser.
+
+`npx lilact-bundler --mode development` turns it on in the bundle, and so do the other bundlers that support the `development` condition of the packages, like the development server of Vite. In `--mode production` it is off.
+
+#### The inspector
+
+It shows what is in a running page. While the debug switch is on, press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>L</kbd> to open and close it:
+
+- **The components**, in a tree, and how many times each one was drawn. You can find one by its name, or choose it in the page with *⌖*. *< >* shows the HTML elements too.
+- **Why it was drawn** the last time, like “The state “count” was changed from 1 to 2” or “The prop “onAdd” is a new function”, and how long it took. If nothing that it receives was changed, it tells that `memo` would prevent it.
+- **Its props, states, hooks and contexts**. The hooks have the names of your code. The states that are a text, a number or a switch can be changed there, and the page follows.
+
+It counts from when it is opened, and stays open when the page is loaded again. Nothing of it is in the page before that, and it isn't drawn by `Lilact`, so it doesn't change how the page behaves.
+
+It is the file `lilact.inspector.min.js`, 9 KB when it is gzipped, beside the other ones in `dist`. `lilact-bundler` puts it beside the bundle in the development mode and with `--hot`. With another bundler, add this to the code that is only for the development:
+
+```js
+import "lilact/inspector";
+```
+
+To try it, press *inspect* beside the preview of any of the [examples](https://arashkazemi.github.io/lilact/static). `Lilact.openInspector()` opens it without the keys, also if the debug switch is off. A bundle that is made small has short names for the components, so the one of the development mode tells more.
+
+The files that were used before `1.1`, `lilact.production.min.js` and `lilact.development.min.js`, are the same script with the switch off and on. They still work.
+
+After loading, `Lilact` automatically scans the document for any script elements with `type='text/jsx'` or `type='text/tsx'` and runs them. If the `src` attribute is present on the script, it will load the resource; if the script contains inner content, it will be executed.
+
+This is not the only way to use it—inside Node projects you can use standard module imports and treat `Lilact` like a normal module.
+
+`Lilact` wraps browser events to mimic React events. This mimicry is not perfect on some edge cases (because the footprint was important), but it works well overall.
+
+---
+
+## Example
+
+### Node.js example
+
+```tsx
+import { render } from "lilact";
+
+function App() {
+  return <div>Hello World</div>;
+}
+
+render(<App/>, document.body);
+```
+
+`lilact` can also be imported where there is no page, like in the tests that run in Node. The functions, the transpiler and the classes of `@emotion/css` work there, but drawing something gives an error.
+
+### In a page, without Node.js (e.g., PHP / Python integration)
+
+```html
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <title>Lilact Demo</title>
+  <script type="module" src="https://unpkg.com/lilact/dist/lilact.min.js"></script>
+</head>
+<body>
+<script type="text/tsx">
+  import { render } from "lilact";
+
+  function App({ name }: { name: string }) {
+    return <div>Hello {name}</div>;
+  }
+
+  render(<App name="World"/>, document.body);
+</script>
+</body>
+</html>
+```
+
+There is a [larger one](https://github.com/arashkazemi/lilact/blob/HEAD/examples/cdn.html) in the examples. To keep the script in your own server, put `lilact.min.js` in it and change the address.
+
+The code can also be in several files: `<script type="text/tsx" src="./App.tsx"></script>`. All that it imports, and what those files import, is loaded at the same time before the first of them runs. A page with 30 files, from a server that needs 50 ms for each request, is shown after half a second.
+
+#### Content-Security-Policy
+
+To run JSX and TypeScript in the page, `Lilact` needs `'unsafe-eval'` in the `script-src` of the page, as every transpiler that works in the browser does:
+
+```
+Content-Security-Policy: script-src 'self' 'unsafe-eval'
+```
+
+If your policy can't have it, transpile the code before, with [`lilact-bundler`](#esbuild-based-bundler). The rest of `Lilact` works under the policy, and only running JSX gives an error that tells the reason. With [`--runtime`](#without-the-transpiler) the bundle is also smaller. The styles of `@emotion/css` need `'unsafe-inline'` in the `style-src`, if the page has one.
+
+---
+
+## TypeScript
+
+The files that end with `.ts` and `.tsx` run directly in the browser, without any build step. So do the scripts with `type="text/tsx"`:
+
+```html
+<script type="module" src="./lilact.min.js?debug"></script>
+<script type="text/tsx" src="./App.tsx"></script>
+```
+
+```tsx
+import { useState, type FC } from "lilact";
+import type { User } from "./types.ts";
+
+const Card: FC<{ user: User; size?: "small" | "large" }> = ({ user, size = "small" }) => {
+  const [isOpen, setOpen] = useState(false);
+  return <p className={size} onClick={() => setOpen(!isOpen)}>{isOpen ? user.name : "..."}</p>;
+};
+```
+
+When the code runs, the types are replaced by spaces, so the errors are still reported on their own line and column. Nearly all the syntax of TypeScript is accepted, and enums, abstract classes and the parameters of a constructor like `private name: string` work. These don't:
+
+- A `namespace` that has values. The ones that have only types are accepted.
+- Decorators, that the browsers don't have yet.
+- `<Type>value`. Use `value as Type`.
+- In the browser, the path of an import should have its extension, like `"./types.ts"`. The bundler finds the file without it too.
+
+The names that are imported but only used as types are removed, so they don't need `import type`. But to export an imported type again, `export type` is needed.
+
+### What is checked
+
+If the [debug switch](#debugging) is on, the types are checked after the modules run, and the mistakes are listed in a dialog and in the console. The page works in any case. `lilact-bundler` lists them too.
+
+It is a small checker for the common mistakes, not a replacement for `tsc`. What it doesn't understand is accepted silently. It finds the mistakes in:
+
+| | For example |
+| --- | --- |
+| Props of the components | a missing, misspelled or wrong one, in function components, `FC`, `memo`, `forwardRef` and classes |
+| Arguments and returned values of the functions | `add("1")`, `add(1, 2, 3)`, also in `async` functions |
+| Variables and assignments | `const x: string = null`, `list.push("3")`, changing a `const` |
+| Properties of the objects | `user.nme`, `users.map(x => x.nme)`, `const { nme } = user`, and the missing or additional ones of an object |
+| Unions, enums and utility types | `size = "medium"`, `size === "larg"`, `Color.Blue`, `Partial`, `Required`, `Pick`, `Omit`, `Record`, `keyof` |
+| Hooks of Lilact | `setCount("1")`, `dispatch({ type: "ad" })`, `useContext(Theme).colour` |
+| Classes and generics | inherited members, constructors, and types that are found from the arguments, like in `first([1, 2])` |
+| Names and imports | names that don't exist, and what another TypeScript file doesn't export |
+| What may be nothing | `address.city` if `address` can be `null` and is never tested |
+
+It doesn't find the mistakes in:
+
+- `null` and `undefined` that are passed on, like giving a `string \| undefined` to a `string`. If one of the types of a union fits, it is accepted.
+- What a condition changes, like in the blocks after `typeof x === "string"`.
+- The attributes of the HTML elements, and the API of the browser.
+- Conditional, mapped and template literal types.
+- The calls of an overloaded function, if several of its forms have that number of arguments.
+- Redux, Emotion, and the other libraries that are not a part of Lilact.
+- Functions that don't always return a value, and names that are not used.
+- `.jsx` files.
+
+`// @ts-ignore` and `// @ts-expect-error` skip the next line, and `// @ts-nocheck` skips the file. The errors can also be used directly:
+
+```js
+Lilact.checkTypes("App.tsx");           // [{ fileName, lineNumber, columnNumber, message }]
+Lilact.typeErrorHandler = errors => {}; // instead of the dialog. it is called when the errors change.
+```
+
+### Checking everything
+
+The package has the types of its API, so `tsc` and the editors like VS Code can check the whole code. Use these in `tsconfig.json`:
+
+```json
+{
+  "compilerOptions": {
+    "target": "esnext",
+    "strict": true,
+    "noEmit": true,
+    "jsx": "preserve",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true
+  }
+}
+```
+
+---
+
+## Hot Reload
+
+Every module that is run by `Lilact` has a path. If a module with the same path is run again, the components that it exports, and the ones that it uses internally, are replaced by the new ones. The components that are already in the page keep their state:
+
+```js
+const { default: App } = Lilact.run(code, "app.jsx");
+Lilact.render(Lilact.createElement(App), "#app");
+
+Lilact.run(changedCode, "app.jsx");                 // from a string
+Lilact.require("app.jsx", { forceReload: true });   // or from the server
+```
+
+As in React's Fast Refresh:
+
+- The effects run again, and the values of `useMemo` and `useCallback` are made again, whatever their dependencies are. So an edited `useEffect(..., [])` is seen too.
+- A function component starts over if its hooks are changed: when one is added, removed or moved, when what it is given to has another name, or when the initial state of `useState` or `useReducer` is different. Its older effects are cleaned up. The components that are inside it keep their state, if they aren't changed too.
+
+The global styles are updated too. When a module runs again, the styles that it has added by `injectGlobal` are replaced by the new ones, and the `.css` files that it doesn't import anymore are turned off. To update a `.css` file itself, load it again, or run its new content:
+
+```js
+Lilact.require("style.css", { forceReload: true });
+Lilact.run("p { color: red }", "style.css");
+```
+
+This works for the `injectGlobal` that is imported from `@emotion/css` in the module. `Lilact.emotion.injectGlobal` is only followed while the module is being evaluated. The global styles come before the classes that are made by `css`, so the classes win.
+
+If the new code can't be transpiled, or crashes, the last good page remains as it was, and the next successful run updates it.
+
+---
+
+### In a bundle
+
+With `--hot`, the bundle can replace itself. It has the files of your project as they are, and `Lilact` runs them in the page:
+
+```bash
+npx lilact-bundler --watch --hot --entry src/main.jsx --name app --out public/dist
+```
+
+The button *App* of [`npx lilact-doc --edit --files`](#documentation-of-your-package) takes every change by itself. With your own server, load the bundle once more in the same page after it is changed. Only what is new runs:
+
+```js
+import("/dist/app.js?" + Date.now());
+```
+
+- If a file only exports components, they are replaced, and nothing else runs again. If it also exports something else, like a function or a context, the files that import it run again too. If this goes up to the first file, the page is loaded again. So keep the file with `createRoot` small.
+- If the new code has a mistake, the page stays as it was, and goes on after it is corrected.
+- If files import each other in a circle, they can't be replaced one by one. The bundler tells you, and then the page is loaded again after a change.
+- It is only for writing: the debug switch is on, and the bundle isn't made small. For your site, make it without `--hot`.
+
+## Pausing a part of the page
+
+The updates of a component and all of its descendants can be paused, while the rest of the page goes on. It is useful in development tools, for example to look at a part that changes fast:
+
+```js
+const resume = Lilact.pauseUpdates(document.querySelector("#preview"));
+resume(); // or Lilact.resumeUpdates(document.querySelector("#preview"));
+```
+
+The target can be an element, the element of a root, or a component: what the `ref` of a class receives, or `this` in a function. To choose it in the page by a click:
+
+```js
+const resume = Lilact.pauseUpdates(await Lilact.getComponentUnderPointer());
+```
+
+The paused part stays as it is. The changes of its state, props, contexts and code are kept, and are drawn together when it is resumed. Its timers, events and effects still work, so it continues with its latest state. The timers of the whole page can be paused separately, by `Lilact.pauseTimers()` and `Lilact.resumeTimers()`.
+
+---
+
+## Errors
+
+The errors are reported at their place in the original JSX code, also when the module is imported by another one. This includes the syntax errors, and what is thrown in event handlers, timers, promises and effects. If the [debug switch](#debugging) is on, the ones that are not caught are shown in a dialog, with the source and the component stack.
+
+`Lilact.run` throws a description of the error, and `Lilact.error` is always the last one. The lines and columns are counted from zero:
+
+```js
+try {
+  Lilact.run("const a = 1;\nnope();", "app.jsx");
+}
+catch (error) {
+  console.log(error.fileName, error.lineNumber, error.message); // app.jsx 1 nope is not defined
+  Lilact.globalErrorHandler(error);                             // shows the dialog
+}
+```
+
+If a component crashes while it is rendered, nothing of that render reaches the page. Use `ErrorBoundary` to show something in place of a crashed component:
+
+```jsx
+<ErrorBoundary fallback={<p>This page has a problem.</p>} resetKeys={[address]}>
+  <Page address={address}/>
+</ErrorBoundary>
+```
+
+The page is tried again when one of the `resetKeys` changes. If the reader should see the error or try again, give a component to `Fallback` instead, that receives `error` and `reset`. As in React, a boundary doesn't catch the errors of event handlers and timers, but it catches the ones of the actions of forms, and of async transitions.
+
+To send the errors to your server, give a function to the root. `onCaughtError` is for what a boundary has caught, and `onUncaughtError` for the others, that aren't shown or thrown then:
+
+```js
+const send = (error, { componentStack }) => navigator.sendBeacon("/errors", `${error}${componentStack}`);
+createRoot("#app", { onCaughtError: send, onUncaughtError: send }).render(<App/>);
+```
+
+---
+
+## Configuration
+
+These members of the `Lilact` object can be changed, preferably before anything is rendered:
+
+| Member | Default | Description |
+| --- | --- | --- |
+| `resolver` | | A function that receives the path of a module, and returns its source. If it returns `undefined`, the module is loaded from the server. |
+| `importObjectPaths` | `lilact`, `redux`, `@emotion/css` | The objects that can be imported by a name. |
+| `debug` | `false` | Whether the errors are shown in a dialog, and the `PropTypes` and the types of TypeScript are checked. See [Debugging](#debugging). |
+| `defaultIsEqual` | `Object.is` | How the previous and the next attributes, and the states of `useReducer`, are compared. |
+| `defaultTransitionTimeout` | `300` | The duration of the transitions in milliseconds. |
+| `transpilerConfig.preprocessorDelimiter` | `ʔ` | The character of the preprocessor statements. |
+
+For example, to use modules that are not on the server:
+
+```js
+Lilact.importObjectPaths["my-library"] = myLibrary;
+Lilact.resolver = path => files[path];
+```
+
+---
+
+## Differences from React
+
+The tests draw the same components with React 19 and with `Lilact`, and compare the pages and the order of the calls after every step. Some of them are made randomly. These are the differences that are known:
+
+**Elements and props**
+
+- `props.key` can be read, and is also in `element.key`.
+- `Children` leaves out what draws nothing, and doesn't change the keys. `Children.only` also accepts a list with one child.
+- `forwardRef` isn't needed, as the `ref` is one of the props of a function component. It is there for the older code.
+
+**Rendering**
+
+- The updates of an event are drawn together shortly after it, and the ones of `input` and `change` events at once. Use `flushSync` if you need them immediately. There is no concurrent rendering, and `startTransition` doesn't change the priority of the updates.
+- When something in `Suspense` waits for the first time, what is beside it is already in the page, hidden. Its effects run when it is shown. While `Suspense` waits, the updates of what is in it are drawn at once. It also has `minDelay` and `minShowTime`, to prevent the flickers.
+- When components that are independent of each other are updated together, the ones that are less deep in the tree are rendered first. In React, it is the order of the page. Their effects run in the same order as in React.
+- `StrictMode` and `Profiler` only draw their children.
+- If a component crashes and no error boundary catches it, the page stays as it was. React empties the root.
+- `<title>`, `<meta>` and `<link>` are moved to the head of the page, but a `<link rel="stylesheet">` or a `<style>` with a `precedence` stays where it is written. A `<script>` with a code in it runs.
+- A page can be 400 components deep, each in the other. In a much deeper one, the browser runs out of stack.
+
+**Events and forms**
+
+- Events propagate in the DOM tree, also from a portal. The ones that don't propagate in the browser, like `load`, `toggle` and `close`, reach the parents too, as in React.
+- The router has the main parts of React Router, that work in the same way: `HashRouter`, `Routes`, `Route`, `Outlet`, `Link`, `NavLink`, `Navigate`, and the hooks `useNavigate`, `useLocation`, `useParams`, `useSearchParams` and `useMatch`. The paths have to be written with the same capital letters. A link to `.` leaves out the slash in the end of the address.
+
+**Hooks**
+
+- The dependencies of the hooks can also be an object.
+
+**Not available:** concurrent rendering, and the rendering on the server.
+
+Most of these don't matter for your own components, but the libraries that are made for React depend on some of them. So there is a separate entry for them:
+
+---
+
+## Libraries of React
+
+`lilact/react` takes the place of `react` and `react-dom`, for the libraries that are made for React. It is only `6kb` gzipped, as it uses the same `Lilact` with the elements, `children`, keys, refs, classes, forms and events of React.
+
+With `lilact-bundler`, add `--react`:
+
+```bash
+npm i @mui/material @emotion/react @emotion/styled
+npx lilact-bundler --react --runtime --minify --entry client/App.jsx --name bundle --out public/dist
+```
+
+```jsx
+import { useState } from "react";
+import { createRoot } from "react-dom/client";
+import Button from "@mui/material/Button";
+
+function App() {
+  const [count, setCount] = useState(0);
+  return <Button variant="contained" onClick={() => setCount(count + 1)}>{count}</Button>;
+}
+
+createRoot(document.getElementById("app")).render(<App/>);
+```
+
+The JSX of the project makes the elements of React too, and the components of `Lilact` like `SplitPane` and `HashRouter` can still be imported from `lilact`. With the other bundlers, replace the names:
+
+```js
+// esbuild
+{ jsx: "automatic", alias: { "react": "lilact/react", "react-dom": "lilact/react" } }
+
+// Vite
+{ resolve: { alias: [{ find: /^react(-dom)?(?=$|\/)/, replacement: "lilact/react" }] } }
+```
+
+### Without a build step
+
+The libraries can also be used in a page that has no build step. Tell the browser where they are with an [import map](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/script/type/importmap), and import them by their names:
+
+```html
+<script type="importmap">
+{
+  "imports": {
+    "lilact": "https://unpkg.com/lilact@1.6.1/dist/lilact.min.js",
+    "react": "https://unpkg.com/lilact@1.6.1/dist/lilact.react.min.js",
+    "react-dom": "https://unpkg.com/lilact@1.6.1/dist/lilact.react.min.js",
+    "react-dom/client": "https://unpkg.com/lilact@1.6.1/dist/lilact.react.min.js",
+    "react/jsx-runtime": "https://unpkg.com/lilact@1.6.1/dist/lilact.react.min.js",
+    "@radix-ui/react-dialog": "https://esm.sh/@radix-ui/react-dialog?external=react,react-dom"
+  }
+}
+</script>
+<script type="module" src="https://unpkg.com/lilact@1.6.1/dist/lilact.min.js"></script>
+
+<div id="app"></div>
+<script type="text/tsx">
+  import { useState } from "react";
+  import { createRoot } from "react-dom/client";
+  import * as Dialog from "@radix-ui/react-dialog";
+
+  function App() {
+    const [name, setName] = useState<string>("");
+    return (
+      <Dialog.Root>
+        <Dialog.Trigger asChild><button>Hello {name}</button></Dialog.Trigger>
+        <Dialog.Portal>
+          <Dialog.Content>
+            <Dialog.Title>Your name</Dialog.Title>
+            <input value={name} onChange={event => setName(event.target.value)}/>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    );
+  }
+
+  createRoot(document.getElementById("app")).render(<App/>);
+</script>
+```
+
+[`examples/cdn-library.html`](https://github.com/arashkazemi/lilact/blob/HEAD/examples/cdn-library.html) is a complete page that does this. [`examples/cdn-three.html`](https://github.com/arashkazemi/lilact/blob/HEAD/examples/cdn-three.html) draws [a lilac in 3D](https://arashkazemi.github.io/lilact/static/cdn-three.html) by `react-three-fiber` in the same way.
+
+- The import map should be before all the modules of the page.
+- `lilact` in the import map and the script of the page should have exactly the same address. Otherwise there are two copies of `Lilact`, and the hooks don't work.
+- The CDN shouldn't put its own copy of React in a library. This is what `?external=react,react-dom` does for `esm.sh`. You can also keep the files on your own server.
+- Files that import `react` make the elements of React, as its libraries expect. So do the ones that only import other packages of the import map. In a file that imports `lilact` and not `react`, they are the ones of `Lilact`. Most of the libraries accept them too, but not the ones that change their children, like `asChild` of `Radix UI`.
+- It works for the scripts of the page, the files that they import, and what is loaded by `lazy` and `import()`. A package that is only added by a [hot reload](#hot-reload) needs a reload of the page.
+- A package can have many files. What they import is found from the address of each file, as in the browser: `./../x.jsx` in `https://x.com/lib/yy/y.jsx` is `https://x.com/lib/x.jsx`. The names that they import, like `clsx`, should be in the import map too, except if the CDN replaces them with addresses, as `esm.sh` does. The packages that only have `require()` need a CDN that converts them.
+- An address can also be written in the import itself, as in `import confetti from "https://esm.sh/canvas-confetti"`. A library that needs React still needs the import map, to find the one of `Lilact`.
+- `Lilact.importObjectPaths` and the `resolver` come first. See [Configuration](#configuration).
+
+### The Testing Library
+
+`@testing-library/react` works with Lilact, also for components that import `lilact` itself. This is the configuration of [Vitest](https://vitest.dev) for it, with `vitest`, `jsdom`, `@testing-library/react`, `react` and `react-dom` installed:
+
+```js
+// vitest.config.js
+export default {
+	resolve: {
+		alias: [{ find: /^react(-dom)?(?=$|\/)/, replacement: "lilact/react" }],
+		mainFields: ["module", "main"], // the Testing Library should come as a module, so it gets lilact/react too
+	},
+	esbuild: { jsx: "automatic" },
+	test: { environment: "jsdom", globals: true, server: { deps: { inline: [/@testing-library/, "lilact"] } } },
+};
+```
+
+`react` and `react-dom` are only there because the Testing Library asks for them while it is installed. Without it, `act` does the same: what the function changes is drawn, and its effects are run, before it returns.
+
+### What is tested
+
+These are in the tests, and are compared with React 19 after every step:
+
+- `zustand`, `jotai`, `@tanstack/react-query`, `react-hook-form`, `react-redux`, `mobx-react-lite`, `swr`, `react-error-boundary`
+- `MUI`, `Radix UI`, `Headless UI`, `react-select`, `react-router`, `react-markdown`, `framer-motion`, `react-transition-group`, `react-konva`
+
+`npm run test:libraries` does the same with more than 450 packages, and GitHub runs it every week. [370 of the UI libraries](https://github.com/arashkazemi/lilact/blob/HEAD/test/libraries/top.json) that are downloaded the most from npm are among them, and all of them draw the same pages with both. The ones that don't run in React 19 itself, or need a service, are left out. Each one is only used in its main ways, so please report what doesn't work.
+
+- **Components:** `Radix UI`, `MUI` and `MUI X`, `antd`, `Mantine`, `Chakra UI`, `Fluent UI`, `React Aria`, `Ariakit`, `Base UI`, `Blueprint`, `Grommet`, `PrimeReact`, `Sanity UI`, `React Spectrum`, `HeroUI`, `Ark UI`, `Carbon`, `PatternFly`, `Cloudscape`, `Ionic`, `RSuite`, `Flowbite`, `react-bootstrap`, `cmdk`, `vaul`, `sonner`, and others for dates, sliders, carousels, uploads and tooltips
+- **Tables, data and forms:** `@tanstack/react-table`, `@tanstack/react-virtual`, `@tanstack/react-form`, `@tanstack/react-router`, `AG Grid`, `react-data-grid`, `Glide Data Grid`, `react-virtuoso`, `Handsontable`, `Syncfusion`, `react-admin`, `rjsf`, `JSON Forms`, `SurveyJS`, `Apollo`, `urql`, `formik`, `react-final-form`, `xstate`, `effector`, `valtio`, `nanostores`
+- **Editors:** `Lexical`, `Slate`, `Plate`, `Tiptap`, `BlockNote`, `Milkdown`, `Draft.js`, `TinyMCE`, `Monaco`, `Ace`, `CodeMirror`, `Quill`, `CKEditor`, `Jodit`, `Excalidraw`, `Puck`
+- **Charts, maps and drawings:** `Recharts`, `Victory`, `nivo`, `visx`, `ECharts`, `Chart.js`, `Highcharts`, `AG Charts`, `Vega`, `Tremor`, `Plotly`, `ApexCharts`, `React Flow`, `Leaflet`, `MapLibre`, `react-konva`, `react-three-fiber`
+- **Movement:** `motion`, `react-spring`, `dnd-kit`, `react-dnd`, `@hello-pangea/dnd`, `@use-gesture/react`, `lottie-react`, `Remotion`
+- **Others:** `styled-components`, `emotion`, `react-i18next`, `react-helmet-async`, and the sets of icons
+
+The renderers that are made with `react-reconciler`, like the ones of `react-konva` and `react-three-fiber`, use the hooks and the contexts of the page as they do in React.
+
+The known differences are:
+
+- There is no concurrent rendering.
+- `createRoot` has the options `onCaughtError` and `onUncaughtError`, and ignores the other ones. The page isn't emptied after an uncaught error.
+- `hydrateRoot` draws the page again, instead of using what the server has made.
+- `renderToString` and `renderToStaticMarkup` of `react-dom/server` only work in the browser, for the libraries that make the HTML of an icon or a tooltip.
+
+---
+
+## Documentation of Your Package
+
+A package that uses Lilact has a documentation platform right away. Its command comes with Lilact, and there is nothing to configure:
+
+```bash
+npx lilact-doc          # writes the site into the folder `site`
+npx lilact-doc --watch  # shows it, and makes it again after every change
+npx lilact-doc --edit   # opens it for writing, also the comments of your code
+npx lilact-doc --edit --files   # opens all the files of the project, with your app beside them
+npx lilact-doc --check  # tells what isn't described, or is wrong
+```
+
+[lilact-doc](https://www.npmjs.com/package/lilact-doc) reads what your package exports, with its types and comments, and also your `README.md` and the folder `docs`. The examples in the texts run in the page with Lilact, and they can import your own package. The pages are drawn by templates that are Lilact components, so you can replace any of them. While you write, an assistant can propose texts, with a model of your choice. The [documentation of Lilact](https://lilact.dev) is made in the same way.
+
+It is a separate package that is only used by this command, so nothing of it gets into your pages.
+
+## Speed
+
+`npm run benchmark` does the same things with React 19 and with `Lilact`, in Chromium. These are the medians in milliseconds, with the layout of the page, on a server with a 2.3 GHz processor. A usual computer is faster, but the ratios are similar.
+
+| | React 19.3 | Lilact 1.6.0 |
+| --- | --- | --- |
+| Create 1,000 rows | 23 | 22 |
+| Replace all of them | 28 | 27 |
+| Add 1,000 rows | 26 | 26 |
+| Change every 10th row | 7.2 | 7.2 |
+| Select a row | 0.5 | 0.5 |
+| Swap two rows | 22 | 3.2 |
+| Reverse the rows | 23 | 21 |
+| Remove a row | 2.4 | 2.6 |
+| Remove all of them | 8.5 | 8.0 |
+| Draw a tree of 1,800 components with hooks | 11 | 13 |
+| Update all of them | 8.8 | 9.7 |
+| Memory of 10,000 rows, in MB | 16 | 18 |
+
+They can change by 10% from one run to another. So the lists are about as fast as in React, and faster when they are reordered. The large trees of components take up to a quarter longer. Use `memo` for the items of long lists, as in React.
+
+---
+
+## Upgrading
+
+See [CHANGES.md](https://arashkazemi.github.io/lilact/changes.html.md) for what is changed in each version, and what should be checked when upgrading from `0.31`.
+
+`1.5.0` changes what the components receive, to be the same as in React 19:
+
+| | Before | Now |
+| --- | --- | --- |
+| `children` | Always an array | What is written: one child, or an array if there are more. `Children.toArray(children)` gives a list in both. |
+| `ref` of a function component | Received the instance of the component | Is one of the props, for the component to use: `({ ref }) => <input ref={ref}/>` |
+| `useRef()` | Began with `null` | Begins with `undefined`. `useRef(null)` is as before. |
+| An error in an async transition, or in the `action` of a form | Was only given to what calls it | Is given to the error boundary above the component. If there is none, it is as before. |
+| `<Context.Provider>` without a value | Gave the default value | Gives `undefined` |
+
+---
+
+## Development
+
+```bash
+npm install
+npm run build:dist    # makes the files of dist
+npm test              # builds it, and runs the tests in Chromium
+npm run build         # makes them, the examples and the docs
+npm run benchmark     # compares the speed with React. With "-- --check" it fails if Lilact is much slower
+npm run test:libraries # compares the libraries. It installs them first, and they need 6 GB.
+```
+
+To see the examples, run `npm run build` and `npm run examples`. The page of the examples is in `examples/app`, and each example is a file in `examples/demos`. To add one, put it there and in the list of `examples/app/demos.jsx`.
+
+The version is only written in `package.json`. After changing it, run `npm run build`, which puts it in the script, the documentation and the examples.
+
+The first run of the tests needs `npx playwright install chromium`. They have these parts:
+
+| | |
+| --- | --- |
+| `test/cases.js` | `Lilact` itself, in the page. To check any other browser, serve the root of the repository, and open `test/` in it. |
+| `test/react-cases.jsx`, `test/react-details.jsx`, `test/react-router.jsx` | Components that should give the same result with React, in `Lilact` and in `lilact/react`. Some of them are random apps and forms, that are changed in random ways. |
+| `test/files/` | The files that the tests load over the network, and the syntax of TypeScript, that is compared with `esbuild`. |
+| `test/react-rules.jsx`, `test/react-libraries.jsx`, `test/react-kits.jsx` | The same for `lilact/react`: its own rules, the libraries, and the collections of components, that are used by the mouse and the keyboard. |
+| `test/libraries/` | The larger comparison with the libraries. To add one, put a file in `cases` and the package in its `package.json`. |
+| `test/endurance.mjs` | Uses a page for a long time, and checks that nothing is left in the memory and that it doesn't become slower. `node test/endurance.mjs --rounds 1000` does it for longer. |
+| `test/runtime.js` | The version without the transpiler. Open `test/runtime.html` to run it. |
+| `test/bundler.mjs` | `lilact-bundler`, `transpile`, and the files of `dist`. |
+| `test/benchmark.jsx` | What `npm run benchmark` measures. Add `-- --with lilact.js` to compare it with another build too. |
+| `test/types.tsx`, `test/types-react.tsx`, `test/mistakes.js` | The types of the API, and what the type checker finds and what it doesn't, compared with `tsc`. |
+
+`node test/run.mjs --only context --browser firefox` runs only the ones that have `context` in their name, in Firefox. `.github/workflows/test.yml` runs all of them on GitHub for every push, in Chromium, Firefox and WebKit, and `libraries.yml` runs the larger comparison every week.
+
+To publish a version, change it in `package.json`, run `npm run build`, push it, and then push its tag, like `v1.6.0`. `.github/workflows/release.yml` tests it again and puts it on npm, and nothing is published if a test fails. What has to be set once on npm is written there.
+
+The source is in `src`:
+
+- `jsx.js`, `expscan.js`, `entities.js` and `vlq.js` are the transpiler. They don't need a browser.
+- `typescript.js` parses TypeScript and removes the types, and `typecheck.js` checks them. They don't need a browser either. `types.jsx` checks the modules of the page.
+- `run.jsx` loads and runs the modules, `evaluate.js` calls `eval`, and `errors.jsx` finds the source of the errors.
+- `runtime.js` takes the place of `jsx.js`, `types.jsx` and `evaluate.js` in `lilact.runtime.min.js`.
+- `inspector.js` is the panel of the inspector. It is a file of its own, and only uses `Lilact.inspection`.
+- `react.js` is `lilact/react`. The renderer treats its elements in the way of React where `is_react` is set.
+- `core.jsx` renders the components and changes the document, and `cache.jsx` matches them with the ones of the previous render, and replaces them in a hot reload.
+- `effects.jsx` runs the effects in their order, and stops the ones that are hidden.
+- `document.js` takes the place of the `document` where there is no page, like in Node.
+- `styles.jsx` keeps the global styles of the modules, and replaces them in a hot reload.
+- `components.jsx`, `hooks.jsx`, and the other files are the API.
+
+---
+
+## Learn More
+
+`Lilact` follows the API of `React` as closely as possible, so the [Official React API Reference](https://react.dev/reference/react) can be used for it too. Most of its examples work by only changing the import, and even the name can stay the same:
+
+```jsx
+import React, { useState } from "lilact";
+```
+
+`redux` and `@emotion/css` are included:
+
+```jsx
+import { emotion, redux } from "lilact";
+
+const { css } = emotion;
+```
+
+In a page, and with `lilact-bundler`, they can also be imported by their own names:
+
+```jsx
+import * as redux from "redux";
+import { css } from "@emotion/css";
+```
+
+With another bundler, like Vite or webpack, or for the types of TypeScript, install `@emotion/css` for the last line: `npm i @emotion/css`.
+
+The [documentation](https://arashkazemi.github.io/lilact/) has all of the API, and the [examples](https://arashkazemi.github.io/lilact/static) can be edited in the page.
+
+### Status
+
+`Lilact` is tested as it is described in [Development](#development), but it is still a young project. If something doesn't work as it should, please [report it](https://github.com/arashkazemi/lilact/issues). It will be fixed without any hesitation!
+
+---
+
+Copyright (C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>. All rights reserved.
+
+Lilact project is subject to the terms of BSD-2-Clause License. See the `LICENSE.TXT` file for more details.
+
+---
+
+# components
+
+Making elements and roots, drawing them, and the classes of the components.
+
+Most of the time only [`createRoot`](https://arashkazemi.github.io/lilact/api/components.html.md#createRoot) is needed here, as the elements are written in JSX:
+
+```jsx live
+import { Component } from "lilact";
+
+export default class Counter extends Component {
+  state = { count: 0 };
+
+  render() {
+    const { count } = this.state;
+    return <button onClick={() => this.setState({ count: count + 1 })}>Pressed {count} times</button>;
+  }
+}
+```
+
+## PureComponent
+
+component
+
+A `Component` that renders only if its props, its children, or its state are changed. They are compared shallowly, like
+[`memo`](https://arashkazemi.github.io/lilact/api/components.html.md#memo). `forceUpdate` always renders it.
+
+**Example**
+
+```jsx
+class Row extends PureComponent {
+  render() { return <li>{this.props.item.name}</li>; }
+}
+```
+
+## HTMLComponent
+
+component
+
+Lightweight React-like component that creates and manages a single HTML element.
+It renders an HTML element of the given tag/type (`entity`) and applies the provided `props`.
+
+**Example**
+
+```jsx
+<div {...props}>...</div>
+or
+const el = new HTMLComponent('div', { className: 'box' });
+```
+
+## flushSync
+
+function
+
+```ts
+flushSync(callback: Function): any
+```
+
+Calls a function, and draws the updates that it requests before returning. Use it when the changed page is needed
+immediately, like to scroll to a new element.
+
+**Parameters**
+
+- `callback: Function` - Sets the states.
+
+**Returns**
+
+What the function returns.
+
+**Example**
+
+```jsx
+flushSync(() => setItems([...items, item]));
+list.current.lastChild.scrollIntoView();
+```
+
+## act
+
+function
+
+```ts
+act(callback: Function): Promise
+```
+
+Calls a function, draws its updates, and runs their effects. It is for the tests, and it is what the Testing Library uses.
+
+If the function isn't asynchronous, everything is drawn when `act` returns. What throws while it is drawn is thrown by `act`.
+
+**Parameters**
+
+- `callback: Function` - It can be asynchronous.
+
+**Returns**
+
+What the function returns.
+
+**Example**
+
+```jsx
+act(() => button.click());
+await act(async () => { await save(); });
+```
+
+## createComponent
+
+function
+
+```ts
+createComponent(entity: string|Function, props?: Object|null, ...children: ...any): Object
+```
+
+Creates an element. This is what the JSX is transpiled to. It is also available as `createElement`.
+
+An element without a `key` is matched in the next render by its type and its place, as in React. Give a `key` to the
+elements of a list.
+
+**Parameters**
+
+- `entity: string|Function` - The HTML tag, or the component.
+- `props?: Object|null` - Props of the element. Besides the attributes, HTML elements accept `ref`, `style` as an object,
+  `className`, events like `onClick`, and `dangerouslySetInnerHTML`.
+- `...children: ...any` - Strings, numbers, elements, or arrays of them. `null`, `undefined` and booleans draw nothing.
+  If there is none, `props.children` is used.
+
+**Returns**
+
+The element.
+
+**Example**
+
+```jsx
+createComponent("p", { className: "note" }, "Hello ", createComponent("b", {}, name));
+// <p className="note">Hello <b>{name}</b></p>
+```
+
+## createRoot
+
+function
+
+```ts
+createRoot(element: HTMLElement|string, options?: object): Object
+```
+
+Creates a root in a DOM element. What is already in the element is replaced when the root is drawn, and if it is another
+root it is unmounted.
+
+**Parameters**
+
+- `element: HTMLElement|string` - The element, or its selector.
+- `options?: object`
+  - `onCaughtError?: Function` - Called with `(error, { componentStack, errorBoundary })` when an error boundary catches an error.
+  - `onUncaughtError?: Function` - Called with `(error, { componentStack })` for the errors that no component catches. They are not
+    shown or thrown then.
+
+**Returns**
+
+The root:
+- `render(element)` draws an element, or updates what is drawn. The components that remain keep their state. If the render
+fails, the page stays as it was.
+- `unmount()` unmounts the components and leaves the DOM element empty. The root can be rendered again.
+
+**Examples**
+
+```jsx
+const root = createRoot("#app");
+root.render(<App/>);
+```
+
+```jsx
+createRoot("#app", { onUncaughtError: (error, { componentStack }) => send(String(error), componentStack) }).render(<App/>);
+```
+
+## createPortal
+
+function
+
+```ts
+createPortal(children: Component, element: Element): Component
+```
+
+Creates a portal — a way to render children into a DOM node
+that exists outside the current component hierarchy.
+
+Note: In React, events from portals propagate according to the React tree rather
+than the DOM tree. For example, if you click inside a portal, and the portal is
+wrapped in `<div onClick>`, that onClick handler will fire. Lilact doesn't act
+this way. In Lilact, event propagation follows DOM tree, while the ownership
+follow the JSX structure.
+
+**Parameters**
+
+- `children: Component` - The component(s) to render into the portal.
+- `element: Element` - The DOM node that will receive the portal content.
+
+**Returns**
+
+A portal object that can be rendered.
+
+## cloneComponent
+
+function
+
+```ts
+cloneComponent(component: Component, propsPatch?: object, ...children: Array): Component
+```
+
+Creates a new component by cloning an existing component and applying a
+partial props update.
+
+The original component is not mutated. Existing props are copied first,
+then the properties in `propsPatch` are applied over them. Passing a prop
+with the value `undefined` follows the implementation's normal prop-merging
+behavior.
+
+If one or more `children` arguments are provided, they replace the cloned
+component's existing children. If no children are provided, the original
+children are preserved.
+
+**Parameters**
+
+- `component: Component` - The element to clone.
+- `propsPatch?: object` - Props to apply to the cloned element. Existing props are preserved unless
+  they are overridden by a property in this object. A `ref` that is `undefined` doesn't replace the one of the element.
+- `...children: Array` - Optional replacement children. Multiple children are supported and are
+  passed to the cloned element in the same order.
+
+**Returns**
+
+A new element with the patched props and, when provided, replacement
+children.
+
+**Examples**
+
+```jsx
+const button = (
+  <Button variant="secondary" disabled={false}>
+    Save
+  </Button>
+);
+
+const clonedButton = cloneComponent(
+  button,
+  { disabled: true, 'aria-label': 'Save changes' },
+  'Save changes'
+);
+```
+
+```jsx
+const panel = <Panel className="compact">Old content</Panel>;
+
+// Existing children are replaced when children are provided.
+const updatedPanel = cloneComponent(
+  panel,
+  { className: 'expanded' },
+  <Heading>New content</Heading>
+);
+```
+
+## cloneElement
+
+function
+
+```ts
+cloneElement(component: Component, propsPatch?: object, ...children: Array): Component
+```
+
+The same as [`cloneComponent`](https://arashkazemi.github.io/lilact/api/components.html.md#cloneComponent), for compatibility with React.
+
+**Parameters**
+
+- `component: Component` - The element to clone.
+- `propsPatch?: object` - Props to apply to the cloned element. Existing props are preserved unless
+  they are overridden by a property in this object. A `ref` that is `undefined` doesn't replace the one of the element.
+- `...children: Array` - Optional replacement children. Multiple children are supported and are
+  passed to the cloned element in the same order.
+
+**Returns**
+
+A new element with the patched props and, when provided, replacement
+children.
+
+## render
+
+function
+
+```ts
+render(component: Object, element: HTMLElement|string): RootComponent
+```
+
+Draws an element in a DOM element. It creates a new root every time. Use [`createRoot`](https://arashkazemi.github.io/lilact/api/components.html.md#createRoot) to update what is drawn, or to
+unmount it.
+
+**Parameters**
+
+- `component: Object` - The element to draw.
+- `element: HTMLElement|string` - The DOM element, or its selector.
+
+**Example**
+
+```jsx
+render(<App/>, document.getElementById("app"));
+```
+
+## pauseUpdates
+
+function
+
+```ts
+pauseUpdates(target: Component|HTMLElement|Object): Function
+```
+
+Pauses the updates of a component and all of its descendants, while the rest of the page goes on. The paused part stays
+in the page as it is. The changes of its state, props, contexts and code are kept, and are drawn together when it is
+resumed. If its parent removes it, it is removed.
+
+Only the drawing is paused. The events, the timers and the effects that are already there still work, so it is resumed
+with its latest state. Use `pauseTimers` to pause the timers too.
+
+**Parameters**
+
+- `target: Component|HTMLElement|Object` - What is paused: a component, an element with what is in it, the element
+  of a root, or a ref to one of them. `getComponentUnderPointer` can be used to choose it in the page.
+
+**Returns**
+
+Resumes it.
+
+**Example**
+
+```jsx
+const resume = pauseUpdates(document.querySelector("#preview"));
+// later
+resume();
+```
+
+## resumeUpdates
+
+function
+
+```ts
+resumeUpdates(target: Component|HTMLElement|Object)
+```
+
+Resumes what is paused by [`pauseUpdates`](https://arashkazemi.github.io/lilact/api/components.html.md#pauseUpdates), and draws what is changed in the meantime. A descendant that is paused
+separately remains paused.
+
+**Parameters**
+
+- `target: Component|HTMLElement|Object` - The same as the target of `pauseUpdates`.
+
+**Example**
+
+```jsx
+resumeUpdates(document.querySelector("#preview"));
+```
+
+## memo
+
+function
+
+```ts
+memo(component: Function, isEqual?: Function): Object
+```
+
+Makes a component that renders only if its props, its children, or its state are changed. The props are compared
+shallowly.
+
+**Parameters**
+
+- `component: Function` - The component.
+- `isEqual?: Function` - Compares the previous and the next props instead, and returns `true` to skip the render.
+
+**Returns**
+
+The memoized component.
+
+**Example**
+
+```jsx
+const Row = memo(({ item }) => <li>{item.name}</li>);
+```
+
+## createElement
+
+function
+
+```ts
+createElement(entity: string|Function, props?: Object|null, ...children: ...any): Object
+```
+
+The same as [`createComponent`](https://arashkazemi.github.io/lilact/api/components.html.md#createComponent), for compatibility with React.
+
+**Parameters**
+
+- `entity: string|Function` - The HTML tag, or the component.
+- `props?: Object|null` - Props of the element. Besides the attributes, HTML elements accept `ref`, `style` as an object,
+  `className`, events like `onClick`, and `dangerouslySetInnerHTML`.
+- `...children: ...any` - Strings, numbers, elements, or arrays of them. `null`, `undefined` and booleans draw nothing.
+  If there is none, `props.children` is used.
+
+**Returns**
+
+The element.
+
+## Component
+
+class
+
+```ts
+new Component(props: object)
+```
+
+Base class that mimics `React.Component` (stateful component with lifecycle hooks).
+Extend this class to implement `render()` and (optionally) override lifecycle methods.
+
+These user functions and members are supported:
+
+	static defaultProps
+	static propTypes - checked if `Lilact.debug` is on
+	static contextTypes
+
+	static getDerivedStateFromProps (props, state) - returns the changes of the state, or null. It is called before every render.
+	shouldComponentUpdate (nextProps, nextState, nextContext) - return false to skip the render. The new props and state are
+		set in any case. It is not called for the first render, and after forceUpdate.
+	render () - returns what is drawn
+	getSnapshotBeforeUpdate (prevProps, prevState) - it is called before the page is changed. The result is passed to componentDidUpdate.
+	componentDidMount ()
+	componentDidUpdate (prevProps, prevState, snapshot)
+	componentWillUnmount ()
+
+	static getDerivedStateFromError (error) - returns the changes of the state, to show something else in place of the
+		children. It leaves the error to the components above it if it throws it again.
+	componentDidCatch (error, { componentStack, componentStackLog }) - it is called after that, for example to report the error.
+
+	A component that has one of these two is an error boundary. It catches the errors that happen while its children are
+	rendered, and in their effects.
+
+	getChildContext () - the legacy context
+	componentWillReceiveProps (nextProps)
+	componentWillUpdate (nextProps, nextState)
+
+**Parameters**
+
+- `props: object` - What the component is given. It is only needed with an own constructor, for `super(props)`.
+
+**Example**
+
+```jsx
+class Counter extends Component {
+  state = { count: 0 };
+
+  render() {
+    return <button onClick={() => this.setState(s => ({ count: s.count + 1 }))}>{this.state.count}</button>;
+  }
+}
+```
+
+### Component.state
+
+```ts
+state: object
+```
+
+Component state used to drive rendering.
+Update it with `setState()` to trigger a re-render.
+
+### Component.context
+
+```ts
+context: any
+```
+
+Component context.
+
+### Component.type
+
+```ts
+type: string|Function
+```
+
+What the component is made of: the HTML tag, the function, or the class.
+
+### Component.props
+
+```ts
+props: any
+```
+
+Props passed into the component instance.
+Use it as read-only input when rendering.
+
+### Component.key
+
+```ts
+key: string|number
+```
+
+A unique identifier for the component instance.
+The key is immutable and can only be set when the component is declared.
+
+### Component.displayName
+
+```ts
+displayName: string
+```
+
+The displayed name for the component. It is overridable.
+It can also be set for function components.
+
+### Component.forceUpdate
+
+```ts
+forceUpdate(callback?: Function): void
+```
+
+Renders the component again, even if its state and props are not changed. `shouldComponentUpdate` is not asked.
+
+**Parameters**
+
+- `callback?: Function` - It is called after the update.
+
+### Component.setState
+
+```ts
+setState(next_state: object|Function, callback?: Function): void
+```
+
+Changes the state and schedules a render. It can be called several times before the render.
+
+**Parameters**
+
+- `next_state: object|Function` - The members of the state that are changed, or a function that receives the latest
+  state and the props, and returns them.
+- `callback?: Function` - It is called after the update.
+
+## RootComponent
+
+class
+
+```ts
+new RootComponent(element: HTMLElement|string, props: Object)
+```
+
+Root-level component that receives a pre-existing root HTML element and builds/receives its children using `props`.
+It uses `props.children` (and related conventions) as the primary input for what to render inside the root.
+
+**Parameters**
+
+- `element: HTMLElement|string` - Root HTML element (or a selector string resolved via `document.querySelector`).
+- `props: Object` - Root props used to configure how children are provided and attached (typically includes `props.children`).
+
+**Example**
+
+```jsx
+// Accept an element reference
+const root = document.getElementById('app')
+const app = new RootComponent(root, { children: [...] })
+
+// Or accept a selector string
+const app2 = new RootComponent('#app', { children: [...] })
+```
+
+### RootComponent.displayName
+
+```ts
+displayName: string = "Root"
+```
+
+---
+
+# hooks
+
+The state, the effects and the other abilities of the function components. They work as in React.
+
+```jsx live
+import { useEffect, useState } from "lilact";
+
+export default function Clock() {
+  const [time, setTime] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => setTime(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  return <h1>{time.toLocaleTimeString()}</h1>;
+}
+```
+
+## useHook
+
+hook
+
+```ts
+useHook(kind?: string): hook
+```
+
+Hook wrapper/primitive used to implement custom hooks.
+Can be used by the user, but not encouraged. Only use after you
+study how Lilact itself uses it.
+
+**Parameters**
+
+- `kind?: string` - The kind of the hook. In a hot reload, the component starts over if the kinds are changed.
+
+**Returns**
+
+Hook result.
+
+## useState
+
+hook
+
+```ts
+useState(initialValue?: any): Array
+```
+
+Adds a state to a function component. The component is rendered again when it is set.
+
+**Parameters**
+
+- `initialValue?: any` - Initial state value, or a function that returns it. The function is called only once.
+
+**Returns**
+
+`[state, setState]`. `setState` accepts the new value, or a function that receives the previous
+value and returns the new one. It is always the same function. If the new value is the same as the current one, nothing
+is rendered. So to change an object or an array, give a new one: `setList([...list, item])`.
+
+**Example**
+
+```jsx
+const [count, setCount] = useState(0);
+return <button onClick={() => setCount(n => n + 1)}>{count}</button>;
+```
+
+## useCallback
+
+hook
+
+```ts
+useCallback(callback: Function, deps?: Array<any>|Object): Function
+```
+
+Returns the same callback function until the dependencies change.
+
+**Parameters**
+
+- `callback: Function` - Function to memoize.
+- `deps?: Array<any>|Object` - Dependency list, or an object for shallow comparison.
+
+**Returns**
+
+Memoized callback.
+
+**Example**
+
+```jsx
+const select = useCallback(() => onSelect(id), [onSelect, id]);
+```
+
+## useContext
+
+hook
+
+```ts
+useContext(context: any): any
+```
+
+Reads the current value from a context.
+
+**Parameters**
+
+- `context: any` - Context object created by `createContext`.
+
+**Returns**
+
+Current context value.
+
+## useSyncExternalStore
+
+hook
+
+```ts
+useSyncExternalStore(subscribe: Function, getSnapshot: Function): any
+```
+
+Reads a value from a store that is outside of Lilact, and renders the component when it changes. Many of the state
+libraries are based on it.
+
+**Parameters**
+
+- `subscribe: Function` - Receives a function that should be called when the store changes, and returns a function that
+  stops it. If another function is given in the next render, the store is subscribed again. So define it outside of the
+  component, or keep it by `useCallback`.
+- `getSnapshot: Function` - Returns the current value. It should return the same object until the store changes.
+
+**Returns**
+
+The current value.
+
+**Example**
+
+```jsx
+const subscribe = update => {
+  window.addEventListener("resize", update);
+  return () => window.removeEventListener("resize", update);
+};
+
+const Width = () => <p>{useSyncExternalStore(subscribe, () => window.innerWidth)}</p>;
+```
+
+## useId
+
+hook
+
+```ts
+useId(prefix?: string): string
+```
+
+Returns a unique ID that stays the same in all the renders of the component.
+
+**Parameters**
+
+- `prefix?: string` - The beginning of the ID. Default: `"N"`.
+
+**Returns**
+
+The unique ID.
+
+**Example**
+
+```jsx
+const id = useId();
+return <><label htmlFor={id}>Name</label><input id={id}/></>;
+```
+
+## useTransition
+
+hook
+
+```ts
+useTransition(): Array
+```
+
+Runs asynchronous work and tells whether it is still pending.
+
+**Returns**
+
+`[isPending, startTransition]`. `startTransition` accepts a function that can be asynchronous, and
+returns a promise of its result.
+
+**Example**
+
+```jsx
+const [isPending, startTransition] = useTransition();
+const save = () => startTransition(async () => { await post(data); });
+return <button disabled={isPending} onClick={save}>Save</button>;
+```
+
+## useLocalStorage
+
+hook
+
+```ts
+useLocalStorage(key: string|Array, initialValue: any): Array
+```
+
+Works like `useState`, but also keeps the value in the localStorage of the browser. The value should be serializable
+to JSON.
+
+**Parameters**
+
+- `key: string|Array` - The key in localStorage. The members of an array are joined by colons.
+- `initialValue: any` - The value, or a function that returns it, if there is nothing in localStorage.
+
+**Returns**
+
+`[value, setValue]`
+
+**Example**
+
+```jsx
+const [theme, setTheme] = useLocalStorage(["app", "theme"], "dark");
+```
+
+## useRef
+
+hook
+
+```ts
+useRef(initialValue?: any): Object
+```
+
+Creates an object that stays the same in all the renders. Changing it doesn't render the component. If it is given to
+the `ref` of an element, its `current` is the DOM element while the element is in the page, and `null` after that.
+
+**Parameters**
+
+- `initialValue?: any` - Initial value of `current`.
+
+**Returns**
+
+Ref object with `current`.
+
+**Example**
+
+```jsx
+const input = useRef(null);
+useEffect(() => input.current.focus(), []);
+return <input ref={input}/>;
+```
+
+## useLayoutEffect
+
+hook
+
+```ts
+useLayoutEffect(effect: Function, deps?: Array<any>|Object): void
+```
+
+Runs an effect after the document is changed, and before the browser paints it. Use it to measure the elements.
+Otherwise prefer `useEffect`.
+
+**Parameters**
+
+- `effect: Function` - The effect. It can return a cleanup function, that is called just before the next run of
+  the effect, and when the component is unmounted. It can also be asynchronous.
+- `deps?: Array<any>|Object` - Dependency list, or an object for shallow comparison. The effect runs again only if
+  it changes. Without it the effect runs after every render, and with an empty list it runs only once.
+
+**Example**
+
+```jsx
+useLayoutEffect(() => setHeight(ref.current.offsetHeight), [text]);
+```
+
+## useEffect
+
+hook
+
+```ts
+useEffect(effect: Function, deps?: Array<any>|Object): void
+```
+
+Runs an effect after the component is drawn in the page.
+
+An effect doesn't run if its component is unmounted before it, or if the render fails. Its errors can be caught by an
+error boundary.
+
+**Parameters**
+
+- `effect: Function` - The effect. It can return a cleanup function, that is called just before the next run of
+  the effect, and when the component is unmounted. It can also be asynchronous.
+- `deps?: Array<any>|Object` - Dependency list, or an object for shallow comparison. The effect runs again only if
+  it changes. Without it the effect runs after every render, and with an empty list it runs only once.
+
+**Example**
+
+```jsx
+useEffect(() => {
+  const timer = setInterval(tick, 1000);
+  return () => clearInterval(timer);
+}, []);
+```
+
+## useInsertionEffect
+
+hook
+
+```ts
+useInsertionEffect(effect: Function, deps?: Array<any>|Object): void
+```
+
+Runs an effect after the document is changed, and before the layout effects. It is meant for inserting styles.
+
+**Parameters**
+
+- `effect: Function` - The effect. It can return a cleanup function, that is called just before the next run of
+  the effect, and when the component is unmounted. It can also be asynchronous.
+- `deps?: Array<any>|Object` - Dependency list, or an object for shallow comparison. The effect runs again only if
+  it changes. Without it the effect runs after every render, and with an empty list it runs only once.
+
+## useMemo
+
+hook
+
+```ts
+useMemo(factory: Function, deps?: Array<any>|Object): any
+```
+
+Keeps a computed value until the dependencies change.
+
+**Parameters**
+
+- `factory: Function` - Function that creates the value.
+- `deps?: Array<any>|Object` - Dependency list, or an object for shallow comparison.
+
+**Returns**
+
+The value.
+
+**Example**
+
+```jsx
+const sorted = useMemo(() => [...items].sort(compare), [items]);
+```
+
+## useActionState
+
+hook
+
+```ts
+useActionState(action: Function, initialState: any): Array
+```
+
+Manages the state of a form that is submitted by an action.
+
+**Parameters**
+
+- `action: Function` - Receives the previous state and the `FormData` of the form, and returns the new state or a
+  promise of it.
+- `initialState: any` - Initial state.
+
+**Returns**
+
+`[state, formAction, isPending]`. `formAction` is for the `action` of a form, or the `formAction` of a button.
+It can also be called with any other value, that `action` receives then.
+
+As in React, the form is reset after its action. If something is wrong, return what was typed too, and give it to the `defaultValue` of
+the field, so that it stays.
+
+**Example**
+
+```jsx
+const [message, submit, isPending] = useActionState(async (previous, data) => {
+  await post(data.get("name"));
+  return "Saved";
+}, "");
+return <form action={submit}><input name="name"/><button disabled={isPending}>Save</button>{message}</form>;
+```
+
+## useReducer
+
+hook
+
+```ts
+useReducer(reducer: Function, initialArg: any, init?: Function): Array
+```
+
+Manages a state by a function that receives the actions.
+
+**Parameters**
+
+- `reducer: Function` - Receives the state and an action, and returns the new state.
+- `initialArg: any` - Initial state, or the argument of `init`.
+- `init?: Function` - Returns the initial state.
+
+**Returns**
+
+`[state, dispatch]`
+
+**Example**
+
+```jsx
+const [count, dispatch] = useReducer((n, action) => action === "add" ? n + 1 : 0, 0);
+return <button onClick={() => dispatch("add")}>{count}</button>;
+```
+
+## useDeferredValue
+
+hook
+
+```ts
+useDeferredValue(value: any, initialValue?: any): any
+```
+
+Returns a value that follows the given one with a delay of one more render. So the quick parts of the page are drawn
+before the slow ones that depend on the deferred value.
+
+**Parameters**
+
+- `value: any` - Value to defer.
+- `initialValue?: any` - What is returned in the first render. By default it is the value itself.
+
+**Returns**
+
+Deferred value.
+
+## useImperativeHandle
+
+hook
+
+```ts
+useImperativeHandle(ref: Ref<any>, factory: function(): any, deps?: Array<any>): void
+```
+
+Customizes the value that is exposed to the parent when it gives a `ref` to a component. The value is given to the `ref` after the component is drawn and before the effects run,
+and it is replaced by `null` when the component is unmounted.
+
+**Parameters**
+
+- `ref: Ref<any>` - The ref that was received in the props of your component. It can be an object, a function, or `null`.
+- `factory: function(): any` - Function that returns the value to expose to the parent. Commonly an object with methods.
+- `deps?: Array<any>` - Dependency list that controls when the exposed value is recalculated.
+
+**Example**
+
+```jsx
+const Field = ({ ref }) => {
+  const input = useRef(null);
+  useImperativeHandle(ref, () => ({ clear() { input.current.value = ""; } }), []);
+  return <input ref={input}/>;
+};
+```
+
+## useDebugValue
+
+hook
+
+```ts
+useDebugValue(val: any, formatter?: Function): void
+```
+
+Logs a value to the console if `Lilact.debug` is on. It can be overridden to be shown somewhere else.
+
+**Parameters**
+
+- `val: any` - The value.
+- `formatter?: Function` - Creates a representation of the value. Default: `(x)=>x`.
+
+## useOptimistic
+
+hook
+
+```ts
+useOptimistic(state: any, update?: Function): Array
+```
+
+Shows a value before it is certain, like while it is being saved. It should be set in a transition, or in the `action` of a
+form. When that ends, the given state is shown again.
+
+**Parameters**
+
+- `state: any` - What is shown when nothing is waiting.
+- `update?: Function` - Receives the current state and the value that is set, and returns what is shown. By default
+  it is the value itself, or what it returns if it is a function. Default: `(state, value)=>typeof(value)==='function'? value(state) : value`.
+
+**Returns**
+
+`[state, setOptimistic]`
+
+**Example**
+
+```jsx
+const [shown, add] = useOptimistic(messages, (list, text) => [...list, text]);
+
+<form action={async data => { add(data.get("text")); await send(data.get("text")); }}><input name="text"/></form>
+```
+
+## useFormStatus
+
+hook
+
+```ts
+useFormStatus(): Object
+```
+
+Tells whether the form that contains the component is being submitted. The `action` of the form should be an async function,
+or the one that `useActionState` gives.
+
+**Returns**
+
+`{ pending, data, method, action }`. `data` is the `FormData` while it is pending, and `null` otherwise.
+
+**Example**
+
+```jsx
+const Send = () => <button disabled={useFormStatus().pending}>Send</button>;
+
+<form action={save}><input name="text"/><Send/></form>
+```
+
+## useEffectEvent
+
+hook
+
+```ts
+useEffectEvent(callback: Function): Function
+```
+
+Makes a function for the effects, that always sees the latest props and states, but isn't one of their dependencies.
+
+**Parameters**
+
+- `callback: Function` - It is called with what is given to the returned function.
+
+**Returns**
+
+It is always the same function. Only call it in the effects.
+
+**Example**
+
+```jsx
+const onMessage = useEffectEvent(text => show(text, theme));
+useEffect(() => connect(room, onMessage), [room]); // it doesn't connect again when the theme changes
+```
+
+## createContext
+
+function
+
+```ts
+createContext(defaultValue?: any): Object
+```
+
+Creates a context object for sharing a value through the component tree.
+
+**Parameters**
+
+- `defaultValue?: any` - The value when there is no `Provider` above the component. It isn't for a `Provider` without a `value`.
+
+**Returns**
+
+A context object. Its `Provider` component receives the `value`. Its `Consumer` component receives a
+function as its child, that is called with the current value. It is for the class components, and the others can use
+[`useContext`](https://arashkazemi.github.io/lilact/api/hooks.html.md#useContext).
+
+**Examples**
+
+```jsx
+const Theme = createContext("light");
+
+const Label = () => <b className={useContext(Theme)}>text</b>;
+
+const App = () => <Theme.Provider value="dark"><Label/></Theme.Provider>;
+```
+
+```jsx
+<Theme.Consumer>{theme => <b className={theme}>text</b>}</Theme.Consumer>
+```
+
+## use
+
+function
+
+```ts
+use(resource: Promise|Object): any
+```
+
+Reads a promise or a context. Unlike the hooks, it can also be called in conditions and loops.
+
+While the promise is pending, the component waits, and the nearest `Suspense` above it shows its fallback. If the promise
+is rejected, the error is given to the nearest error boundary. The promise should be the same in the next renders, so
+create it outside of the component, or keep it by `useState` or `useMemo` in a component above the `Suspense`.
+
+**Parameters**
+
+- `resource: Promise|Object` - A promise, or a context that is created by `createContext`.
+
+**Returns**
+
+The result of the promise, or the value of the context.
+
+**Example**
+
+```jsx
+const User = ({ request }) => <b>{use(request).name}</b>;
+
+const request = fetch("/user").then(x => x.json());
+
+<Suspense fallback="Loading..."><User request={request}/></Suspense>
+```
+
+## startTransition
+
+function
+
+```ts
+startTransition(transition: Function): void
+```
+
+Calls the function. It exists for compatibility with React, as the updates have no priorities in Lilact. Use
+[`useTransition`](https://arashkazemi.github.io/lilact/api/hooks.html.md#useTransition) to know if an asynchronous function is pending.
+
+**Parameters**
+
+- `transition: Function` - The function to call.
+
+---
+
+# misc
+
+The components that draw nothing by themselves, like [`Fragment`](https://arashkazemi.github.io/lilact/api/misc.html.md#Fragment) and [`Activity`](https://arashkazemi.github.io/lilact/api/misc.html.md#Activity), the references, and small functions for checking
+values and elements.
+
+## StrictMode
+
+component
+
+Only draws its children. It exists for compatibility with React, as Lilact doesn't have the additional checks of React.
+
+**Props**
+
+- `children: any` - What is drawn.
+
+## Profiler
+
+component
+
+Only draws its children. It exists for compatibility with React, and `onRender` isn't called, like in the production build
+of React.
+
+**Props**
+
+- `children: any` - What is drawn.
+
+## Activity
+
+component
+
+Hides its children without removing them, so their states and what is typed in their fields are kept. As in React, their effects
+are cleaned up while they are hidden, and run again when they are shown.
+
+**Props**
+
+- `mode?: string` - `visible` or `hidden`.
+- `children: any` - What is shown or hidden.
+- `suspense?: object` - Only for `Suspense`, that hides its children in the same way.
+
+**Example**
+
+```jsx
+<Activity mode={tab === "form" ? "visible" : "hidden"}><Form/></Activity>
+```
+
+## Portal
+
+component
+
+Draws its children in another DOM element. See also [`createPortal`](https://arashkazemi.github.io/lilact/api/components.html.md#createPortal).
+
+**Props**
+
+- `view: Element` - The DOM element that receives the children.
+- `children: any` - What is put in it.
+
+## isValidComponent
+
+function
+
+```ts
+isValidComponent(value: any): boolean
+```
+
+Checks whether a value is an element that is created by JSX or `createComponent`, or a component instance.
+
+**Parameters**
+
+- `value: any` - Value to inspect.
+
+## isValidElement
+
+function
+
+```ts
+isValidElement(value: any): boolean
+```
+
+The same as [`isValidComponent`](https://arashkazemi.github.io/lilact/api/misc.html.md#isValidComponent), for compatibility with React.
+
+**Parameters**
+
+- `value: any` - Value to inspect.
+
+## findDOMNode
+
+function
+
+```ts
+findDOMNode(component)
+```
+
+Utility to find the underlying DOM node for a mounted Lilact component.
+
+**Parameters**
+
+- `component` - A Lilact component instance to locate its DOM node.
+
+**Returns**
+
+The corresponding DOM element (or null if unavailable).
+
+## Fragment
+
+function
+
+```ts
+Fragment(options)
+```
+
+Fragment helper/utility (same behavior as an array of children).
+
+**Parameters**
+
+- `options`
+  - `children` - The nodes to group without adding an extra DOM element.
+
+## createRef
+
+function
+
+```ts
+createRef(): Object
+```
+
+Creates a ref object, that is usually kept in a class component. The function components should use
+[`useRef`](https://arashkazemi.github.io/lilact/api/hooks.html.md#useRef), as this one makes a new object every time.
+
+**Returns**
+
+An object with `current`, that is `null` until the ref is given to an element that is drawn.
+
+**Example**
+
+```jsx
+class Field extends Component {
+  input = createRef();
+  componentDidMount() { this.input.current.focus(); }
+  render() { return <input ref={this.input}/>; }
+}
+```
+
+## forwardRef
+
+function
+
+```ts
+forwardRef(render: function(props: any, ref: any)): Function
+```
+
+Wraps a render function so that a parent can pass a `ref` into it. A component also receives the `ref` in its props without this, as in
+React 19. So it is only needed for the code that is written for the older versions of React.
+
+The `ref` of the parent is provided as the second argument of the render function, or `null` if there is none.
+It can be given to an element, or be used with [`useImperativeHandle`](https://arashkazemi.github.io/lilact/api/hooks.html.md#useImperativeHandle).
+
+**Parameters**
+
+- `render: function(props: any, ref: any)` - The component render function that receives the props and the forwarded ref.
+
+**Returns**
+
+The component.
+
+**Example**
+
+```jsx
+const Field = forwardRef((props, ref) => <input {...props} ref={ref}/>);
+
+function App() {
+  const field = useRef(null);
+  return <Field ref={field} onFocus={() => field.current.select()}/>;
+}
+```
+
+## getComponentUnderPointer
+
+function
+
+```ts
+getComponentUnderPointer()
+```
+
+Debug tool to detect the component visible at a point on screen.
+
+**Returns**
+
+A promise that is resolved when the user clicks on screen and its value will be the component if any.
+
+## isEmpty
+
+function
+
+```ts
+isEmpty(value: any): boolean
+```
+
+Checks whether an object or an array has no enumerable members.
+
+**Parameters**
+
+- `value: any` - Value to check.
+
+## shallowEqual
+
+function
+
+```ts
+shallowEqual(source, target, ignore?: string)
+```
+
+Determines whether two values are shallowly equal.
+
+**Parameters**
+
+- `source` - First object to compare.
+- `target` - Second object to compare.
+- `ignore?: string` - A property, or an index, that isn't compared.
+
+**Returns**
+
+True if shallowly equal; otherwise false.
+
+## deepEqual
+
+function
+
+```ts
+deepEqual(source, target)
+```
+
+Determines whether two values are deeply equal.
+
+**Parameters**
+
+- `source` - First object to compare.
+- `target` - Second object to compare.
+
+**Returns**
+
+True if deeply equal; otherwise false.
+
+## isClass
+
+function
+
+```ts
+isClass(value)
+```
+
+Checks whether a value is a js class.
+
+**Parameters**
+
+- `value` - Value to inspect.
+
+**Returns**
+
+True if the value is a js class; otherwise false.
+
+## isAsync
+
+function
+
+```ts
+isAsync(value)
+```
+
+Checks whether a value is an async function.
+
+**Parameters**
+
+- `value` - Value to inspect.
+
+**Returns**
+
+True if the value is an async function; otherwise false.
+
+## isThenable
+
+function
+
+```ts
+isThenable(value)
+```
+
+Checks whether a value is thenable (supports `.then` like a Promise).
+
+**Parameters**
+
+- `value` - Value to inspect.
+
+**Returns**
+
+True if thenable; otherwise false.
+
+## isError
+
+function
+
+```ts
+isError(value)
+```
+
+Checks whether a value is an error.
+
+**Parameters**
+
+- `value` - Value to inspect.
+
+**Returns**
+
+True if thenable; otherwise false.
+
+## toBool
+
+function
+
+```ts
+toBool(value)
+```
+
+Converts the input to a boolean value
+
+**Parameters**
+
+- `value` - Value to inspect.
+
+**Returns**
+
+boolean value
+
+## Children
+
+constant
+
+Children namespace for utilities that operate on `props.children`.
+
+- They accept `props.children`, or anything that can be drawn.
+- The nested arrays are flattened, and what draws nothing is left out: `null`, `undefined` and the booleans.
+- The texts and the numbers are given as they are.
+
+### Children.toArray
+
+```ts
+toArray(children: Iterable<any>): Array<any>
+```
+
+Converts an iterable children collection into a flat array,
+omitting what draws nothing.
+
+### Children.count
+
+```ts
+count(children: Iterable<any>): number
+```
+
+Returns the number of the children that draw something (after flattening).
+
+### Children.only
+
+```ts
+only(children: Iterable<any>): any
+```
+
+Returns the single child from a children collection (after flattening & omitting nil),
+or throws if the remaining count is not exactly 1.
+
+### Children.map
+
+```ts
+map(children: Iterable<any>, fn: (child:any, index:number)=>any): Array<any>
+```
+
+Maps over children (after flattening & omitting nil).
+
+### Children.forEach
+
+```ts
+forEach(children: Iterable<any>, fn: (child:any, index:number)=>void)
+```
+
+Iterates over children (after flattening & omitting nil).
+
+### Children.find
+
+```ts
+find(children: Iterable<any>, predicate: (child:any, index:number)=>boolean): any|undefined
+```
+
+Finds the first child for which predicate returns true.
+
+### Children.pickOne
+
+```ts
+pickOne(children: Iterable<any>, predicate: (child:any, index:number)=>boolean): any
+```
+
+Finds exactly one matching child.
+Throws if matched count is not exactly 1.
+
+### Children.first
+
+```ts
+first(children: Iterable<any>): any|undefined
+```
+
+Returns the first non-nil child (after flattening), or undefined.
+
+### Children.last
+
+```ts
+last(children: Iterable<any>): any|undefined
+```
+
+Returns the last non-nil child (after flattening), or undefined.
+
+---
+
+# accessories
+
+Components that are ready to be used: waiting for something, catching errors, dragging, and panes that can be resized.
+
+```jsx live
+import { SplitPane } from "lilact";
+
+export default () => (
+  <div style={{ height: 120, border: "1px solid #8886" }}>
+    <SplitPane>
+      <p style={{ padding: 12 }}>Drag the line.</p>
+      <p style={{ padding: 12 }}>The panes follow it.</p>
+    </SplitPane>
+  </div>
+);
+```
+
+## Spinner
+
+component
+
+A CSS-only loading spinner component.
+
+**Props**
+
+- `size?: number` - Spinner size in pixels (spinner element width/height). Default: `48`.
+- `className` - Optional class applied to the outer container.
+- `style` - Optional inline styles applied to the outer container.
+- `color?: string` - Color used for the animated segment (defaults to `currentColor`).
+- `strokeWidth?: number` - Ring/border thickness in pixels. Default: `3`.
+- `aria-label?: string` - What the screen readers say. Default: `"Loading"`.
+
+## ErrorBoundary
+
+component
+
+ErrorBoundary component that catches errors in its child component tree and renders a fallback UI.
+It catches what is thrown while its children are rendered, and in their effects. The errors of the event handlers and
+timers are not caught, as in React. Nothing of the crashed children remains in the page.
+
+**Props**
+
+- `children: any` - The component subtree to render and monitor for runtime errors.
+- `Fallback?: any` - The component that is drawn when an error is caught. Receives two props:
+   - `error` (the exception)
+   - `reset` (function to clear the error)
+- `fallback?: any` - An element that is drawn then, if it doesn't need these. Without any of the two, the error is left to the
+  boundary above this one.
+- `resetKeys?: Array<any>` - When one of them changes after an error, the children are tried again.
+- `onError: Function` - Callback invoked on error with arguments `(error, info)`. `info` has the
+  `componentStackLog`.
+
+**Examples**
+
+```jsx
+const Failed = ({ error, reset }) => <p>{error.message} <button onClick={reset}>Try again</button></p>;
+
+<ErrorBoundary Fallback={Failed}><Page/></ErrorBoundary>
+```
+
+```jsx
+<ErrorBoundary fallback={<p>This page has a problem.</p>} resetKeys={[address]}><Page address={address}/></ErrorBoundary>
+```
+
+### ErrorBoundary.reset
+
+```ts
+reset()
+```
+
+## Suspense
+
+component
+
+Suspense - boundary for asynchronous loading.
+Shows a fallback UI while descendant thrown promises are pending, and renders real content once resolved.
+
+**Props**
+
+- `fallback: any` - Element shown while descendants are loading.
+- `children: any` - Suspended children.
+- `minDelay?: number` - The milliseconds before the fallback is shown, to prevent flickers. Default: `200`.
+- `minShowTime?: number` - The least time that the fallback is shown, to prevent flickers. Default: `300`.
+
+**Example**
+
+```jsx
+const Page = lazy(() => import("./page.jsx"));
+
+<Suspense fallback={<Spinner/>}><Page/></Suspense>
+```
+
+## DragHandle
+
+component
+
+DragHandle - helper component to wire up drag interactions.
+
+This component does not implement dragging/movement itself. Instead, it
+listens for drag gesture events and delegates them to the provided callbacks.
+
+**Props**
+
+- `onDelta?: (x: number, y: number, data: any) => void` - Called when the drag position changes.
+- `onStart?: (data: any) => void` - Called when the drag begins.
+- `onEnd?: (event: ("up"|"cancel"), data: any) => void` - Called when the drag ends or is cancelled.
+- `data?: any` - Arbitrary user data passed through callbacks.
+- `style?: object` - Optional style applied to the wrapper element.
+- `className?: string` - Optional CSS class applied to the wrapper element.
+  A `.dragging` class will be also applied when dragging.
+- `children?: Component` - Content rendered inside the handle.
+
+## SplitPane
+
+component
+
+A split-pane container with a draggable splitter, supporting both horizontal and vertical layouts.
+
+The pane can be either:
+- **Controlled** via the `position` prop (number between `min` and `max`), or
+- **Uncontrolled** via `defaultPosition` (used as the initial position).
+
+Layout behavior:
+- `mode="horizontal"`: the `position` controls the width of the **left** pane.
+- `mode="vertical"`: the `position` controls the height of the **top** pane.
+
+Ref API:
+- Exposes imperative methods on `ref.current`:
+  - `getMode()` to get the current mode
+  - `setMode(mode)` to switch between `"horizontal"` and `"vertical"`
+  - `getPosition()` to get the current splitter position
+  - `setPosition(position)` to update the splitter position
+
+Events:
+- Calls `onSizeChange(position)` whenever the pane size/position changes (e.g., via dragging).
+
+Rendering:
+- Renders `children` into two separate containers (no portals).
+
+**Props**
+
+- `mode?: string` - Split direction: `"horizontal"` or `"vertical"`. Defaults to `"horizontal"`.
+- `position` - Controlled splitter position. Normalized value within `[min, max]`.
+  If provided, the component uses this value instead of internal state.
+- `defaultPosition?: number` - Initial splitter position for uncontrolled usage. Defaults to `0.5`.
+- `min?: number` - Minimum allowed position. Defaults to `0.1`.
+   		  Can also be a function that will be called with (containerWidth|containerHeight,splitterSize) as arguments
+- `max?: number` - Maximum allowed position. Defaults to `0.9`.
+   		  Can also be a function that will be called with (containerWidth|containerHeight,splitterSize) as arguments
+- `splitterSize?: number` - Thickness of the draggable splitter in pixels. Defaults to `8`.
+- `resizePolicy?: string` - The behavior on container resize. Its value can be `proportional`, `fixFirst` or `fixSecond`.
+  		  Default is `proportional`.
+- `onSizeChange` - Callback invoked when the position changes. Receives the new normalized position.
+- `style` - Optional root container styles.
+- `className` - Optional root container CSS class.
+- `firstPaneStyle` - Optional styles applied to the left pane (or top pane in vertical mode).
+- `secondPaneStyle` - Optional styles applied to the right pane (or bottom pane in vertical mode).
+- `splitterStyle` - Optional styles applied to the splitter element.
+- `splitterChild` - Child to be rendered into the splitter itself.
+- `children` - Children to be rendered into the two pane containers.
+
+**Example**
+
+```tsx
+const ref = useRef<SplitPaneHandle>(null);
+
+<SplitPane
+  ref={ref}
+  mode="horizontal"
+  defaultPosition={0.5}
+  min={0.1}
+  max={0.9}
+  onSizeChange={(pos) => console.log(pos)}
+>
+  <div /> <div />
+</SplitPane>
+```
+
+---
+
+# transition
+
+Animating what enters the page and what leaves it. These are the components of `react-transition-group`.
+
+```jsx live
+import { CSSTransition, useState } from "lilact";
+
+export default function App() {
+  const [is_open, setOpen] = useState(true);
+  return <>
+    <style>{`.fade { transition: opacity .4s, transform .4s } .fade-enter, .fade-exit-active { opacity: 0; transform: translateX(30px) } .fade-enter-active { opacity: 1; transform: none }`}</style>
+    <button onClick={() => setOpen(!is_open)}>{is_open ? "Hide" : "Show"}</button>
+    <CSSTransition in={is_open} timeout={400} classNames="fade" unmountOnExit><p className="fade">Here it is.</p></CSSTransition>
+  </>;
+}
+```
+
+## Transition
+
+component
+
+Transition component that manages enter/exit lifecycle and calls callbacks based on state changes.
+
+**Props**
+
+- `in` - Boolean/flag indicating whether the component should be entered/shown.
+- `timeout?` - Duration in milliseconds, or `{ enter, exit, appear }`. If `appear` isn't
+  given, it is the same as `enter`. Default: `defaultTransitionTimeout`.
+- `mountOnEnter?: boolean` - If true, mount the child only when entering. Default: `false`.
+- `unmountOnExit?: boolean` - If true, unmount the child after exiting. It isn't mounted before it enters either. Default: `false`.
+- `appear?: boolean` - If true, run the enter transition on initial mount. Default: `false`.
+- `onEnter` - Called when entering begins. The callbacks of entering receive `true` if it is the first appearance.
+- `onEntering` - Called while the component is entering.
+- `onEntered` - Called when entering completes.
+- `onExit` - Called when exiting begins.
+- `onExiting` - Called while the component is exiting.
+- `onExited` - Called when exiting completes.
+- `children` - Render prop receiving transition state/props.
+
+## CSSTransition
+
+component
+
+CSSTransition component that extends Transition by applying CSS class names during enter/exit phases.
+
+Lilact accepts multiple children for CSSTransition. This has the benefit
+of receiving single events on multiple animated components.
+
+**Props**
+
+- `in` - Boolean/flag indicating whether the component should be entered/shown.
+- `timeout?` - Duration in milliseconds, or `{ enter, exit, appear }`. If `appear` isn't
+  given, it is the same as `enter`. Default: `defaultTransitionTimeout`.
+- `classNames?: string` - What the classes begin with. For `fade`, the elements have `fade-enter fade-enter-active` while they
+  enter, and `fade-enter-done` after that. In the same way, they have `fade-exit fade-exit-active` and then `fade-exit-done`. In the
+  first appearance, they also have `fade-appear fade-appear-active`, and `fade-appear-done`. The animation begins from the styles of
+  `fade-enter` and goes to the ones of `fade-enter-active`, that should have the `transition` too. It can also be an object with
+  `enter`, `enterActive`, `enterDone`, `exit`, `exitActive`, `exitDone`, `appear`, `appearActive` and `appearDone`.
+- `mountOnEnter?: boolean` - If true, mount the child only when entering. Default: `false`.
+- `unmountOnExit?: boolean` - If true, unmount the child after exiting. It isn't mounted before it enters either. Default: `false`.
+- `appear?: boolean` - If true, run the enter transition on initial mount. Default: `false`.
+- `children` - Render prop receiving transition state/props.
+- `onEnter` - Called when entering begins. The callbacks of entering receive `true` if it is the first appearance.
+- `onEntering` - Called while the component is entering.
+- `onEntered` - Called when entering completes.
+- `onExit` - Called when exiting begins.
+- `onExiting` - Called while the component is exiting.
+- `onExited` - Called when exiting completes.
+
+## SwitchTransition
+
+component
+
+Switches between keyed children with `CSSTransition`.
+Ensures each child key gets its own `CSSTransition` instance to avoid state loss.
+
+**Props**
+
+- `children: Array` - The set of children to switch between. Each child should have a stable `key`
+    (or your `key` will fall back to its index).
+- `activeKey: *` - The key of the currently active child.
+- `mode?: "out-in" | "in-out"` - Controls sequencing when `activeKey` changes:
+    - `"out-in"`: outgoing transitions out first, incoming transitions in after exit completes.
+    - `"in-out"`: incoming transitions in first, outgoing transitions out after the incoming finishes entering
+      (relies on `onEntered`).
+- `timeout?: number` - Transition timeout passed to each `CSSTransition`. Default: `Lilact.defaultTransitionTimeout`.
+- `classNames?: string` - Base className(s) used by `CSSTransition` to apply enter/exit classes. Default: `"switch"`.
+- `mountOnEnter?: boolean` - Whether to mount the transitioning child only when it begins entering. Default: `false`.
+- `unmountOnExit?: boolean` - Whether to unmount the child after it finishes exiting. Default: `false`.
+- `appear?: boolean` - Whether to run the initial transition on first mount. Default: `false`.
+- `onExited?: (isAppearing: boolean) => void` - Called when the outgoing child finishes exiting.
+- `onEnter?: (isAppearing: boolean) => void` - Called when a child begins entering.
+- `onExiting?: (isAppearing: boolean) => void` - Called when a child begins exiting.
+- `onEntered?: (isAppearing: boolean) => void` - Called when a child finishes entering. Used to implement `"in-out"` sequencing.
+- `csstProps?: object` - Any additional props are forwarded to each `CSSTransition` instance.
+
+## TransitionGroup
+
+component
+
+Lilact doesn't need TransitionGroup, so it is the same as a fragment.
+In Lilact all the transitions and timeouts are automatically grouped.
+
+The only missing feature here is the childFactory. I may add it in
+the future, but there are simple workarounds for that.
+
+**Props**
+
+- `children: any` - The transitions.
+
+---
+
+# router
+
+A small router, with the main parts of React Router. The addresses are after the `#`, so the server needs nothing for them.
+
+```jsx live
+import { HashRouter, NavLink, Route, Routes, useParams } from "lilact";
+
+const Page = () => <h2>This is {useParams().name}</h2>;
+
+export default () => (
+  <HashRouter>
+    <NavLink to="/one">One</NavLink> <NavLink to="/two">Two</NavLink>
+    <Routes>
+      <Route path="/" element={<h2>Choose one of them</h2>}/>
+      <Route path="/:name" element={<Page/>}/>
+    </Routes>
+  </HashRouter>
+);
+```
+
+## HashRouter
+
+component
+
+Hash-based router component that syncs navigation state with the URL hash (#...).
+
+**Props**
+
+- `children` - Route definitions and/or components to render under this router.
+- `basename?: string` - Optional base path prefix applied to all route paths.
+
+## Navigate
+
+component
+
+Goes to another location as soon as it is drawn, for example if the user has to log in first.
+
+**Props**
+
+- `to` - The location, as in [`Link`](https://arashkazemi.github.io/lilact/api/router.html.md#Link).
+- `replace?` - If true, it replaces the current history entry. Then the back button doesn't return to the page that
+  goes away at once. Default: `false`.
+- `state?` - Optional state to associate with the navigation.
+
+**Example**
+
+```jsx
+<Route path="/account" element={user ? <Account/> : <Navigate to="/login" replace/>}/>
+```
+
+## Link
+
+component
+
+Generic Link component that renders an anchor (<a>) and forwards common navigation/link attributes.
+
+**Props**
+
+- `to` - Target location (route or URL) the link points to. If it doesn't start with `/`, it is relative to the route
+  that the link is in, and `..` is the parent of that route.
+- `replace?: boolean` - If true, uses history replacement semantics instead of pushing a new entry. Default: `false`.
+- `state?` - Optional state to associate with the navigation action.
+- `onClick?` - Click handler invoked when the link is activated.
+- `target?` - Specifies where to open the linked document (e.g., "_blank").
+- `download?` - Sets the download behavior for the link (download attribute).
+- `className?` - CSS class name(s) for styling the underlying element.
+- `style?` - Inline style object applied to the underlying element.
+- `children?` - Content rendered inside the link (link label, icons, etc.).
+
+  The other props are given to the `<a>` element.
+
+## NavLink
+
+component
+
+A [`Link`](https://arashkazemi.github.io/lilact/api/router.html.md#Link) that knows whether it points to the current location. The active one has the `active` class and
+`aria-current="page"`.
+
+**Props**
+
+- `to` - Target location (route) to navigate to.
+- `replace?: boolean` - If true, replaces the current history entry instead of pushing a new one. Default: `false`.
+- `state?` - Optional navigation state passed along with the route transition.
+- `onClick?` - Click handler invoked when the link is activated.
+- `target?` - Sets the link target attribute (e.g., "_blank").
+- `download?` - Enables download behavior for the link (sets the download attribute).
+- `end?: boolean` - If true, it is active only if the whole path matches, not the beginning of it. Default: `false`.
+- `className?` - CSS class name(s), or a function that receives `{ isActive }` and returns them.
+- `activeClassName?: string` - The class that is added when it is active.
+- `style?` - Inline styles, or a function that receives `{ isActive }` and returns them.
+- `activeStyle?` - The styles that are added when it is active.
+- `children?` - Content rendered inside the link, or a function that receives `{ isActive }`.
+
+  The other props are given to the `<a>` element.
+
+## Route
+
+component
+
+Route configuration component that maps a URL path to a rendered element.
+
+**Props**
+
+- `path` - The path that this route should match (e.g., "/users/:id"). In another route, it continues the path of that one,
+  if it doesn't start with `/`. A route that has other ones and no path only adds its element around them.
+- `index?` - If true, it matches the path of the route that it is in, and doesn't need a `path`. Default: `false`.
+- `element?` - The React element to render when the route matches. If there are other routes in this one, it should have an
+  [`Outlet`](https://arashkazemi.github.io/lilact/api/router.html.md#Outlet). Without an element, only the inner route is drawn.
+- `children?` - The routes that are in this one.
+
+## Routes
+
+component
+
+Route container component that groups multiple <Route> definitions.
+
+**Props**
+
+- `children` - One or more route elements. The one that matches the current location is drawn. If there are several, it is the
+  most exact one, like `/users/new` and not `/users/:id`. A path can have parameters like `/users/:id`, and end with `*`. If it is in
+  the element of a route that ends with `*`, its paths continue from there.
+
+**Example**
+
+```jsx
+<HashRouter>
+  <NavLink to="/" end>Home</NavLink>
+  <Routes>
+    <Route path="/" element={<Home/>}/>
+    <Route path="*" element={<NotFound/>}/>
+  </Routes>
+</HashRouter>
+```
+
+## useLocation
+
+hook
+
+```ts
+useLocation()
+```
+
+Hook that returns the current location object (path, search, hash, and navigation state).
+
+**Returns**
+
+The current location data for the active router context.
+
+## useNavigate
+
+hook
+
+```ts
+useNavigate()
+```
+
+Hook that returns a function used to imperatively navigate to a new location. The function stays the same.
+
+**Returns**
+
+A navigate function for programmatic route changes (e.g., navigate(to, options)).
+
+## useSearchParams
+
+hook
+
+```ts
+useSearchParams(initial?: string|Object|URLSearchParams|Array): Array
+```
+
+Hook for reading and changing the search part of the location, like `?page=2&sort=name`.
+
+**Parameters**
+
+- `initial?: string|Object|URLSearchParams|Array` - What `params` has for the names that aren't in the location, until it is set.
+
+**Returns**
+
+`[params, setParams]`. `params` is a `URLSearchParams`. `setParams` receives all of the new ones, as a text, an object, or a
+function that is called with the current ones and returns them. The second argument has the options of the navigation, like `{ replace: true }`.
+
+**Example**
+
+```jsx
+const [params, setParams] = useSearchParams({ page: "1" });
+const page = Number(params.get("page"));
+return <button onClick={() => setParams({ page: page + 1 })}>Page {page}</button>;
+```
+
+## useMatch
+
+hook
+
+```ts
+useMatch(pattern: string|Object): Object|null
+```
+
+Hook that tells whether the location matches a path, also outside of the [`Routes`](https://arashkazemi.github.io/lilact/api/router.html.md#Routes).
+
+**Parameters**
+
+- `pattern: string|Object` - The path, as in a [`Route`](https://arashkazemi.github.io/lilact/api/router.html.md#Route), or `{ path, end }`. If `end` is false, the location can continue after it.
+
+**Returns**
+
+`{ params, pathname, pathnameBase, pattern }`, or `null` if it doesn't match. `pathnameBase` is without what is matched by `*`.
+
+**Example**
+
+```jsx
+const match = useMatch("/users/:id");
+return match && <p>The user {match.params.id} is open.</p>;
+```
+
+## useParams
+
+hook
+
+```ts
+useParams(): Object
+```
+
+Hook that returns the parameters of the matched path. The ones of the parent routes are included.
+
+**Returns**
+
+The parameters by their names. The part that is matched by the ending `*` is in `"*"`.
+
+**Example**
+
+```jsx
+// <Route path="/users/:id" element={<User/>}/>
+const User = () => <h1>{useParams().id}</h1>;
+```
+
+## Outlet
+
+function
+
+```ts
+Outlet()
+```
+
+The place of the inner route, in the element of a route that has other ones in it.
+
+**Example**
+
+```jsx
+<Routes>
+  <Route path="/users" element={<main><h1>Users</h1><Outlet/></main>}>
+    <Route index element={<List/>}/>
+    <Route path=":id" element={<User/>}/>
+  </Route>
+</Routes>
+```
+
+---
+
+# redux
+
+The bindings of Redux. Redux itself is in `Lilact.redux`.
+
+```jsx live
+import { Provider, redux, useDispatch, useSelector } from "lilact";
+
+const store = redux.legacy_createStore((count = 0, { type }) => type === "add" ? count + 1 : count);
+
+function Counter() {
+  const count = useSelector(x => x);
+  const dispatch = useDispatch();
+  return <button onClick={() => dispatch({ type: "add" })}>The store has {count}</button>;
+}
+
+export default () => <Provider store={store}><Counter/></Provider>;
+```
+
+## Provider
+
+component
+
+Provider component that supplies the store instance to the component tree.
+
+**Props**
+
+- `store` - Store instance to make available to descendants.
+- `children` - Components that can access the store via hooks.
+
+## useStore
+
+hook
+
+```ts
+useStore()
+```
+
+Hook that returns the current store instance from the nearest Provider.
+
+**Returns**
+
+The store object from the Provider context.
+
+## useDispatch
+
+hook
+
+```ts
+useDispatch()
+```
+
+Hook that returns the store's dispatch function from the nearest Provider.
+
+**Returns**
+
+The dispatch function used to send actions to the store.
+
+## useSelector
+
+hook
+
+```ts
+useSelector(selector, equalityFn?: function)
+```
+
+Hook that returns selected data from the store using a selector.
+
+**Parameters**
+
+- `selector` - Function that derives a value from the store state.
+- `equalityFn?: function` - Determines when the selected value should update. Default: `(a, b) => a === b`.
+
+**Returns**
+
+The selected slice of state.
+
+## connect
+
+function
+
+```ts
+connect(mapStateToProps?: Function, mapDispatchToProps?: Function|Object)
+```
+
+Higher-order component that connects a component to store state and dispatch.
+
+**Parameters**
+
+- `mapStateToProps?: Function` - Maps store state to the wrapped component's props.
+- `mapDispatchToProps?: Function|Object` - Maps dispatch (or action creators) to the wrapped component's props.
+
+**Returns**
+
+A connected component that receives store-derived props.
+
+## combineReducers
+
+function
+
+```ts
+combineReducers(reducers: object): function
+```
+
+Creates a root reducer by mapping keys to slice reducers.
+
+Each slice reducer is called with:
+  - the previous slice state at `state[key]` (or `undefined` initially)
+  - the dispatched action
+
+The returned reducer builds the next state object using all reducer keys.
+If none of the slice reducers produce a change (reference equality),
+the previous `state` object is returned to avoid unnecessary updates.
+
+**Parameters**
+
+- `reducers: object` - An object whose values are reducers.
+
+**Returns**
+
+A root reducer function compatible with your createStore.
+
+---
+
+# timers
+
+Timer helpers for a promise-friendly timer framework.
+
+These functions preserve the usual call signatures of the native
+`setTimeout`, `setInterval`, `clearTimeout`, and `clearInterval` APIs
+while adding timer tracking and lifecycle management.
+
+Managed timers can be paused, resumed, reset, or released. Promise-based
+helpers are also provided through `timeoutPromise` and
+`animationFramePromise`.
+
+## resetTimers
+
+function
+
+```ts
+resetTimers(): void
+```
+
+Resets all managed timers and removes them from the framework.
+
+Existing native timers are canceled, and all managed timer registrations are
+discarded.
+
+## pauseTimers
+
+function
+
+```ts
+pauseTimers(): void
+```
+
+Pauses all currently managed timers.
+
+Timers created while the framework is paused are also held until
+`resumeTimers()` is called.
+
+Calling this function more than once while already paused has no effect.
+
+## resumeTimers
+
+function
+
+```ts
+resumeTimers(): void
+```
+
+Resumes managed timers that were paused with `pauseTimers()`.
+
+Each pending timer is shifted forward by the amount of time spent paused,
+preserving the remaining delay it had when the pause began.
+
+## setTimeout
+
+function
+
+```ts
+setTimeout(callback: Function, delay?: number, ...args: ...any): number
+```
+
+Creates a managed timeout timer.
+
+The signature matches the native `setTimeout` API. Additional arguments are
+passed to the callback when it executes.
+
+**Parameters**
+
+- `callback: Function` - Function to execute after the delay.
+- `delay?: number` - Delay in milliseconds. Default: `0`.
+- `...args: ...any` - Arguments passed to `callback`.
+
+**Returns**
+
+Managed timeout ID.
+
+## setInterval
+
+function
+
+```ts
+setInterval(callback: Function, interval?: number, ...args: ...any): number
+```
+
+Creates a managed interval timer.
+
+The signature matches the native `setInterval` API. Additional arguments are
+passed to the callback on every execution.
+
+**Parameters**
+
+- `callback: Function` - Function to execute repeatedly.
+- `interval?: number` - Interval in milliseconds. Default: `0`.
+- `...args: ...any` - Arguments passed to `callback`.
+
+**Returns**
+
+Managed interval ID.
+
+## clearTimeout
+
+function
+
+```ts
+clearTimeout(id: number): void
+```
+
+Clears a managed timeout.
+
+If `id` does not belong to a managed timer, it is passed to the original
+native `clearTimeout` function.
+
+**Parameters**
+
+- `id: number` - Timeout ID returned by `setTimeout`.
+
+## clearInterval
+
+function
+
+```ts
+clearInterval(id: number): void
+```
+
+Clears a managed interval.
+
+If `id` does not belong to a managed timer, it is passed to the original
+native `clearInterval` function.
+
+**Parameters**
+
+- `id: number` - Interval ID returned by `setInterval`.
+
+## grabTimers
+
+function
+
+```ts
+grabTimers(): void
+```
+
+Captures global timer functions through this framework.
+
+After calling this function, global calls to `setTimeout`, `setInterval`,
+`clearTimeout`, and `clearInterval` use the managed implementations.
+
+## releaseTimers
+
+function
+
+```ts
+releaseTimers(): void
+```
+
+Releases global timer functions from this framework.
+
+After calling this function, global timer calls use the original native
+timer implementations.
+
+## timeoutPromise
+
+function
+
+```ts
+timeoutPromise(duration?: number, timerSource?: Object): Promise
+```
+
+Creates a Promise that resolves after a managed timeout.
+
+The returned Promise has two additional methods:
+
+- `proceed()` clears the timer and resolves the Promise.
+- `cancel()` clears the timer and rejects the Promise.
+
+**Parameters**
+
+- `duration?: number` - Delay in milliseconds. Default: `0`.
+- `timerSource?: Object` - Object providing timer functions. Default: `Lilact`.
+
+**Returns**
+
+Promise that resolves after the timeout.
+
+## animationFramePromise
+
+function
+
+```ts
+animationFramePromise(): Promise
+```
+
+Creates a Promise that resolves on the next animation frame.
+
+**Returns**
+
+Promise resolved when the next animation frame runs.
+
+---
+
+# run
+
+Loading and running the code in the page: files, packages from other servers, and texts. JSX and TypeScript are transpiled on the way.
+
+## require
+
+function
+
+```ts
+require(path: string, options?: object): *
+```
+
+Loads a module using Lilact's module loader.
+
+This function provides the runtime `require()` implementation used by
+transpiled Lilact modules.
+
+**Parameters**
+
+- `path: string` - Module path or URL to load.
+- `options?: object` - Module-loading options.
+  - `requirer?: {path: string}` - Module that requested this
+    resource.
+  - `isLazy?: boolean` - Forces asynchronous loading. Default: `false`.
+  - `forceReload?: boolean` - Reloads the module even if
+    it has already been evaluated. Default: `false`.
+
+**Returns**
+
+The module exports, or a Promise for asynchronous modules.
+
+**Throws**
+
+- `Error` If the module cannot be loaded or evaluated.
+
+## run
+
+function
+
+```ts
+run(jsx: string, path?: string, options?: object): *
+```
+
+Transpiles and evaluates JSX source code as a Lilact module.
+
+The source is registered under the supplied path, transpiled with source
+mappings and runtime tracing enabled, evaluated in the global Lilact
+runtime, and returned as module exports. Reloaded component exports are
+compared with their previous versions to support hot loading. So are its
+global styles: the ones that are added by `injectGlobal` of `@emotion/css`,
+and the css files that are not imported anymore, are removed.
+
+If the path ends with `.ts` or `.tsx`, the code is TypeScript. Its types are removed, and are checked if `Lilact.debug` is
+on. See [`checkTypes`](https://arashkazemi.github.io/lilact/api/types.html.md#checkTypes).
+
+If the path ends with `.css`, the code is a style sheet. It replaces what is
+loaded before from the same path.
+
+**Parameters**
+
+- `jsx: string` - JSX or JavaScript source code to evaluate.
+- `path?: string` - Module path
+  used for caching, diagnostics, and source mapping. Default: ``InlineJSX-${++Lilact.eval_num}``.
+- `options?: object` - Evaluation options. Default: `{}`.
+  - `forceReload?: boolean` - Forces dependent resources
+    to reload when they are required. Default: `false`.
+
+**Returns**
+
+The evaluated module exports.
+
+**Throws**
+
+- `object` The description of the error, with `fileName` and `lineNumber`. See [`traceError`](https://arashkazemi.github.io/lilact/api/errors.html.md#traceError). The
+  components of the previous run remain in the page, and the next successful run updates them.
+
+**Example**
+
+```jsx
+const { default: App } = Lilact.run(code, "app.jsx");
+Lilact.render(Lilact.createElement(App), "#app");
+
+// later, with the changed code. The components in the page are updated and keep their state.
+Lilact.run(changedCode, "app.jsx");
+```
+
+## lazy
+
+function
+
+```ts
+lazy(factory: Function): Function
+```
+
+Makes a component whose code is loaded when it is first needed. A [`Suspense`](https://arashkazemi.github.io/lilact/api/accessories.html.md#Suspense) above it shows something in the meantime.
+
+The factory is called at once, so the file is loaded ahead.
+
+**Parameters**
+
+- `factory: Function` - Gives the component, the module that has it as its default export, or a promise of one of them.
+
+**Returns**
+
+The component. If its code can't be loaded, the error is given to the error boundary above it.
+
+**Example**
+
+```jsx
+const Page = lazy(() => import("./page.jsx"));
+
+const App = () => <Suspense fallback={<Spinner/>}><Page/></Suspense>;
+```
+
+## runScripts
+
+function
+
+```ts
+runScripts(): Promise<void>
+```
+
+Loads and evaluates every JSX script in the current document.
+
+This is done by itself when the script of Lilact is loaded by a page. For example, a single file that loads it from a CDN and has
+its code in it is
+[examples/cdn.html](https://github.com/arashkazemi/lilact/blob/HEAD/examples/cdn.html).
+
+External scripts are loaded through [`require`](https://arashkazemi.github.io/lilact/api/run.html.md#require). Inline scripts are
+evaluated directly through [`run`](https://arashkazemi.github.io/lilact/api/run.html.md#run). Scripts are processed in document
+order. All of the files that they import are loaded at the same time.
+
+**Returns**
+
+A promise that resolves after all scripts finish.
+
+**Throws**
+
+- `Error` If an external or inline script cannot be loaded or
+  evaluated.
+
+## openInspector
+
+function
+
+```ts
+openInspector(): Promise<void>
+```
+
+Opens the inspector: a panel that shows the components of the page, their props, states and hooks, and why they were drawn. If
+`Lilact.debug` is on, <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>L</kbd> opens and closes it too.
+
+It is the file `lilact.inspector.min.js`, that is loaded from beside the script of Lilact. With a bundler that doesn't put it there,
+import `lilact/inspector` once.
+
+---
+
+# errors
+
+Showing the errors, with the place in the source where they happened. In the debug mode, the ones that nobody catches are shown in a dialog.
+
+## asError
+
+function
+
+```ts
+asError(value: any): Error
+```
+
+Gives an `Error` for anything that is thrown. An `Error` is returned as it is, and an object with an `error` member
+gives that member.
+
+**Parameters**
+
+- `value: any` - What is thrown.
+
+## traceError
+
+function
+
+```ts
+traceError(value: any, runPath?: string, elementLocation?: Array): object
+```
+
+Finds the source of an error, in the original JSX code.
+
+The description has these members:
+- `name`, `message` and `stack` of the error
+- `fileName`, `lineNumber` and `columnNumber`, or `null` if they are not known. They are counted from zero.
+- `lilact_source`, that is the `path` and the `code` of the file
+- `componentStack` and `componentStackLog`, if it has happened in a component
+- `_error`, the error itself
+
+[`run`](https://arashkazemi.github.io/lilact/api/run.html.md#run) throws this description too, and the last one is in `Lilact.error`.
+
+**Parameters**
+
+- `value: any` - What is thrown.
+- `runPath?: string` - The path to be reported if nothing else is known.
+- `elementLocation?: Array` - The [path, line, column] of the JSX
+  element that was being processed. It is used when the error doesn't come from
+  the evaluated code itself.
+
+**Returns**
+
+The description of the error. Lines and columns are counted
+from zero.
+
+## globalErrorHandler
+
+function
+
+```ts
+globalErrorHandler(eventOrError: any): object
+```
+
+Shows an error in a dialog, with its file, line, source and component stack. If `Lilact.debug` is on, it is
+called for all the errors and rejections that are not caught. Call it yourself for the errors that you have caught.
+
+**Parameters**
+
+- `eventOrError: any` - The event of `error` or `unhandledrejection`, or what is thrown.
+
+**Returns**
+
+The description of the error. See [`traceError`](https://arashkazemi.github.io/lilact/api/errors.html.md#traceError).
+
+**Example**
+
+```jsx
+try { Lilact.run(code, "main.jsx"); } catch (error) { Lilact.globalErrorHandler(error); }
+```
+
+## error
+
+constant
+
+The description of the last error. See [`traceError`](https://arashkazemi.github.io/lilact/api/errors.html.md#traceError). It is available as `Lilact.error`.
+
+---
+
+# types
+
+Checking the types of the TypeScript files that are loaded in the page, while the debug mode is on.
+
+## checkTypes
+
+function
+
+```ts
+checkTypes(path?: string): Array<{name: string, message: string, fileName: string, lineNumber: number, columnNumber: number}>
+```
+
+Checks the types of the TypeScript modules that are loaded. If `Lilact.debug` is on, it is done after they run, and the
+errors are given to `Lilact.typeErrorHandler`. The README has the list of what is checked.
+
+**Parameters**
+
+- `path?: string` - The path of a module. If it isn't given, all of them are checked.
+
+**Returns**
+
+The errors.
+The lines and columns are counted from zero.
+
+**Example**
+
+```jsx
+Lilact.run(`const size: number = "large";`, "a.ts");
+Lilact.checkTypes("a.ts"); // [{ message: "Type '\"large\"' is not assignable to type 'number'.", lineNumber: 0, ... }]
+```
+
+## typeErrorHandler
+
+function
+
+```ts
+typeErrorHandler(errors: Array)
+```
+
+Shows the type errors in the console and in a dialog. It is called when they change, also with an empty list when they
+are fixed. It can be replaced to show them in another way. The page works in any case, as the types are not used when the
+code runs.
+
+**Parameters**
+
+- `errors: Array` - What `checkTypes` returns.
+
+**Example**
+
+```jsx
+Lilact.typeErrorHandler = errors => { list.textContent = errors.map(x => x.message).join("\n"); };
+```

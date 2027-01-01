@@ -1,5 +1,10 @@
 # Changes
 
+## 1.6.1
+
+- The command `lilact-doc` is the one of version 0.4: with the address of the site it makes a `sitemap.xml`, and each page is also there as Markdown.
+- The documentation is there for AI tools: [llms.txt](https://arashkazemi.github.io/lilact/llms.txt) has the list of its pages, and [llms-full.txt](https://arashkazemi.github.io/lilact/llms-full.txt) has all of it.
+
 ## 1.6.0
 
 **[The inspector](README.md#the-inspector)**: a panel that shows the components of a running page, their props, states and hooks, how often and how long they were drawn, and why. The states can be changed in it. <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>L</kbd> opens it while `Lilact.debug` is on, and `openInspector()` at any time. It is a file of its own, that is only loaded when it is opened. The [examples](https://arashkazemi.github.io/lilact/static) have a button for it.

@@ -631,16 +631,16 @@ The libraries can also be used in a page that has no build step. Tell the browse
 <script type="importmap">
 {
   "imports": {
-    "lilact": "https://unpkg.com/lilact@1.6.0/dist/lilact.min.js",
-    "react": "https://unpkg.com/lilact@1.6.0/dist/lilact.react.min.js",
-    "react-dom": "https://unpkg.com/lilact@1.6.0/dist/lilact.react.min.js",
-    "react-dom/client": "https://unpkg.com/lilact@1.6.0/dist/lilact.react.min.js",
-    "react/jsx-runtime": "https://unpkg.com/lilact@1.6.0/dist/lilact.react.min.js",
+    "lilact": "https://unpkg.com/lilact@1.6.1/dist/lilact.min.js",
+    "react": "https://unpkg.com/lilact@1.6.1/dist/lilact.react.min.js",
+    "react-dom": "https://unpkg.com/lilact@1.6.1/dist/lilact.react.min.js",
+    "react-dom/client": "https://unpkg.com/lilact@1.6.1/dist/lilact.react.min.js",
+    "react/jsx-runtime": "https://unpkg.com/lilact@1.6.1/dist/lilact.react.min.js",
     "@radix-ui/react-dialog": "https://esm.sh/@radix-ui/react-dialog?external=react,react-dom"
   }
 }
 </script>
-<script type="module" src="https://unpkg.com/lilact@1.6.0/dist/lilact.min.js"></script>
+<script type="module" src="https://unpkg.com/lilact@1.6.1/dist/lilact.min.js"></script>
 
 <div id="app"></div>
 <script type="text/tsx">

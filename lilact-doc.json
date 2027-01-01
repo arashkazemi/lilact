@@ -1,6 +1,7 @@
 {
 	"name": "Lilact",
 	"out": "docs",
+	"url": "https://arashkazemi.github.io/lilact/",
 	"entryPoints": [
 		"src/components.jsx",
 		"src/hooks.jsx",

@@ -1,0 +1,25 @@
+# Lilact
+
+> A little React runtime for the browser, in one script: JSX and TypeScript without a build step, type checking, hooks, Suspense, hot reload, routing, Redux, transitions and CSS-in-JS. It also runs the libraries that are made for React.
+
+## Pages
+
+- [Overview](https://arashkazemi.github.io/lilact/index.html.md)
+
+## API
+
+- [components](https://arashkazemi.github.io/lilact/api/components.html.md): PureComponent, HTMLComponent, flushSync, act, createComponent, createRoot, createPortal, cloneComponent, cloneElement, render, pauseUpdates, resumeUpdates, memo, createElement, Component, RootComponent
+- [hooks](https://arashkazemi.github.io/lilact/api/hooks.html.md): useHook, useState, useCallback, useContext, useSyncExternalStore, useId, useTransition, useLocalStorage, useRef, useLayoutEffect, useEffect, useInsertionEffect, useMemo, useActionState, useReducer, useDeferredValue, useImperativeHandle, useDebugValue, useOptimistic, useFormStatus, useEffectEvent, createContext, use, startTransition
+- [misc](https://arashkazemi.github.io/lilact/api/misc.html.md): StrictMode, Profiler, Activity, Portal, isValidComponent, isValidElement, findDOMNode, Fragment, createRef, forwardRef, getComponentUnderPointer, isEmpty, shallowEqual, deepEqual, isClass, isAsync, isThenable, isError, toBool, Children
+- [accessories](https://arashkazemi.github.io/lilact/api/accessories.html.md): Spinner, ErrorBoundary, Suspense, DragHandle, SplitPane
+- [transition](https://arashkazemi.github.io/lilact/api/transition.html.md): Transition, CSSTransition, SwitchTransition, TransitionGroup
+- [router](https://arashkazemi.github.io/lilact/api/router.html.md): HashRouter, Navigate, Link, NavLink, Route, Routes, useLocation, useNavigate, useSearchParams, useMatch, useParams, Outlet
+- [redux](https://arashkazemi.github.io/lilact/api/redux.html.md): Provider, useStore, useDispatch, useSelector, connect, combineReducers
+- [timers](https://arashkazemi.github.io/lilact/api/timers.html.md): resetTimers, pauseTimers, resumeTimers, setTimeout, setInterval, clearTimeout, clearInterval, grabTimers, releaseTimers, timeoutPromise, animationFramePromise
+- [run](https://arashkazemi.github.io/lilact/api/run.html.md): require, run, lazy, runScripts, openInspector
+- [errors](https://arashkazemi.github.io/lilact/api/errors.html.md): asError, traceError, globalErrorHandler, error
+- [types](https://arashkazemi.github.io/lilact/api/types.html.md): checkTypes, typeErrorHandler
+
+## Optional
+
+- [Changes](https://arashkazemi.github.io/lilact/changes.html.md): The command lilact-doc is the one of version 0.4: with the address of the site it makes a sitemap.xml, and each page is also there as Markdown.

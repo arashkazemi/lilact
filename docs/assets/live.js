@@ -176,10 +176,19 @@ const page = new URL("live.html", import.meta.url).href;
 const { imports, sources, name, entry, names, default_name } = {"imports":{"lilact":"./libraries/lilact.js","react":"./lilact/lilact.react.min.js","react-dom":"./lilact/lilact.react.min.js","react-dom/client":"./lilact/lilact.react.min.js","react/jsx-runtime":"./lilact/lilact.react.min.js"},"name":"lilact","sources":[],"names":["PureComponent","HTMLComponent","flushSync","act","createComponent","createRoot","createPortal","cloneComponent","cloneElement","render","pauseUpdates","resumeUpdates","memo","createElement","Component","RootComponent","useHook","useState","useCallback","useContext","useSyncExternalStore","useId","useTransition","useLocalStorage","useRef","useLayoutEffect","useEffect","useInsertionEffect","useMemo","useActionState","useReducer","useDeferredValue","useImperativeHandle","useDebugValue","useOptimistic","useFormStatus","useEffectEvent","createContext","use","startTransition","StrictMode","Profiler","Activity","Portal","isValidComponent","isValidElement","findDOMNode","Fragment","createRef","forwardRef","getComponentUnderPointer","isEmpty","shallowEqual","deepEqual","isClass","isAsync","isThenable","isError","toBool","Children","Spinner","ErrorBoundary","Suspense","DragHandle","SplitPane","Transition","CSSTransition","SwitchTransition","TransitionGroup","HashRouter","Navigate","Link","NavLink","Route","Routes","useLocation","useNavigate","useSearchParams","useMatch","useParams","Outlet","Provider","useStore","useDispatch","useSelector","connect","combineReducers","resetTimers","pauseTimers","resumeTimers","setTimeout","setInterval","clearTimeout","clearInterval","grabTimers","releaseTimers","timeoutPromise","animationFramePromise","require","run","lazy","runScripts","openInspector","asError","traceError","globalErrorHandler","error","checkTypes","typeErrorHandler"]}; // only these files are given to a frame, whatever it asks for
 
 const settings = { name, entry, default_name, has_libraries: Object.keys(imports).length > 5 };
-const textOf = path => fetch(new URL(path, import.meta.url)).then(x => { if (!x.ok) throw new Error(`${path} can't be loaded.`); return x.text(); });
+async function textOf(path, times = 3) { // a connection can fail once
+	try {
+		const response = await fetch(new URL(path, import.meta.url));
+		if (response.ok) return await response.text();
+	}
+	catch { /* it is told below */ }
+	if (times === 1) throw new Error(`${path} can't be loaded.`);
+	await new Promise(resolve => setTimeout(resolve, 400));
+	return textOf(path, times - 1);
+}
 let loaded, package_sources;
-const loadModules = () => loaded ??= Promise.all(Object.entries(imports).map(async ([x, url]) => [x, { url, text: /^https?:/.test(url) ? undefined : await textOf(url) }])).then(Object.fromEntries);
-const loadSources = code => entry && (code.includes(name) || names.some(x => code.includes(x))) ? package_sources ??= Promise.all(sources.map(async x => [x, await textOf(`source/${x}`)])).then(Object.fromEntries) : undefined;
+const loadModules = () => loaded ??= Promise.all(Object.entries(imports).map(async ([x, url]) => [x, { url, text: /^https?:/.test(url) ? undefined : await textOf(url) }])).then(Object.fromEntries).catch(error => { loaded = undefined; throw error; }); // so the next example tries it again
+const loadSources = code => entry && (code.includes(name) || names.some(x => code.includes(x))) ? package_sources ??= Promise.all(sources.map(async x => [x, await textOf(`source/${x}`)])).then(Object.fromEntries).catch(error => { package_sources = undefined; throw error; }) : undefined;
 
 /**
  * Makes a frame for an example. Where the page can be edited, the frame is closed: what runs in it can't read what the page keeps, and
@@ -192,10 +201,13 @@ function makeFrame(id, title) {
 }
 // Safari takes the window whose function is still running for the sender. So nothing can come after "return" here, as such a call ends the function first.
 function tell(target, message) { target?.postMessage(message, "*"); }
+const showProblem = ({ problem }, text) => { problem.textContent = text; problem.hidden = !text; };
 async function run(view, code, is_changed = false) {
 	const sources = await loadSources(code);
 	tell(view.contentWindow, { scheme: schemeNow(), code, sources, is_changed });
 }
+
+const runIn = (box, is_changed) => run(box.view, box.input.value, is_changed).catch(error => showProblem(box, error.message));
 
 const boxes = new Map;
 const schemeNow = () => document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
@@ -204,13 +216,10 @@ new MutationObserver(() => { for (const x of boxes.values()) tell(x.view.content
 addEventListener("message", ({ data, source }) => {
 	const box = boxes.get(data?.lilactDoc);
 	if (!box || source !== box.view.contentWindow) return;
-	if (data.begins) loadModules().then(modules => tell(source, { modules, settings }), error => { box.problem.textContent = error.message; box.problem.hidden = false; });
-	if (data.ready) run(box.view, box.input.value);
+	if (data.begins) loadModules().then(modules => tell(source, { modules, settings }), error => showProblem(box, error.message));
+	if (data.ready) runIn(box);
 	if (data.height !== undefined) box.view.style.height = `${Math.min(1200, data.height)}px`;
-	if (data.error !== undefined) {
-		box.problem.textContent = data.error ? `${data.error.message}${data.error.line !== undefined ? ` (line ${data.error.line + 1})` : ""}` : "";
-		box.problem.hidden = !data.error;
-	}
+	if (data.error !== undefined) showProblem(box, data.error ? `${data.error.message}${data.error.line !== undefined ? ` (line ${data.error.line + 1})` : ""}` : "");
 });
 
 const escape = text => text.replace(/[&<>]/g, x => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[x]);
@@ -228,7 +237,8 @@ function start(element) {
 	problem.setAttribute("role", "status");
 	const input = Object.assign(document.createElement("textarea"), { value: code, rows: 1, spellcheck: false, autocapitalize: "off", autocomplete: "off", readOnly: options.includes("fixed") });
 	input.setAttribute("aria-label", "The code of the example. Press Escape and then Tab to leave it.");
-	boxes.set(id, { view, input, problem });
+	const box = { view, input, problem };
+	boxes.set(id, box);
 
 	element.prepend(view);
 	element.append(problem);
@@ -242,7 +252,7 @@ function start(element) {
 	input.addEventListener("input", () => {
 		shown.innerHTML = `${colored(input.value, language)}\n`;
 		clearTimeout(timeout);
-		timeout = setTimeout(() => run(view, input.value), 250);
+		timeout = setTimeout(() => runIn(box), 250);
 	});
 	input.addEventListener("keydown", event => {
 		if (event.key === "Escape") { is_leaving = true; return; }
@@ -300,6 +310,6 @@ function tryExample(code, { signal, time = 15000 } = {}) {
 /** Runs the examples again with the changed code of the package. The components keep their state, if their hooks are the same. */
 function refresh() {
 	package_sources = undefined;
-	for (const { view, input } of boxes.values()) if (view.isConnected) run(view, input.value, true);
+	for (const box of boxes.values()) if (box.view.isConnected) runIn(box, true);
 }
 globalThis.lilactDocLive = { watch, tryExample, refresh }; // for the editor
