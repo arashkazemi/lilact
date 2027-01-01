@@ -52,8 +52,9 @@ npm run dev
 
 It opens your app beside its code and its documentation, in the browser. What you change is there at once, and the app [keeps its state](#hot-reload).
 
-- **Small.** All of it is around `194kb` minified and `71kb` gzipped. A [bundled project](#without-the-transpiler) can leave out the transpiler and the type checker, and is around `122kb` and `46kb`.
+- **Small.** All of it is around `200kb` minified and `73kb` gzipped. A [bundled project](#without-the-transpiler) can leave out the transpiler and the type checker, and is around `129kb` and `48kb`.
 - **The API that you know.** Its hooks and components work as in React 19, and it is [compared with it](#differences-from-react) in the tests, step by step. Many of the [libraries of React](#libraries-of-react) work too.
+- **Also on a server.** The first page can be [drawn there](#rendering-on-a-server), and is taken over in the browser.
 - **More than React.** A router, Redux, styles by `@emotion/css`, transitions, error boundaries and clear [error messages](#errors) are already in it.
 - **Close to the speed of React**, see [Speed](#speed).
 
@@ -92,7 +93,7 @@ There is a `transpile.js` helper in the `bin` directory to demonstrate how to us
 | --- | --- |
 | Hooks | `useState`, `useReducer`, `useEffect`, `useLayoutEffect`, `useInsertionEffect`, `useRef`, `useImperativeHandle`, `useMemo`, `useCallback`, `useContext`, `useSyncExternalStore`, `useId`, `useTransition`, `useDeferredValue`, `useActionState`, `useFormStatus`, `useOptimistic`, `useEffectEvent`, `useDebugValue`, and `use` |
 | Components | `Component`, `PureComponent`, `Fragment`, `Suspense`, `Activity`, `StrictMode`, `Profiler` |
-| Functions | `createRoot`, `createElement`, `cloneElement`, `isValidElement`, `createContext`, `createRef`, `createPortal`, `forwardRef`, `memo`, `lazy`, `startTransition`, `flushSync`, `act`, `Children` |
+| Functions | `createRoot`, `hydrateRoot`, `createElement`, `cloneElement`, `isValidElement`, `createContext`, `createRef`, `createPortal`, `forwardRef`, `memo`, `lazy`, `startTransition`, `flushSync`, `act`, `Children` |
 
 What is not available, and what works in another way, is listed in [Differences from React](#differences-from-react). There is also an entry for the [libraries of React](#libraries-of-react).
 
@@ -146,6 +147,7 @@ npx lilact-bundler --watch --minify --entry client/App.jsx --mode production --n
 | `--split` | off | Puts the shared code, and what is loaded by `import()`, in separate files. |
 | `--runtime` | off | Leaves the transpiler and the type checker out of the bundle. See below. |
 | `--react` | off | For the projects that use [the libraries of React](#libraries-of-react). |
+| `--server` | off | Makes a bundle for Node, see [Rendering on a Server](#rendering-on-a-server). |
 
 The `.ts` and `.tsx` files are bundled too, and their [type errors](#what-is-checked) are listed after every build. They don't stop it.
 
@@ -342,6 +344,111 @@ Content-Security-Policy: script-src 'self' 'unsafe-eval'
 ```
 
 If your policy can't have it, transpile the code before, with [`lilact-bundler`](#esbuild-based-bundler). The rest of `Lilact` works under the policy, and only running JSX gives an error that tells the reason. With [`--runtime`](#without-the-transpiler) the bundle is also smaller. The styles of `@emotion/css` need `'unsafe-inline'` in the `style-src`, if the page has one.
+
+---
+
+## Rendering on a Server
+
+`lilact/server` draws your components as HTML, so the page is there before any script has run: for the first visit on a slow phone, for the search engines, and for the previews of a link. Then `hydrateRoot` takes it over in the browser. It keeps the elements that are already there, and gives them their events, effects and states.
+
+There are three files. The app is the same for both sides:
+
+```jsx
+// App.jsx
+import { useState } from "lilact";
+
+export function App({ plant }) {
+	const [count, setCount] = useState(1);
+
+	return <main>
+		<title>{plant.name}</title>
+		<h1>{plant.name}</h1>
+		<button onClick={() => setCount(count + 1)}>{count} × {plant.price} CHF</button>
+	</main>;
+}
+```
+
+The server draws it, and sends what it was drawn with too:
+
+```jsx
+// server.jsx
+import fs from "node:fs";
+import http from "node:http";
+import { renderPage } from "lilact/server";
+import { App } from "./App.jsx";
+
+http.createServer(async ({ url }, response) => {
+	if (url === "/client.js") {
+		response.writeHead(200, { "Content-Type": "text/javascript" });
+		return response.end(fs.readFileSync("public/client.js"));
+	}
+	const data = { plant: { name: "Tulip", price: 4 } }; // from your database
+	const { html, head } = await renderPage(<App {...data}/>);
+
+	response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+	response.end(`<!doctype html>
+<html lang="en">
+<head><meta name="viewport" content="width=device-width">${head}</head>
+<body>
+<div id="app">${html}</div>
+<script type="application/json" id="data">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>
+<script type="module" src="/client.js"></script>
+</body>
+</html>`);
+}).listen(3000);
+```
+
+The `replace` is important: without it, a text in your data that has `</script>` in it could add its own code to the page.
+
+And the browser takes it over, with the same data:
+
+```jsx
+// client.jsx
+import { hydrateRoot } from "lilact";
+import { App } from "./App.jsx";
+
+hydrateRoot("#app", <App {...JSON.parse(document.getElementById("data").textContent)}/>);
+```
+
+Bundle both of them, and start the server:
+
+```bash
+npx lilact-bundler --entry client.jsx --name client --out public --runtime --minify
+npx lilact-bundler --entry server.jsx --name server --out build --server
+node build/server.js
+```
+
+If your pages are the same for everybody, no server is needed: call `renderPage` in a script, write the result into `.html` files, and put them on any host.
+
+### The functions
+
+| | |
+| --- | --- |
+| `renderPage(element, options)` | Waits for everything that isn't ready, like the promises that are given to `use` and the components of `lazy`. It gives a promise of `{ html, head }`. |
+| `renderToString(element, options)` | Gives the HTML at once. What isn't ready is replaced by the fallback of its `Suspense`, and is drawn in the browser. What belongs to the head is at the beginning. |
+| `renderToStaticMarkup(element, options)` | The same, for what isn't taken over, like an email. |
+
+- `head` has the `<title>`, `<meta>` and `<link>` of your components, and the styles of the classes of [`css`](#react-apis-libraries-and-built-in-components) that are used in this page. They aren't made again in the browser.
+- If your component draws the whole document, with `<html>` and `<head>`, all of it is in `html`, and `hydrateRoot(document, <App/>)` takes it over.
+- With `signal`, `renderPage` doesn't wait forever. `renderPage(<App/>, { signal: AbortSignal.timeout(3000) })` sends the fallbacks for what isn't ready after three seconds, and the browser draws them.
+- If something in a `Suspense` throws an error, its fallback is sent, the browser tries it again, and the error is given to `onError`, or is written in the console. An `ErrorBoundary` works as usual. What nobody catches is thrown by the function.
+- The pages don't share anything, so many of them can be drawn at the same time. But what you keep outside of the components, like a store, is the same for all the visitors. Make a new one for each page.
+
+### What is different on a server
+
+- The effects, the events and the refs aren't used, and there is no `window` and `document`. So what is only known in the browser is for an effect.
+- `useId` gives the same ids on both sides. With several roots in a page, give each one its `identifierPrefix`, here and in `hydrateRoot`.
+- `useSyncExternalStore` uses its third argument, and `useLocalStorage` its initial value. The browser shows the real ones right after that.
+- `HashRouter` draws its first page, as a browser doesn't send what is after the `#`. To draw the others too, use [React Router](#libraries-of-react) with its `StaticRouter`.
+- What is in a portal is only drawn in the browser.
+
+### Taking it over
+
+Both sides should draw the same. If they don't, as with the time of the day or a random number, the page is corrected, and with [`Lilact.debug`](#debugging) the console tells the first difference and the component it is in. `onRecoverableError`, in the options of `hydrateRoot`, receives it too.
+
+What a visitor has typed or chosen before the script was there stays, and is given to `onChange`. A `Suspense` whose content is still loading keeps the HTML of the server until it is ready, and the rest of the page already works.
+
+The server needs about 20 milliseconds for a table with 1,000 rows and 5,000 elements. React needs about a fifth of that, so keep the pages that are the same for everybody. Taking a page over needs as much time as drawing it. The HTML is sent when all of it is ready, and not in parts.
 
 ---
 
@@ -583,7 +690,7 @@ The tests draw the same components with React 19 and with `Lilact`, and compare 
 
 - The dependencies of the hooks can also be an object.
 
-**Not available:** concurrent rendering, and the rendering on the server.
+**Not available:** concurrent rendering. [On a server](#rendering-on-a-server), the HTML isn't sent in parts, and there are no server components.
 
 Most of these don't matter for your own components, but the libraries that are made for React depend on some of them. So there is a separate entry for them:
 
@@ -631,16 +738,16 @@ The libraries can also be used in a page that has no build step. Tell the browse
 <script type="importmap">
 {
   "imports": {
-    "lilact": "https://unpkg.com/lilact@1.6.1/dist/lilact.min.js",
-    "react": "https://unpkg.com/lilact@1.6.1/dist/lilact.react.min.js",
-    "react-dom": "https://unpkg.com/lilact@1.6.1/dist/lilact.react.min.js",
-    "react-dom/client": "https://unpkg.com/lilact@1.6.1/dist/lilact.react.min.js",
-    "react/jsx-runtime": "https://unpkg.com/lilact@1.6.1/dist/lilact.react.min.js",
+    "lilact": "https://unpkg.com/lilact@1.7.0/dist/lilact.min.js",
+    "react": "https://unpkg.com/lilact@1.7.0/dist/lilact.react.min.js",
+    "react-dom": "https://unpkg.com/lilact@1.7.0/dist/lilact.react.min.js",
+    "react-dom/client": "https://unpkg.com/lilact@1.7.0/dist/lilact.react.min.js",
+    "react/jsx-runtime": "https://unpkg.com/lilact@1.7.0/dist/lilact.react.min.js",
     "@radix-ui/react-dialog": "https://esm.sh/@radix-ui/react-dialog?external=react,react-dom"
   }
 }
 </script>
-<script type="module" src="https://unpkg.com/lilact@1.6.1/dist/lilact.min.js"></script>
+<script type="module" src="https://unpkg.com/lilact@1.7.0/dist/lilact.min.js"></script>
 
 <div id="app"></div>
 <script type="text/tsx">
@@ -718,8 +825,7 @@ The known differences are:
 
 - There is no concurrent rendering.
 - `createRoot` has the options `onCaughtError` and `onUncaughtError`, and ignores the other ones. The page isn't emptied after an uncaught error.
-- `hydrateRoot` draws the page again, instead of using what the server has made.
-- `renderToString` and `renderToStaticMarkup` of `react-dom/server` only work in the browser, for the libraries that make the HTML of an icon or a tooltip.
+- `react-dom/server` has `renderToString` and `renderToStaticMarkup`, see [Rendering on a Server](#rendering-on-a-server). `renderPage` is in `lilact/server`.
 
 ---
 
@@ -805,6 +911,7 @@ The first run of the tests needs `npx playwright install chromium`. They have th
 | `test/endurance.mjs` | Uses a page for a long time, and checks that nothing is left in the memory and that it doesn't become slower. `node test/endurance.mjs --rounds 1000` does it for longer. |
 | `test/runtime.js` | The version without the transpiler. Open `test/runtime.html` to run it. |
 | `test/bundler.mjs` | `lilact-bundler`, `transpile`, and the files of `dist`. |
+| `test/server.mjs`, `test/server-cases.jsx`, `test/server-libraries.jsx` | `lilact/server` and `hydrateRoot`: the HTML is compared with the one of React, and is taken over in the browser. |
 | `test/benchmark.jsx` | What `npm run benchmark` measures. Add `-- --with lilact.js` to compare it with another build too. |
 | `test/types.tsx`, `test/types-react.tsx`, `test/mistakes.js` | The types of the API, and what the type checker finds and what it doesn't, compared with `tsc`. |
 
@@ -819,6 +926,7 @@ The source is in `src`:
 - `run.jsx` loads and runs the modules, `evaluate.js` calls `eval`, and `errors.jsx` finds the source of the errors.
 - `runtime.js` takes the place of `jsx.js`, `types.jsx` and `evaluate.js` in `lilact.runtime.min.js`.
 - `inspector.js` is the panel of the inspector. It is a file of its own, and only uses `Lilact.inspection`.
+- `server.js` is `lilact/server`, and `hydrate.jsx` takes over what it has drawn.
 - `react.js` is `lilact/react`. The renderer treats its elements in the way of React where `is_react` is set.
 - `core.jsx` renders the components and changes the document, and `cache.jsx` matches them with the ones of the previous render, and replaces them in a hot reload.
 - `effects.jsx` runs the effects in their order, and stops the ones that are hidden.

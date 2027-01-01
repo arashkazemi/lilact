@@ -61,6 +61,7 @@ var __export = (target, all) => {
 };
 
 // .tmp/src/document.js
+var rules = [];
 var page = {
   head: { insertBefore() {
   } },
@@ -73,11 +74,12 @@ var page = {
     if (name !== "style") return this.querySelector();
     return { setAttribute() {
     }, appendChild() {
-    }, sheet: { cssRules: [], insertRule() {
+    }, sheet: { cssRules: [], insertRule: (rule) => {
+      rules.push(rule);
     } } };
   },
   querySelector() {
-    throw new Error("Lilact can only draw in a page, and there is no document here.");
+    throw new Error("Lilact can only draw in a page, and there is no document here. To draw on a server, use renderToString of lilact/server.");
   }
 };
 var { document = page } = globalThis;
@@ -369,7 +371,7 @@ function identifier(index) {
 function compile(value) {
   return dealloc(parse("", null, null, null, [""], value = alloc(value), 0, [0], value));
 }
-function parse(value, root, parent, rule, rules, rulesets, pseudo, points, declarations) {
+function parse(value, root, parent, rule, rules2, rulesets, pseudo, points, declarations) {
   var index = 0;
   var offset = 0;
   var length2 = pseudo;
@@ -381,7 +383,7 @@ function parse(value, root, parent, rule, rules, rulesets, pseudo, points, decla
   var ampersand = 1;
   var character2 = 0;
   var type = "";
-  var props = rules;
+  var props = rules2;
   var children = rulesets;
   var reference = rule;
   var characters2 = type;
@@ -445,7 +447,7 @@ function parse(value, root, parent, rule, rules, rulesets, pseudo, points, decla
             characters2 += ";";
           // { rule/at-rule
           default:
-            append(reference = ruleset(characters2, root, parent, index, offset, rules, points, type, props = [], children = [], length2), rulesets);
+            append(reference = ruleset(characters2, root, parent, index, offset, rules2, points, type, props = [], children = [], length2), rulesets);
             if (character2 === 123)
               if (offset === 0)
                 parse(characters2, root, reference, reference, props, rulesets, length2, points, children);
@@ -456,7 +458,7 @@ function parse(value, root, parent, rule, rules, rulesets, pseudo, points, decla
                   case 108:
                   case 109:
                   case 115:
-                    parse(value, reference, reference, rule && append(ruleset(value, reference, reference, 0, 0, rules, points, type, rules, props = [], length2), children), rules, children, length2, points, rule ? props : children);
+                    parse(value, reference, reference, rule && append(ruleset(value, reference, reference, 0, 0, rules2, points, type, rules2, props = [], length2), children), rules2, children, length2, points, rule ? props : children);
                     break;
                   default:
                     parse(characters2, reference, reference, reference, [""], children, 0, points, children);
@@ -497,9 +499,9 @@ function parse(value, root, parent, rule, rules, rulesets, pseudo, points, decla
     }
   return rulesets;
 }
-function ruleset(value, root, parent, index, offset, rules, points, type, props, children, length2) {
+function ruleset(value, root, parent, index, offset, rules2, points, type, props, children, length2) {
   var post = offset - 1;
-  var rule = offset === 0 ? rules : [""];
+  var rule = offset === 0 ? rules2 : [""];
   var size = sizeof(rule);
   for (var i = 0, j = 0, k = 0; i < index; ++i)
     for (var x = 0, y = substr(value, post + 1, post = abs(j = points[i])), z = value; x < size; ++x)
@@ -636,11 +638,11 @@ var compat = function compat2(element2) {
   }
   fixedElements.set(element2, true);
   var points = [];
-  var rules = getRules(value, points);
+  var rules2 = getRules(value, points);
   var parentRules = parent.props;
-  for (var i = 0, k = 0; i < rules.length; i++) {
+  for (var i = 0, k = 0; i < rules2.length; i++) {
     for (var j = 0; j < parentRules.length; j++, k++) {
-      element2.props[k] = points[i] ? rules[i].replace(/&\f/g, parentRules[j]) : parentRules[j] + " " + rules[i];
+      element2.props[k] = points[i] ? rules2[i].replace(/&\f/g, parentRules[j]) : parentRules[j] + " " + rules2[i];
     }
   }
 };
@@ -2888,8 +2890,8 @@ function checkTypes(path, tree, host2) {
           continue;
         }
         if (y.name === "*" && y.as) return unknown;
-        const source = importedModule(x.from, module);
-        const other = source?.tree && exported(source, kind, y.name === "*" ? name : y.name, [...seen, module]) || y.name !== "*" && !source?.tree && unknown;
+        const source2 = importedModule(x.from, module);
+        const other = source2?.tree && exported(source2, kind, y.name === "*" ? name : y.name, [...seen, module]) || y.name !== "*" && !source2?.tree && unknown;
         if (other) return other;
       }
       else if (x.is_exported) {
@@ -3774,7 +3776,7 @@ function processImportExports(nodes, jsx, meta, appendix, raiseError2) {
   const is = (i, text) => nodes[i]?.type === "token" && nodes[i].text === text;
   const isName = (i) => nodes[i]?.type === "token" && isIdentifier(nodes[i].text);
   const isString = (i) => nodes[i]?.type === "string";
-  const source = (i) => jsx.substring(nodes[i].begin, nodes[i].end);
+  const source2 = (i) => jsx.substring(nodes[i].begin, nodes[i].end);
   const parseNames = (block, what) => {
     const names = [];
     const items = (block.out ?? []).filter((x) => !isBlank(x)).slice(1, -1);
@@ -3812,7 +3814,7 @@ function processImportExports(nodes, jsx, meta, appendix, raiseError2) {
       i = next2(i);
       if (!isString(i)) return;
     }
-    const src = source(i);
+    const src = source2(i);
     const code = [
       ...stars.map((x) => `const ${x} = require(${src},{requirer:module});`),
       ...defaults.map((x) => `const ${x} = require(${src},{requirer:module, checkExport: ['default']}).default;`)
@@ -3844,7 +3846,7 @@ function processImportExports(nodes, jsx, meta, appendix, raiseError2) {
       if (!is(next2(i), "from")) return;
       i = next2(next2(i));
       if (!isString(i)) return;
-      const call = `require(${source(i)},{requirer:module})`;
+      const call = `require(${source2(i)},{requirer:module})`;
       out.push(code(name ? `module.exports.${name} = ${call};` : `Object.assign(module.exports, ${call});`));
       return i + 1;
     }
@@ -3852,8 +3854,8 @@ function processImportExports(nodes, jsx, meta, appendix, raiseError2) {
       const names = parseNames(nodes[i], "export");
       if (is(next2(i), "from") && isString(next2(next2(i)))) {
         i = next2(next2(i));
-        setPlaces(source(i), names.map((x) => x[0]), begin);
-        out.push(code(`{ const from = require(${source(i)},{checkExport: [${names.map(([a]) => `'${a}'`)}],requirer:module}); ${names.map(([a, b]) => `module.exports.${b} = from.${a};`).join(" ")} }`));
+        setPlaces(source2(i), names.map((x) => x[0]), begin);
+        out.push(code(`{ const from = require(${source2(i)},{checkExport: [${names.map(([a]) => `'${a}'`)}],requirer:module}); ${names.map(([a, b]) => `module.exports.${b} = from.${a};`).join(" ")} }`));
       } else for (const [name, alias] of names) exportLater(name, alias);
       return i + 1;
     }
@@ -5825,53 +5827,53 @@ function isEmpty(value) {
 }
 var isSameProps = (props, next_props) => shallowEqual(props, next_props, "children") && isSameChildren(props?.children, next_props?.children);
 var isSameChildren = (list, next_list) => Array.isArray(list) && Array.isArray(next_list) ? list.length === next_list.length && list.every((x, i) => Object.is(x, next_list[i])) : Object.is(list, next_list);
-var shallowEqual = (source, target, ignore) => {
-  if (Object.is(source, target)) {
+var shallowEqual = (source2, target, ignore) => {
+  if (Object.is(source2, target)) {
     return true;
   }
-  const type = typeOf(source);
+  const type = typeOf(source2);
   if (type !== typeOf(target)) {
     return false;
   }
   if (type === "array") {
-    if (source.length !== target.length) {
+    if (source2.length !== target.length) {
       return false;
     }
-    return source.every(
+    return source2.every(
       (value, index) => index === ignore || Object.is(value, target[index])
     );
   }
   if (type === "object") {
     let count = 0;
-    for (const key of Object.keys(source)) {
+    for (const key of Object.keys(source2)) {
       if (key === ignore) continue;
-      if (!Object.is(source[key], target[key]) || !Object.hasOwn(target, key)) return false;
+      if (!Object.is(source2[key], target[key]) || !Object.hasOwn(target, key)) return false;
       count++;
     }
     for (const key of Object.keys(target)) if (key !== ignore) count--;
     return count === 0;
   }
   if (type === "date") {
-    return source.getTime() === target.getTime();
+    return source2.getTime() === target.getTime();
   }
-  return Object.is(source, target);
+  return Object.is(source2, target);
 };
-function deepEqual(source, target) {
-  const type = typeOf(source);
+function deepEqual(source2, target) {
+  const type = typeOf(source2);
   if (type !== typeOf(target)) {
     return false;
   }
   if (type === "array") {
-    return source.length === target.length && source.every((entry, index) => deepEqual(entry, target[index]));
+    return source2.length === target.length && source2.every((entry, index) => deepEqual(entry, target[index]));
   }
   if (type === "object") {
-    const keys = Object.keys(source);
-    return keys.length === Object.keys(target).length && keys.every((key) => deepEqual(source[key], target[key]));
+    const keys = Object.keys(source2);
+    return keys.length === Object.keys(target).length && keys.every((key) => deepEqual(source2[key], target[key]));
   }
   if (type === "date") {
-    return source.getTime() === target.getTime();
+    return source2.getTime() === target.getTime();
   }
-  return source === target;
+  return source2 === target;
 }
 function isClass(value) {
   if (!(value && value.constructor === Function) || value.prototype === void 0)
@@ -6064,10 +6066,10 @@ function use(resource) {
   }
   throw resource;
 }
-function useSyncExternalStore(subscribe, getSnapshot) {
+function useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot = getSnapshot) {
   const latest = useRef();
   const { component } = current_core;
-  const value = getSnapshot();
+  const value = (isRepeated() ? getServerSnapshot : getSnapshot)();
   useInsertionEffect(() => {
     latest.current = { value, getSnapshot };
   });
@@ -6086,10 +6088,15 @@ function useSyncExternalStore(subscribe, getSnapshot) {
   }, [subscribe]);
   return value;
 }
+function placeOf(core) {
+  let place = `${core.hook_index}`;
+  for (; core.parent; core = core.parent) place += `/${core.is_keyed ? `${core.item_key}:` : ""}${core.item_list}.${core.item_index}`;
+  return `_${core.root_options?.identifierPrefix ?? ""}${murmur2(place)}${murmur2(`${place}/`)}`;
+}
 function useId(prefix2 = "N") {
   const hk = useHook("useId");
   if (isEmpty(hk)) {
-    hk.id = prefix2 + lilact_default.id_num++;
+    hk.id = prefix2 + (isRepeated() ? placeOf(current_core) : lilact_default.id_num++);
   }
   return hk.id;
 }
@@ -6120,7 +6127,10 @@ function useLocalStorage(key, initialValue) {
   if (Array.isArray(key)) key = key.join(":");
   const hk = useHook("useLocalStorage");
   const core = current_core;
-  if (hk.key !== key) {
+  if (isRepeated()) {
+    hk.value = typeof initialValue === "function" ? initialValue() : initialValue;
+    core.change(() => core.component.forceUpdate());
+  } else if (hk.key !== key) {
     let value;
     try {
       value = JSON.parse(localStorage[key]);
@@ -6436,10 +6446,10 @@ function typeErrorHandler(errors) {
   dialog?.remove();
   dialog = void 0;
   if (!errors.length) return;
-  const placeOf = ({ fileName, lineNumber }) => `At ${fileName}: Line ${lineNumber + 1}`;
-  for (const x of errors) console.error(`${placeOf(x)}: ${x.message}`);
+  const placeOf2 = ({ fileName, lineNumber }) => `At ${fileName}: Line ${lineNumber + 1}`;
+  for (const x of errors) console.error(`${placeOf2(x)}: ${x.message}`);
   dialog = showDialog(`<h3><red>${errors.length > 1 ? `${errors.length} type errors` : "Type error"}</red></h3>` + errors.slice(0, 20).map((x) => `
-		<b>${escapeHtml(placeOf(x))}</b><br>
+		<b>${escapeHtml(placeOf2(x))}</b><br>
 		<span>${escapeHtml(x.message)}</span>
 		<code><pre>${escapeHtml(x.lilact_source.code.split("\n")[x.lineNumber])}</pre></code><br>`).join(""));
 }
@@ -6545,9 +6555,9 @@ function sourceOf(path, packageError) {
 var notLoaded = (path, status, packageError) => new Error(`Unable to load ${path}: HTTP ${status}${packageError ? `. It can't be imported as a package either: ${packageError.message}` : ""}`);
 var sources = /* @__PURE__ */ new Map();
 function takeSource(path) {
-  const source = sources.get(path);
+  const source2 = sources.get(path);
   sources.delete(path);
-  return source;
+  return source2;
 }
 var imports = /(?:^|;)[ \t]*(?:import\s*(?!type\s+[\w{*])(?:[^"'`;()]*?\sfrom\s*)?|export\s[^"'`;()]*?\sfrom\s*)["']([^"'\n]+)["']/gm;
 var importsOf = (code) => Array.from(code.matchAll(imports), (x) => x[1]);
@@ -6750,14 +6760,14 @@ function getOrCreateModule(path, options = {}) {
   return required_scripts[path] || createModule(path, options);
 }
 function loadAsyncResource(path, module, packageError, options) {
-  let source;
+  let source2;
   try {
     const resolved = lilact_default.resolver?.(path);
     if (resolved == null) {
       if (module.code && !module.loaded) {
-        source = Promise.resolve(module.code);
+        source2 = Promise.resolve(module.code);
       } else {
-        source = fetch(path).then((response) => {
+        source2 = fetch(path).then((response) => {
           if (!response.ok) {
             throw report(notLoaded(path, response.status, packageError), path);
           }
@@ -6765,13 +6775,13 @@ function loadAsyncResource(path, module, packageError, options) {
         });
       }
     } else {
-      source = Promise.resolve(resolved);
+      source2 = Promise.resolve(resolved);
     }
   } catch (value) {
-    source = Promise.reject(report(value, path));
+    source2 = Promise.reject(report(value, path));
   }
   let request;
-  request = Promise.resolve(source).then(async (sourceText) => {
+  request = Promise.resolve(source2).then(async (sourceText) => {
     module.code = String(sourceText);
     const known = /* @__PURE__ */ new Set([path]);
     await loadAhead(module.code, path, known);
@@ -7205,6 +7215,7 @@ __export(components_exports, {
   flushSync: () => flushSync,
   flushUpdates: () => flushUpdates,
   foreign: () => foreign,
+  hydrateRoot: () => hydrateRoot,
   insertion_effects: () => insertion_effects,
   layout_effects: () => layout_effects,
   memo: () => memo,
@@ -7220,6 +7231,193 @@ __export(components_exports, {
   update_set: () => update_set,
   update_timeout: () => update_timeout
 });
+
+// .tmp/src/hydrate.jsx
+var isComment = (node2) => node2?.nodeType === 8;
+var isBorder = (node2) => isComment(node2) && /^(?:\$!?|\/\$)$/.test(node2.data);
+var isSpace = (node2) => node2.nodeType === 3 && !node2.data.trim();
+var isShared = ({ nodeType, localName }) => nodeType === 9 || ["html", "head", "body"].includes(localName);
+var removeNode = (core, node2) => {
+  if (!node2[COMPONENT]) node2.remove();
+};
+var unify = (text) => text.replace(/\r\n?/g, "\n");
+var Part = class _Part {
+  constructor(element2, core, begin, end, outer) {
+    this.element = element2;
+    this.core = core;
+    this.begin = begin;
+    this.end = end;
+    this.outer = outer;
+    this.is_kept = this.is_repeated = begin?.data !== "$!";
+  }
+  // Draws what is in the core with the nodes of this part, or leaves them as they are if something isn't ready
+  draw(core, outlet) {
+    const { element: element2, begin } = this;
+    const forget = savePass();
+    const first = begin ? begin.nextSibling : element2.firstChild;
+    const attempt3 = () => {
+      this.next = /* @__PURE__ */ new Map();
+      this.claimed = [];
+      this.promises = /* @__PURE__ */ new Set();
+      if (this.is_kept) this.next.set(element2, first);
+      return drawFrom(this, () => core.renderOutlet(outlet));
+    };
+    core.server_part = void 0;
+    let result, is_done = false;
+    try {
+      result = attempt3();
+      if (this.is_failed) {
+        this.giveBack(forget);
+        this.is_kept = false;
+        result = attempt3();
+      }
+      is_done = !this.promises.size;
+    } finally {
+      if (!is_done) {
+        this.giveBack();
+        core.server_part = this;
+      }
+    }
+    if (!is_done) {
+      forget();
+      this.is_dropped = false;
+      if (!core.outlet) onRollBack(() => {
+        this.is_dropped = true;
+      });
+      Promise.allSettled(this.promises).then(() => {
+        if (!this.is_dropped && core.server_part === this) core.component.forceUpdate();
+      });
+      return core.outlet ?? [];
+    }
+    onRollBack(() => {
+      this.giveBack();
+      core.server_part = this;
+    });
+    this.endNodes(core, element2, this.is_kept ? this.next.get(element2) : first);
+    return result;
+  }
+  giveBack(forget) {
+    for (const x of this.claimed) x[COMPONENT] = void 0;
+    forget?.();
+    this.is_failed = false;
+  }
+  // The root waits for what has no Suspense above it
+  wait(core, promise) {
+    return Boolean(this.begin) && Boolean(this.promises.add(promise));
+  }
+  takeElement(core, { dangerouslySetInnerHTML }) {
+    const { entity, container: { element: element2 } } = core;
+    if (core.is_hoisted) return this.takeHoisted(core);
+    if (!this.next.has(element2)) return;
+    const first = this.next.get(element2);
+    let node2 = first;
+    while (node2 && !isBorder(node2) && node2.localName !== entity && node2.localName?.toLowerCase() !== entity.toLowerCase()) node2 = node2.nextSibling;
+    if (!node2 || isBorder(node2)) return void this.tell(core, `<${entity}> in <${element2.localName}> isn't in the page of the server`);
+    for (let x = first; x !== node2; x = x.nextSibling) this.drop(core, element2, x);
+    this.next.set(element2, node2.nextSibling);
+    if (!dangerouslySetInnerHTML && entity !== "textarea" && entity !== "noscript") this.next.set(node2, node2.firstChild);
+    core.placed_in = element2;
+    return this.claim(core, node2);
+  }
+  claim(core, node2) {
+    core.is_claimed = true;
+    this.claimed.push(node2);
+    return node2;
+  }
+  // What is in the head of the page, or at the beginning of what the server has drawn
+  takeHoisted(core) {
+    const { entity, props } = core;
+    const names = { title: [], meta: ["name", "property", "httpEquiv", "charSet"], link: ["rel", "href"] }[entity];
+    const node2 = [...document.querySelectorAll(entity)].find((x) => !x[COMPONENT] && x.namespaceURI === document.documentElement.namespaceURI && names.every((a) => (x.getAttribute(a === "httpEquiv" ? "http-equiv" : a) ?? void 0) === (props[a] === void 0 ? void 0 : String(props[a]))));
+    if (!node2) return;
+    this.next.set(node2, node2.firstChild);
+    return this.claim(core, node2);
+  }
+  takeText(core, element2, text) {
+    if (text === "" || !this.next.has(element2)) return;
+    text = String(text);
+    let node2 = this.next.get(element2);
+    while (isComment(node2) && !isBorder(node2)) node2 = node2.nextSibling;
+    if (node2?.nodeType !== 3) return void this.tell(core.parent, `the text "${text}" in <${element2.localName}> isn't in the page of the server`);
+    this.next.set(element2, node2.nextSibling);
+    core.placed_in = element2;
+    if (node2.data !== text && node2.data !== unify(text)) {
+      this.tell(core.parent, `the text "${text}" in <${element2.localName}> is "${node2.data}" in the page of the server`);
+      core.parent.change(() => writeNode(core, text));
+    }
+    return node2;
+  }
+  // Whether a text is the only thing in an element
+  hasText(core, text) {
+    const { element: element2 } = core;
+    if (!this.next.has(element2)) return false;
+    const node2 = element2.firstChild;
+    const is_same = text === "" ? !node2 : node2?.nodeType === 3 && !node2.nextSibling && (node2.data === text || node2.data === unify(text) || /<\/?s(?:cript|tyle)/i.test(text));
+    if (!is_same) this.tell(core, `the text "${text}" in <${element2.localName}> is "${element2.textContent}" in the page of the server`);
+    this.next.set(element2, null);
+    return is_same;
+  }
+  partOf(core) {
+    const { element: element2 } = core.container;
+    let begin = this.next.get(element2);
+    while (begin && !isBorder(begin) && (isComment(begin) || isSpace(begin))) begin = begin.nextSibling;
+    if (!isBorder(begin) || begin.data === "/$") return;
+    let end = begin, depth = 0;
+    do {
+      if (isBorder(end)) depth += end.data === "/$" ? -1 : 1;
+      if (depth) end = end.nextSibling;
+    } while (end && depth);
+    if (!end) return;
+    this.next.set(element2, end.nextSibling);
+    return new _Part(element2, core, begin, end, this);
+  }
+  endElement(core) {
+    const { element: element2 } = core;
+    if (element2 && this.next.has(element2)) this.endNodes(core, element2, this.next.get(element2));
+  }
+  // Removes what nothing has taken
+  endNodes(core, element2, node2) {
+    for (; node2 && node2 !== this.end; node2 = node2.nextSibling) this.drop(core, element2, node2);
+  }
+  drop(core, element2, node2) {
+    if (isShared(element2) || node2.dataset?.emotion) return;
+    if (this.is_kept && !isComment(node2) && !isSpace(node2) && !node2[COMPONENT] && !["title", "meta", "link", "style"].includes(node2.localName)) {
+      this.tell(core, `${node2.localName ? `<${node2.localName}>` : `the text "${node2.data}"`} in <${element2.localName}> is only in the page of the server`);
+    }
+    core.change(removeNode, node2);
+  }
+  // It is removed before it is taken over
+  remove() {
+    const { begin, end } = this;
+    if (!begin) return;
+    while (begin.nextSibling && begin.nextSibling !== end) begin.nextSibling.remove();
+    begin.remove();
+    end.remove();
+  }
+  // Only the first difference is told, as the others usually come from it
+  tell(core, text) {
+    if (this.is_failed) return;
+    let root = this;
+    while (root.outer) root = root.outer;
+    if (root.is_told) return;
+    root.is_told = true;
+    const onRecoverableError = root.core.root_options?.onRecoverableError;
+    if (!onRecoverableError && !Lilact2.debug) return;
+    const error2 = describeError(core, new Error(`The server and the browser have drawn different pages: ${text}. It is corrected.`));
+    if (onRecoverableError) onRecoverableError(error2, { componentStack: reactStack(error2) });
+    else console.warn(`${error2.message}
+${error2.componentStackLog}`);
+  }
+};
+function hydrateRoot(element2, children, options) {
+  const root = createRoot(element2, options);
+  const core = root.render(children)[CORE];
+  core.is_claimed = true;
+  core.server_part = new Part(core.element, core);
+  return root;
+}
+
+// .tmp/src/components.jsx
 var MAX_NESTED = 50;
 var nested_count = 0;
 var is_updating = false;
@@ -7563,7 +7761,7 @@ function drawAsText(children) {
   for (const x of lists) lilact_default[x] = /* @__PURE__ */ new Set();
   const core = new RootComponent(document.createElement("div"), { children })[CORE];
   try {
-    throwAll(renderCores([core]));
+    throwAll(drawFrom(null, () => renderCores([core])));
     return core.element.innerHTML;
   } finally {
     foreign.is_text = is_text;
@@ -7620,7 +7818,7 @@ function memo(component, isEqual) {
   }
   return { component, isEqual, [MEMOIZED]: true, [CORE]: null };
 }
-var foreign = { types: {}, adopt: void 0, createElement: void 0, rootOf: (element2) => rootOf(element2), drawAsText };
+var foreign = { types: {}, adopt: void 0, createElement: void 0, rootOf: (element2) => rootOf(element2), drawAsText, drawFrom, renderDetached, markPath, rules };
 var createCore = (component, props) => new OwnCore(component, props);
 var createElement = createComponent2;
 var current_component = [];
@@ -7935,6 +8133,33 @@ var own_nodes = null;
 var unmoved = null;
 var has_legacy_contexts = false;
 var is_moving = false;
+var source = null;
+function drawFrom(next2, func) {
+  const outer = source;
+  source = next2;
+  try {
+    return func();
+  } finally {
+    source = outer;
+  }
+}
+var isRepeated = () => Boolean(source?.is_repeated);
+var NO_LIST = { length: 0, push() {
+} };
+function renderDetached(core) {
+  const outer = pass;
+  pass = { ...beginPass(), snapshots: NO_LIST, removals: NO_LIST, changes: NO_LIST };
+  try {
+    core.apply();
+  } finally {
+    pass = outer;
+  }
+}
+function savePass() {
+  const { undos, removals, changes, snapshots } = pass;
+  const lengths = [undos.length, removals.length, changes.length, snapshots.length];
+  return () => rollBack(...lengths);
+}
 var inspection = { roots: mounted_roots, watcher: void 0, kindsOf: (core) => core.hook_kinds ?? [] };
 var current_core;
 var pass_num = 0;
@@ -8295,7 +8520,7 @@ var ComponentCore = class _ComponentCore {
     const error2 = describeError(this, e);
     this.dropEffects();
     if (isThenable(e)) {
-      if (!catchError(this, error2, e)) throw e;
+      if (!source?.wait(this, e) && !catchError(this, error2, e)) throw e;
       let end = this;
       while (end && !end.entity?.catchesPromises) end = end.parent;
       markPath(this.parent, end);
@@ -8303,6 +8528,7 @@ var ComponentCore = class _ComponentCore {
       return true;
     }
     rollBack(...lengths);
+    if (source) source.is_failed = true;
     this.is_crashed = true;
     return false;
   }
@@ -8408,12 +8634,14 @@ var ComponentCore = class _ComponentCore {
     if (this.text !== next2) {
       pass.undos.push(new SavedValue(this, "text", this.text));
       this.text = next2;
-      if (next2 !== void 0) this.change(writeText, next2);
-      else pass.removals.push(this, writeText, "");
+      if (next2 === void 0) pass.removals.push(this, writeText, "");
+      else if (!source?.hasText(this, next2)) this.change(writeText, next2);
     }
     return next2 !== void 0;
   }
   renderOutlet(outlet) {
+    const part = this.server_part ?? (source && !this.outlet && this.entity?.catchesPromises ? source.partOf(this) : void 0);
+    if (part) return part.draw(this, outlet);
     if (this.portal) this.element = this.portal;
     if (typeof this.entity === "string" && this.entity !== ROOT_ENTITY && this.renderOnlyText(outlet)) return NOTHING2;
     const cores = this.outlet ?? NOTHING2;
@@ -8430,7 +8658,7 @@ var ComponentCore = class _ComponentCore {
   // the empty ones have a place too. The index is -1 for what is returned by the component itself.
   renderItem(picker, item, list, index) {
     if (item === void 0 || item === null || typeof item === "boolean") return;
-    if (item.entity) {
+    if (item.entity && CORE in item) {
       const core = pickCore(picker, item, list, index);
       core.container = this.element ? this : this.container;
       const is_same = isUnchanged(core, item);
@@ -8446,13 +8674,14 @@ var ComponentCore = class _ComponentCore {
     else {
       const element2 = lilact_default.foreign.adopt?.(item);
       if (element2?.entity) this.renderItem(picker, element2, list, index);
-      else pickCore(picker, item, list, index);
+      else throw new Error(`Only elements, texts and lists of them can be drawn, but this is ${describe(item)}.`);
     }
   }
   renderText(picker, text, list, index) {
     const core = picker.pick("::text", false, list, index, void 0, is_reloading, makeText, text);
     if (!core.element) {
-      core.element = documentOf(this.element ? this : this.container).createTextNode(text);
+      const container = this.element ? this : this.container;
+      core.element = source?.takeText(core, container.element, text) ?? documentOf(container).createTextNode(text);
     } else if (core[TEXT] !== text) {
       pass.undos.push(new SavedValue(core, TEXT, core[TEXT]));
       core[TEXT] = text;
@@ -8463,6 +8692,7 @@ var ComponentCore = class _ComponentCore {
   handleError(error2, e) {
     const { component, entity } = this;
     if (this.is_unmounted || !component.componentDidCatch && !entity?.getDerivedStateFromError) return false;
+    if (source?.giveUp?.(this, e)) return true;
     if (isThenable(e) && !entity.catchesPromises) return false;
     const { is_updated } = this;
     const { componentStackLog } = error2;
@@ -8485,12 +8715,12 @@ var ComponentCore = class _ComponentCore {
     this.is_updated ||= is_updated;
     return true;
   }
-  // A root clears its element when it has something to put in it.
+  // A root clears its element when it has something to put in it, if that isn't drawn by the server.
   takeElement() {
     root_cores.get(this.element)?.cleanup();
     root_cores.set(this.element, this);
     mounted_roots.add(this);
-    this.element.innerHTML = "";
+    if (!this.is_claimed) this.element.innerHTML = "";
   }
   // Removes the component and everything in it. If something in it returns a promise, it waits for that too.
   // is_passive_later: as in React, its passive effects are cleaned up together with the other ones.
@@ -8526,6 +8756,7 @@ var ComponentCore = class _ComponentCore {
       if (rootOf(this.element) === this) root_cores.delete(this.element);
       inspection.watcher?.();
     }
+    if (!is_inside) this.server_part?.remove();
     this.providers?.forEach((x) => x.consumers.delete(this));
     if (this.applied_ref) attempt2(work, dropRef, this);
     this.stop(work);
@@ -8614,12 +8845,13 @@ var ComponentCore = class _ComponentCore {
     const { element: element2 } = this;
     const given = value ?? defaultValue;
     const is_new = !previous;
-    if (is_new && this.entity === "textarea" && given) element2.value = element2.defaultValue = String(given).slice(0, maxLength);
+    if (is_new && this.is_claimed && isTouched(element2)) return isGiven(value ?? checked) && tellChange(element2);
+    if (is_new && this.entity === "textarea" && given && !this.is_claimed) element2.value = element2.defaultValue = String(given).slice(0, maxLength);
     this.writeValue({ value: is_new ? given : value, maxLength });
     if (isGiven(given)) {
       const is_same = element2.type === "number" && isGiven(value) && Number(element2.value) === Number(value);
       const text = is_same && element2.value ? element2.value : String(given).slice(0, maxLength);
-      if (is_new || element2.defaultValue !== text) element2.defaultValue = text;
+      if (is_new && !this.is_claimed || element2.defaultValue !== text) element2.defaultValue = text;
     } else if (isGiven(previous?.value ?? previous?.defaultValue)) {
       element2.defaultValue = "";
       element2.removeAttribute("value");
@@ -8641,7 +8873,9 @@ var ComponentCore = class _ComponentCore {
   writeSelect() {
     const { value, defaultValue } = this.applied_props;
     const is_default = !isGiven(value);
-    if (!is_default || isGiven(defaultValue) && !this.has_default) selectOptions(this.element, value ?? defaultValue, is_default);
+    if (this.is_claimed && !this.has_default && isTouched(this.element)) {
+      if (!is_default) tellChange(this.element);
+    } else if (!is_default || isGiven(defaultValue) && !this.has_default) selectOptions(this.element, value ?? defaultValue, is_default);
     this.has_default = true;
   }
   // After the user changes a field, it shows what is given to it again. So it only changes if the component accepts it.
@@ -8693,7 +8927,7 @@ var ComponentCore = class _ComponentCore {
       element2.removeEventListener(type, custom_listeners?.[a], is_capture);
       (this.custom_listeners ??= {})[a] = value;
       element2.addEventListener(type, value, is_capture);
-    } else if (a in element2 && element2 instanceof HTMLElement && !(a in HTMLElement.prototype)) element2[a] = value;
+    } else if (a in element2 && globalThis.HTMLElement && element2 instanceof HTMLElement && !(a in HTMLElement.prototype)) element2[a] = value;
     else return false;
     return true;
   }
@@ -8727,7 +8961,7 @@ var ComponentCore = class _ComponentCore {
       }
     } else if (this.entity.includes("-") && this.updateCustomProp(a, al, value)) {
     } else if (a === "dangerouslySetInnerHTML") {
-      if (value?.__html !== previous?.__html) element2.innerHTML = value?.__html ?? "";
+      if (value?.__html !== previous?.__html && (previous || !this.is_claimed)) element2.innerHTML = value?.__html ?? "";
     } else if (a === "style") {
       if (is_empty) {
         element2.removeAttribute("style");
@@ -8739,19 +8973,18 @@ var ComponentCore = class _ComponentCore {
       }
     } else if (boolean_html_attributes_set.has(a) && a in element2) {
       const v = toBool(value);
-      if (v !== element2[a]) {
-        element2[a] = v;
-      }
+      if (v !== element2[a] && !(a === "checked" && this.is_claimed && !previous)) element2[a] = v;
     } else if (a === "autoFocus") {
       if (!this.is_react) element2["autofocus"] = toBool(value);
     } else if (al !== "value" || ["input", "textarea", "select"].indexOf(this.entity) === -1) {
+      if (al.startsWith("on") && !this.entity.includes("-")) return;
       const name = attribute_names[a] ?? a;
       const is_flag = typeof value === "boolean" && !a.startsWith("data-") && !a.startsWith("aria-") && !true_or_false_attributes.has(al);
       if (is_flag && value && (empty_attributes.has(al) || this.is_react && this.entity.includes("-"))) {
         element2.setAttribute(name, "");
       } else if (is_empty || is_flag && (!value || this.is_react || boolean_html_attributes_set.has(a))) {
         element2.removeAttribute(name);
-      } else {
+      } else if (!this.is_claimed || element2.getAttribute(name) !== String(value)) {
         if (name.startsWith("xlink:")) element2.setAttributeNS(XLINK_NS, name, value);
         else element2.setAttribute(name, value);
       }
@@ -8833,7 +9066,7 @@ var ComponentCore = class _ComponentCore {
     scheduleEffects();
   }
   didMount() {
-    if (this.element && this.props?.autoFocus) this.element.focus();
+    if (this.element && this.props?.autoFocus && !this.is_claimed) this.element.focus();
     this.component.componentDidMount?.();
   }
   arrangeOutlet() {
@@ -8889,6 +9122,10 @@ Object.assign(ComponentCore.prototype, {
   is_crashed: false,
   is_hoisted: false,
   // its element is in the head of the page
+  is_claimed: false,
+  // its element is made by the server. See hydrate.jsx.
+  server_part: void 0,
+  // what the server has drawn in it, until it is taken over
   text: void 0
   // if there is only a text in its element. See textOf.
 });
@@ -8971,6 +9208,7 @@ var ElementCore = class extends ComponentCore {
       this.change(updateProps, next_props);
       this.props = next_props;
       this.outlet = this.renderOutlet(this.rendered);
+      source?.endElement(this);
       if (this.is_crashed) this.is_crashed = false;
       if (this.outlet.length) this.arrangeLater();
       if (this.ownRef() || this.applied_ref || !outlet && next_props.autoFocus) this.addLifecycle(outlet && {});
@@ -8985,10 +9223,10 @@ var ElementCore = class extends ComponentCore {
     const { entity, container } = this;
     const namespace = namespaceIn(container) ?? namespaces[entity];
     const document2 = documentOf(container);
-    this.element = namespace ? document2.createElementNS(namespace, entity) : entity === "script" && this.is_react && !(props.async && props.src) ? createIdleScript(document2) : document2.createElement(entity);
+    if (!namespace && isHoisted(entity, props)) this.is_hoisted = true;
+    this.element = source?.takeElement(this, props) ?? (namespace ? document2.createElementNS(namespace, entity) : entity === "script" && this.is_react && !(props.async && props.src) ? createIdleScript(document2) : document2.createElement(entity));
     if (namespace && entity !== "foreignObject") this.namespace = namespace;
     this.element[COMPONENT] = this;
-    if (!namespace && isHoisted(entity, props)) this.is_hoisted = true;
   }
 };
 function createIdleScript(document2) {
@@ -9045,6 +9283,29 @@ function selectOptions(select, value, is_default) {
   if (is_default) {
     for (const x of options) if (x.selected && values.has(x.value)) x.defaultSelected = true;
   }
+}
+function isTouched({ localName, type, value, defaultValue, checked, defaultChecked, multiple, options }) {
+  if (localName === "select") {
+    const defaults = [...options].filter((x) => x.defaultSelected);
+    const first = defaults.length || multiple ? defaults : [...options].filter((x) => !x.disabled).slice(0, 1);
+    return [...options].some((x) => x.selected !== first.includes(x));
+  }
+  if (type === "checkbox" || type === "radio") return checked !== defaultChecked;
+  return value !== defaultValue && !(defaultValue === "" && ["color", "range"].includes(type));
+}
+function tellChange(element2) {
+  const { value, checked, options } = element2;
+  const selected = options && Array.from(options, (x) => x.selected);
+  NATIVE_TIMERS.setTimeout(() => {
+    if (selected) selected.forEach((x, i) => {
+      if (options[i]) options[i].selected = x;
+    });
+    else {
+      if (element2.checked !== checked) element2.checked = checked;
+      if (element2.value !== value) element2.value = value;
+    }
+    for (const x of ["input", "change"]) element2.dispatchEvent(new Event(x, { bubbles: true }));
+  }, 0);
 }
 var lower_cases = /* @__PURE__ */ new Map();
 function lowerCase(name) {
@@ -9998,7 +10259,7 @@ function resolveTo(to, { bases, pathname }, location2) {
 var escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function HashRouter({ children, basename = "" }) {
   const readLocation = () => {
-    const raw = window.location.hash || "#/";
+    const raw = globalThis.window?.location.hash || "#/";
     const full = raw.slice(1);
     const baseRe = new RegExp("^" + escapeRegExp(basename) + "(?=[/?#]|$)");
     const withoutBase = full.replace(baseRe, "") || "/";
@@ -10008,7 +10269,7 @@ function HashRouter({ children, basename = "" }) {
       pathname: path || "/",
       search: search ? "?" + search : "",
       hash: hashPart ? "#" + hashPart : "",
-      state: history.state?.__state
+      state: globalThis.history?.state?.__state
     };
   };
   const [location2, setLocation] = useState(readLocation);
@@ -10406,6 +10667,7 @@ var Suspense = class extends Component {
   /** @ignore */
   render() {
     const { showingFallback } = this.state;
+    if (this.is_given_up) return createComponent(Fragment, {}, createComponent(Fragment, {}), createComponent(Fragment, {}, this.props.fallback));
     return createComponent(Fragment, {}, createComponent(Activity, { "mode": showingFallback ? "hidden" : "visible", "suspense": this }, this.props.children), showingFallback && createComponent(Fragment, {}, this.props.fallback));
   }
 };
@@ -10763,7 +11025,7 @@ var clamp = function(v, min, max, size, splitterSize) {
 
 // .tmp/src/lilact.jsx
 var Lilact2 = {
-  VERSION: "1.6.1",
+  VERSION: "1.7.0",
   // it is replaced by the one of package.json, see build.mjs
   // Configuration
   // Shows the errors that are not caught in a dialog, and checks the PropTypes and the types of TypeScript. It can be changed at any time. It is on
@@ -10921,6 +11183,7 @@ export {
   getComponentUnderPointer,
   globalErrorHandler,
   grabTimers,
+  hydrateRoot,
   id_num,
   importModule,
   insertion_effects,

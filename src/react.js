@@ -515,19 +515,19 @@ function watchSelection(event)
 }
 globalThis.document?.addEventListener("selectionchange", updateSoon);
 
-// The options are onCaughtError and onUncaughtError
+// The options are onCaughtError, onUncaughtError, and in hydrateRoot also onRecoverableError and identifierPrefix
 export const createRoot = (container, options)=>{
 	const root = Lilact.createRoot(container, options);
 	updateAt(container);
 	return { render: element=>{ root.render(element); }, unmount: root.unmount };
 };
 
-/** It draws the page again, as Lilact doesn't use what the server has drawn. */
+/** Takes over what the server has drawn. See hydrate.jsx. */
 export function hydrateRoot(container, element, options)
 {
-	const root = createRoot(container, options);
-	root.render(element);
-	return root;
+	const root = Lilact.hydrateRoot(container, element, options);
+	updateAt(container);
+	return { render: element=>{ root.render(element); }, unmount: root.unmount };
 }
 
 // From react-dom/server. It works in the browser, as the packages that make a text of an icon or a tooltip use it.

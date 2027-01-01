@@ -95,7 +95,7 @@ const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  */
 export function HashRouter({ children, basename = "" }) {
 	const readLocation = () => {
-		const raw = window.location.hash || "#/";
+		const raw = globalThis.window?.location.hash || "#/"; // a server never gets it, so it draws the first page
 		const full = raw.slice(1);
 
 		const baseRe = new RegExp("^" + escapeRegExp(basename) + "(?=[/?#]|$)");
@@ -108,7 +108,7 @@ export function HashRouter({ children, basename = "" }) {
 			pathname: path || "/",
 			search: search ? "?" + search : "",
 			hash: hashPart ? "#" + hashPart : "",
-			state: history.state?.__state,
+			state: globalThis.history?.state?.__state,
 		};
 	};
 

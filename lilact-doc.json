@@ -13,7 +13,8 @@
 		"src/timers.jsx",
 		"src/run.jsx",
 		"src/errors.jsx",
-		"src/types.jsx"
+		"src/types.jsx",
+		"src/server.js"
 	],
 	"links": { "Examples": "static/index.html", "npm": "https://www.npmjs.com/package/lilact" },
 	"libraries": { "lilact": "dist/lilact.min.js" }

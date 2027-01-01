@@ -9,6 +9,7 @@
 ## API
 
 - [components](https://arashkazemi.github.io/lilact/api/components.html.md): PureComponent, HTMLComponent, flushSync, act, createComponent, createRoot, createPortal, cloneComponent, cloneElement, render, pauseUpdates, resumeUpdates, memo, createElement, Component, RootComponent
+- [hydrate](https://arashkazemi.github.io/lilact/api/hydrate.html.md): hydrateRoot
 - [hooks](https://arashkazemi.github.io/lilact/api/hooks.html.md): useHook, useState, useCallback, useContext, useSyncExternalStore, useId, useTransition, useLocalStorage, useRef, useLayoutEffect, useEffect, useInsertionEffect, useMemo, useActionState, useReducer, useDeferredValue, useImperativeHandle, useDebugValue, useOptimistic, useFormStatus, useEffectEvent, createContext, use, startTransition
 - [misc](https://arashkazemi.github.io/lilact/api/misc.html.md): StrictMode, Profiler, Activity, Portal, isValidComponent, isValidElement, findDOMNode, Fragment, createRef, forwardRef, getComponentUnderPointer, isEmpty, shallowEqual, deepEqual, isClass, isAsync, isThenable, isError, toBool, Children
 - [accessories](https://arashkazemi.github.io/lilact/api/accessories.html.md): Spinner, ErrorBoundary, Suspense, DragHandle, SplitPane
@@ -19,7 +20,8 @@
 - [run](https://arashkazemi.github.io/lilact/api/run.html.md): require, run, lazy, runScripts, openInspector
 - [errors](https://arashkazemi.github.io/lilact/api/errors.html.md): asError, traceError, globalErrorHandler, error
 - [types](https://arashkazemi.github.io/lilact/api/types.html.md): checkTypes, typeErrorHandler
+- [server](https://arashkazemi.github.io/lilact/api/server.html.md): renderToString, renderToStaticMarkup, renderPage, server
 
 ## Optional
 
-- [Changes](https://arashkazemi.github.io/lilact/changes.html.md): The command lilact-doc is the one of version 0.4: with the address of the site it makes a sitemap.xml, and each page is also there as Markdown.
+- [Changes](https://arashkazemi.github.io/lilact/changes.html.md): Rendering on a server. lilact/server draws the components as HTML, and hydrateRoot takes it over in the browser.

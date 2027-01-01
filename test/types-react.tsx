@@ -1,6 +1,13 @@
 // Uses lilact/react in TypeScript, to check types/react.d.ts by tsc: node test/types.mjs
 import React, { Component, Suspense, createContext, createRoot, flushSync, forwardRef, useActionState, useEffectEvent, useFormStatus, useOptimistic, useState } from "lilact/react";
 import { createRoot as again } from "lilact/react/client";
+import { renderToString } from "lilact/react/server";
+import { renderPage } from "lilact/server";
+
+export const text: string = renderToString(<p/>);
+renderPage(<p/>, { signal: AbortSignal.timeout(9), onError: error => console.log(error) }).then(({ html, head }) => html + head);
+// @ts-expect-error
+renderPage(<p/>, { signal: 3 });
 import { jsx } from "lilact/react/jsx-runtime";
 
 const Theme = createContext("light");

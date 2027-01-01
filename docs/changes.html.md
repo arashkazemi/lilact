@@ -1,5 +1,25 @@
 # Changes
 
+## 1.7.0
+
+**[Rendering on a server](index.html.md#rendering-on-a-server).** `lilact/server` draws the components as HTML, and `hydrateRoot` takes it over in the browser:
+
+- `renderPage` waits for the data and the code that are needed, and gives the HTML, and what belongs to the head, with the styles that are used. `renderToString` and `renderToStaticMarkup` give it at once.
+- `hydrateRoot` keeps the elements of the server, and what the visitor has typed in them. A `Suspense` that isn't ready keeps its HTML until it is. What is different is corrected, and is told in the debug mode.
+- `lilact-bundler --server` makes the bundle for Node.
+- `useSyncExternalStore` has its third argument, `getServerSnapshot`, and `useId` gives the same ids on both sides.
+- The libraries of React work there too. `hydrateRoot` of `lilact/react` drew the page again until now.
+
+**Security**
+
+- **An object that only looks like an element isn't drawn anymore.** If a page showed a value from foreign data, and it was an object that was made for this purpose instead of a text, its HTML was put into the page, and its code ran. All the versions until 1.6.1 have this. It is an error now, as for any other object. Nothing is changed for the elements of JSX, `createElement` and `cloneElement`.
+- As in React, the code of an event can't be a text, also in the events that Lilact doesn't know, like `onbegin`.
+
+**Others**
+
+- The packages in a bundle of `lilact-bundler` receive its `--mode` as `process.env.NODE_ENV`. Before, they were in their development mode if the bundle wasn't minified.
+- `lilact.min.js` is 2 KB larger with gzip.
+
 ## 1.6.1
 
 - The command `lilact-doc` is the one of version 0.4: with the address of the site it makes a `sitemap.xml`, and each page is also there as Markdown.

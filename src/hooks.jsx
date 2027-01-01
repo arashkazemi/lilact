@@ -48,10 +48,11 @@
 
 import Lilact from './lilact.jsx';
 import { isEmpty, isThenable, shallowEqual } from "./misc.jsx"
-import { NO_HOOKS, SavedValue, current_core, onRollBack, catchLateError, markPath } from "./core.jsx"
+import { NO_HOOKS, SavedValue, current_core, isRepeated, onRollBack, catchLateError, markPath } from "./core.jsx"
 
 import { ScheduledEffect, scheduleEffects } from "./effects.jsx"
 import { CORE } from "./symbols.jsx"
+import hash from "@emotion/hash";
 
 
 /** @ignore It is thrown when the code of a component is replaced, and its hooks aren't the same anymore. See core.jsx. */
@@ -313,6 +314,7 @@ export function use(resource)
  * stops it. If another function is given in the next render, the store is subscribed again. So define it outside of the
  * component, or keep it by `useCallback`.
  * @param {Function} getSnapshot - Returns the current value. It should return the same object until the store changes.
+ * @param {Function} [getServerSnapshot] - Returns what the server draws, if it can't know the value. See `lilact/server`.
  * @returns {any} The current value.
  *
  * @example
@@ -323,11 +325,11 @@ export function use(resource)
  *
  * const Width = () => <p>{useSyncExternalStore(subscribe, () => window.innerWidth)}</p>;
  */
-export function useSyncExternalStore(subscribe, getSnapshot)
+export function useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot = getSnapshot)
 {
 	const latest = useRef();
 	const { component } = current_core;
-	const value = getSnapshot();
+	const value = (isRepeated()? getServerSnapshot : getSnapshot)();
 
 	// it is not set while rendering, as the render may fail
 	useInsertionEffect(()=>{ latest.current = { value, getSnapshot }; }); // also in a hidden part
@@ -346,6 +348,14 @@ export function useSyncExternalStore(subscribe, getSnapshot)
 	return value;
 }
 
+// The server and the browser make the same ids from the place of the component. The other ones are numbers, so they are different.
+function placeOf(core)
+{
+	let place = `${core.hook_index}`;
+	for(; core.parent; core = core.parent) place += `/${core.is_keyed? `${core.item_key}:` : ""}${core.item_list}.${core.item_index}`;
+	return `_${core.root_options?.identifierPrefix ?? ""}${hash(place)}${hash(`${place}/`)}`;
+}
+
 /**
  * Returns a unique ID that stays the same in all the renders of the component.
  *
@@ -361,7 +371,7 @@ export function useId(prefix="N")
 	const hk = useHook("useId");
 
 	if( isEmpty(hk) ) {
-		hk.id = prefix+Lilact.id_num++;
+		hk.id = prefix+(isRepeated()? placeOf(current_core) : Lilact.id_num++);
 	}
 
 	return hk.id;
@@ -428,7 +438,11 @@ export function useLocalStorage(key, initialValue)
 	const hk = useHook("useLocalStorage");
 	const core = current_core;
 
-	if( hk.key!==key ) {
+	if(isRepeated()) { // the server doesn't know what is kept here
+		hk.value = typeof(initialValue)==='function'? initialValue() : initialValue;
+		core.change(()=>core.component.forceUpdate());
+	}
+	else if( hk.key!==key ) {
 		let value;
 		try { value = JSON.parse(localStorage[key]); } catch(e) {} // it doesn't exist, or isn't written by this hook
 

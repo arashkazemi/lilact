@@ -1,6 +1,7 @@
 index.html
 changes.html
 api/components.html
+api/hydrate.html
 api/hooks.html
 api/misc.html
 api/accessories.html
@@ -11,12 +12,14 @@ api/timers.html
 api/run.html
 api/errors.html
 api/types.html
+api/server.html
 api/index.html
 assets/search-items.js
 sitemap.xml
 index.html.md
 changes.html.md
 api/components.html.md
+api/hydrate.html.md
 api/hooks.html.md
 api/misc.html.md
 api/accessories.html.md
@@ -27,6 +30,7 @@ api/timers.html.md
 api/run.html.md
 api/errors.html.md
 api/types.html.md
+api/server.html.md
 llms.txt
 llms-full.txt
 assets/style.css

@@ -70,6 +70,41 @@ let unmoved = null;      // see findUnmoved
 let has_legacy_contexts = false; // whether there is a component with a getChildContext
 let is_moving = false;   // the focus may change because of it, so onFocus and onBlur are not called
 
+// Where the nodes come from, if they are not made here: what the server has drawn (see hydrate.jsx), or nowhere on the server
+// itself (see server.js).
+let source = null;
+
+/** Calls a function while the nodes come from this source. */
+export function drawFrom(next, func)
+{
+	const outer = source;
+	source = next;
+	try { return func(); }
+	finally { source = outer; }
+}
+
+/** Whether the server draws the same as the browser now, so what only one of them knows can't be used. */
+export const isRepeated = ()=>Boolean(source?.is_repeated);
+
+const NO_LIST = { length: 0, push() {} };
+
+/** Renders a core for the server: what is changed in the document is left out, and the errors are thrown. */
+export function renderDetached(core)
+{
+	const outer = pass;
+	pass = { ...beginPass(), snapshots: NO_LIST, removals: NO_LIST, changes: NO_LIST };
+	try { core.apply(); }
+	finally { pass = outer; }
+}
+
+/** Remembers how far the current pass is, and returns a function that forgets everything after it. */
+export function savePass()
+{
+	const { undos, removals, changes, snapshots } = pass;
+	const lengths = [undos.length, removals.length, changes.length, snapshots.length];
+	return ()=>rollBack(...lengths);
+}
+
 /** What the inspector needs, see inspector.js. Its watcher is called after each component that is rendered, and when a root is unmounted. */
 export const inspection = { roots: mounted_roots, watcher: undefined, kindsOf: core=>core.hook_kinds ?? [] };
 
@@ -270,7 +305,7 @@ export function throwAll(errors)
 
 
 // Finds the source of an error, and the components that it has happened in.
-function describeError(core, e)
+export function describeError(core, e)
 {
 	const stack = [];
 	for(let c=core; c; c=c.parent) stack.push(c);
@@ -298,7 +333,7 @@ const optionsOf = core=>{
 	return core.root_options;
 };
 
-const reactStack = error=>`\n${error.componentStackLog}`;
+export const reactStack = error=>`\n${error.componentStackLog}`;
 
 // A root can have a function for the errors that no component catches.
 function giveToRoot(core, error, e)
@@ -606,7 +641,7 @@ export class ComponentCore
 
 		if(isThenable(e)) {
 			// the component waits, but the others can go on
-			if(!catchError(this, error, e)) throw e;
+			if(!source?.wait(this, e) && !catchError(this, error, e)) throw e;
 
 			// the memoized components in between should not stop it when it is ready
 			let end = this;
@@ -617,6 +652,7 @@ export class ComponentCore
 		}
 
 		rollBack(...lengths);
+		if(source) source.is_failed = true;
 		this.is_crashed = true; // the same state can be set again to retry
 		return false;
 	}
@@ -764,14 +800,17 @@ export class ComponentCore
 			pass.undos.push(new SavedValue(this, 'text', this.text));
 			this.text = next;
 
-			if(next!==undefined) this.change(writeText, next);
-			else pass.removals.push(this, writeText, '');
+			if(next===undefined) pass.removals.push(this, writeText, '');
+			else if(!source?.hasText(this, next)) this.change(writeText, next);
 		}
 		return next!==undefined;
 	}
 
 	renderOutlet(outlet)
 	{
+		const part = this.server_part ?? (source && !this.outlet && this.entity?.catchesPromises? source.partOf(this) : undefined);
+		if(part) return part.draw(this, outlet);
+
 		if(this.portal) this.element = this.portal;
 		if(typeof(this.entity)==='string' && this.entity!==ROOT_ENTITY && this.renderOnlyText(outlet)) return NOTHING;
 
@@ -797,7 +836,7 @@ export class ComponentCore
 	{
 		if(item===undefined || item===null || typeof(item)==='boolean') return;
 
-		if(item.entity) {
+		if(item.entity && CORE in item) { // the data of someone else can have an entity, but not a symbol
 			const core = pickCore(picker, item, list, index);
 			core.container = this.element? this : this.container;
 
@@ -818,7 +857,7 @@ export class ComponentCore
 		else {
 			const element = Lilact.foreign.adopt?.(item);
 			if(element?.entity) this.renderItem(picker, element, list, index);
-			else pickCore(picker, item, list, index); // it throws an error, as it can't be drawn
+			else throw new Error(`Only elements, texts and lists of them can be drawn, but this is ${describe(item)}.`);
 		}
 	}
 
@@ -827,7 +866,8 @@ export class ComponentCore
 		const core = picker.pick('::text', false, list, index, undefined, is_reloading, makeText, text);
 
 		if(!core.element) {
-			core.element = documentOf(this.element? this : this.container).createTextNode(text);
+			const container = this.element? this : this.container;
+			core.element = source?.takeText(core, container.element, text) ?? documentOf(container).createTextNode(text);
 		}
 		else if(core[TEXT]!==text) {
 			pass.undos.push(new SavedValue(core, TEXT, core[TEXT]));
@@ -841,6 +881,7 @@ export class ComponentCore
 	{
 		const { component, entity } = this;
 		if( this.is_unmounted || !component.componentDidCatch && !entity?.getDerivedStateFromError ) return false;
+		if(source?.giveUp?.(this, e)) return true;
 
 		// something in it is still loading. it is not an error.
 		if(isThenable(e) && !entity.catchesPromises) return false;
@@ -874,13 +915,13 @@ export class ComponentCore
 		return true;
 	}
 
-	// A root clears its element when it has something to put in it.
+	// A root clears its element when it has something to put in it, if that isn't drawn by the server.
 	takeElement()
 	{
 		root_cores.get(this.element)?.cleanup();
 		root_cores.set(this.element, this);
 		mounted_roots.add(this);
-		this.element.innerHTML = '';
+		if(!this.is_claimed) this.element.innerHTML = '';
 	}
 
 	// Removes the component and everything in it. If something in it returns a promise, it waits for that too.
@@ -923,6 +964,7 @@ export class ComponentCore
 			inspection.watcher?.();
 		}
 
+		if(!is_inside) this.server_part?.remove();
 		this.providers?.forEach(x=>x.consumers.delete(this));
 
 		if(this.applied_ref) attempt(work, dropRef, this);
@@ -1051,14 +1093,17 @@ export class ComponentCore
 		const given = value ?? defaultValue;
 		const is_new = !previous;
 
+		// It may be changed before the page is taken over. Then that stays, and is told to the component.
+		if(is_new && this.is_claimed && isTouched(element)) return isGiven(value ?? checked) && tellChange(element);
+
 		// a new textarea has its caret at the beginning, as in React
-		if(is_new && this.entity==="textarea" && given) element.value = element.defaultValue = String(given).slice(0, maxLength);
+		if(is_new && this.entity==="textarea" && given && !this.is_claimed) element.value = element.defaultValue = String(given).slice(0, maxLength);
 		this.writeValue({ value: is_new? given : value, maxLength });
 
 		if(isGiven(given)) {
 			const is_same = element.type==='number' && isGiven(value) && Number(element.value)===Number(value); // see writeValue
 			const text = is_same && element.value? element.value : String(given).slice(0, maxLength);
-			if(is_new || element.defaultValue!==text) element.defaultValue = text;
+			if(is_new && !this.is_claimed || element.defaultValue!==text) element.defaultValue = text;
 		}
 		else if(isGiven(previous?.value ?? previous?.defaultValue)) {
 			element.defaultValue = '';
@@ -1091,7 +1136,10 @@ export class ComponentCore
 		const { value, defaultValue } = this.applied_props;
 		const is_default = !isGiven(value);
 
-		if(!is_default || isGiven(defaultValue) && !this.has_default) selectOptions(this.element, value ?? defaultValue, is_default);
+		if(this.is_claimed && !this.has_default && isTouched(this.element)) {
+			if(!is_default) tellChange(this.element);
+		}
+		else if(!is_default || isGiven(defaultValue) && !this.has_default) selectOptions(this.element, value ?? defaultValue, is_default);
 		this.has_default = true;
 	}
 
@@ -1160,7 +1208,7 @@ export class ComponentCore
 			(this.custom_listeners ??= {})[a] = value;
 			element.addEventListener(type, value, is_capture);
 		}
-		else if(a in element && element instanceof HTMLElement && !(a in HTMLElement.prototype)) element[a] = value;
+		else if(a in element && globalThis.HTMLElement && element instanceof HTMLElement && !(a in HTMLElement.prototype)) element[a] = value;
 		else return false;
 
 		return true;
@@ -1205,7 +1253,7 @@ export class ComponentCore
 		}
 		else if(this.entity.includes('-') && this.updateCustomProp(a, al, value)) {}
 		else if(a==='dangerouslySetInnerHTML') {
-			if(value?.__html!==previous?.__html) element.innerHTML = value?.__html ?? '';
+			if(value?.__html!==previous?.__html && (previous || !this.is_claimed)) element.innerHTML = value?.__html ?? '';
 		}
 		else if(a==='style') {
 			if(is_empty) {
@@ -1222,14 +1270,14 @@ export class ComponentCore
 		else if(boolean_html_attributes_set.has(a) && a in element) { // not lower cased(al), as it is set as a js property
 			const v = toBool(value);
 
-			if(v!==element[a]) {
-				element[a] = v;
-			}
+			// what the user has checked before the page is taken over is for writeField
+			if(v!==element[a] && !(a==='checked' && this.is_claimed && !previous)) element[a] = v;
 		}
 		else if(a==='autoFocus') { // not lower cased(al), as it is set as a js property
 			if(!this.is_react) element['autofocus'] = toBool(value); // see callDidMount
 		}
 		else if(al!=='value' || ['input', 'textarea', 'select'].indexOf(this.entity)===-1) {
+			if(al.startsWith('on') && !this.entity.includes('-')) return; // as in React, the code of an event can't be a text
 			const name = attribute_names[a] ?? a;
 
 			const is_flag = typeof(value)==='boolean' && !a.startsWith('data-') && !a.startsWith('aria-') && !true_or_false_attributes.has(al);
@@ -1240,7 +1288,7 @@ export class ComponentCore
 			else if(is_empty || is_flag && (!value || this.is_react || boolean_html_attributes_set.has(a))) { // React only writes the ones that it knows
 				element.removeAttribute(name);
 			}
-			else {
+			else if(!this.is_claimed || element.getAttribute(name)!==String(value)) { // writing the same address loads a frame again
 				if(name.startsWith('xlink:')) element.setAttributeNS(XLINK_NS, name, value);
 				else element.setAttribute(name, value);
 			}
@@ -1347,7 +1395,7 @@ export class ComponentCore
 
 	didMount()
 	{
-		if(this.element && this.props?.autoFocus) this.element.focus();
+		if(this.element && this.props?.autoFocus && !this.is_claimed) this.element.focus();
 		this.component.componentDidMount?.();
 	}
 
@@ -1411,6 +1459,8 @@ Object.assign(ComponentCore.prototype, {
 	is_refreshing: false, // its code is replaced
 	is_crashed: false,
 	is_hoisted: false,    // its element is in the head of the page
+	is_claimed: false,    // its element is made by the server. See hydrate.jsx.
+	server_part: undefined, // what the server has drawn in it, until it is taken over
 	text: undefined       // if there is only a text in its element. See textOf.
 });
 
@@ -1499,6 +1549,7 @@ export class ElementCore extends ComponentCore
 			this.change(updateProps, next_props);
 			this.props = next_props;
 			this.outlet = this.renderOutlet(this.rendered);
+			source?.endElement(this);
 
 			if(this.is_crashed) this.is_crashed = false;
 			if(this.outlet.length) this.arrangeLater();
@@ -1520,12 +1571,13 @@ export class ElementCore extends ComponentCore
 		const namespace = namespaceIn(container) ?? namespaces[entity];
 		const document = documentOf(container);
 
-		this.element = namespace? document.createElementNS(namespace, entity)
+		if(!namespace && isHoisted(entity, props)) this.is_hoisted = true;
+
+		this.element = source?.takeElement(this, props) ?? (namespace? document.createElementNS(namespace, entity)
 			: entity==='script' && this.is_react && !(props.async && props.src)? createIdleScript(document)
-			: document.createElement(entity);
+			: document.createElement(entity));
 		if(namespace && entity!=='foreignObject') this.namespace = namespace; // of what is in it
 		this.element[COMPONENT] = this;
-		if(!namespace && isHoisted(entity, props)) this.is_hoisted = true;
 	}
 }
 
@@ -1615,6 +1667,34 @@ function selectOptions(select, value, is_default)
 	if(is_default) for(const x of options) if(x.selected && values.has(x.value)) x.defaultSelected = true;
 }
 
+// Whether the user has changed a field that is drawn by the server
+function isTouched({ localName, type, value, defaultValue, checked, defaultChecked, multiple, options })
+{
+	if(localName==='select') {
+		const defaults = [...options].filter(x=>x.defaultSelected);
+		const first = defaults.length || multiple? defaults : [...options].filter(x=>!x.disabled).slice(0, 1); // the browser chooses it
+		return [...options].some(x=>x.selected!==first.includes(x));
+	}
+	if(type==='checkbox' || type==='radio') return checked!==defaultChecked;
+	return value!==defaultValue && !(defaultValue==='' && ['color', 'range'].includes(type)); // these always have a value
+}
+
+function tellChange(element)
+{
+	const { value, checked, options } = element;
+	const selected = options && Array.from(options, x=>x.selected);
+
+	NATIVE_TIMERS.setTimeout(()=>{
+		// when another one is told before it, this one may be written again
+		if(selected) selected.forEach((x, i)=>{ if(options[i]) options[i].selected = x; });
+		else {
+			if(element.checked!==checked) element.checked = checked;
+			if(element.value!==value) element.value = value;
+		}
+		for(const x of ['input', 'change']) element.dispatchEvent(new Event(x, { bubbles: true }));
+	}, 0);
+}
+
 const lower_cases = new Map; // the names of the attributes are only a few
 
 function lowerCase(name)
@@ -1663,7 +1743,7 @@ function withDefaults(props, defaults)
 
 // A portal may be in another document, like the one of a frame. Some libraries also give it a document of their own, that only has
 // the methods that React uses.
-const documentOf = container=>container.element.ownerDocument ?? document;
+export const documentOf = container=>container.element.ownerDocument ?? document;
 
 // The one that is written in a tag is kept. A root or a portal may be given an element that is already in an svg.
 function namespaceIn({ entity, namespace, element })
@@ -1716,7 +1796,7 @@ function writeText({ element }, text)
 }
 
 const updateProps = (core, props)=>core.updateElementProps(props);
-const writeNode = (core, text)=>{ core.element.data = text; };
+export const writeNode = (core, text)=>{ core.element.data = text; };
 const takeElement = core=>core.takeElement();
 const takeSnapshot = (core, [props, state])=>{ core.last_snapshot = core.component.getSnapshotBeforeUpdate(props, state); };
 const dropRef = core=>core.updateRef(null);

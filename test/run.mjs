@@ -1,5 +1,5 @@
 /* Runs the test page headless: node test/run.mjs [--lib <path>] [--only <text>] [--browser chromium|firefox|webkit] */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -267,4 +267,5 @@ console.log(`\n${results.length - failed} passed, ${failed} failed`);
 
 await browser.close();
 server.close();
-process.exitCode = failed ? 1 : 0;
+const { status } = spawnSync(process.execPath, ["test/server.mjs", "--browser", options.browser, "--only", options.only], { cwd: project, stdio: "inherit" });
+process.exitCode = failed || status ? 1 : 0;

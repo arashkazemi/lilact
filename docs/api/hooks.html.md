@@ -112,7 +112,7 @@ Current context value.
 hook
 
 ```ts
-useSyncExternalStore(subscribe: Function, getSnapshot: Function): any
+useSyncExternalStore(subscribe: Function, getSnapshot: Function, getServerSnapshot?: Function): any
 ```
 
 Reads a value from a store that is outside of Lilact, and renders the component when it changes. Many of the state
@@ -124,6 +124,7 @@ libraries are based on it.
   stops it. If another function is given in the next render, the store is subscribed again. So define it outside of the
   component, or keep it by `useCallback`.
 - `getSnapshot: Function` - Returns the current value. It should return the same object until the store changes.
+- `getServerSnapshot?: Function` - Returns what the server draws, if it can't know the value. See `lilact/server`. Default: `getSnapshot`.
 
 **Returns**
 

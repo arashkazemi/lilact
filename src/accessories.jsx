@@ -305,6 +305,7 @@ export class Suspense extends Component
 	/** @ignore */
 	render() {
 		const { showingFallback } = this.state;
+		if(this.is_given_up) return <><></><>{this.props.fallback}</></>; // on a server, see server.js
 		return <>
 			<Activity mode={showingFallback ? "hidden" : "visible"} suspense={this}>{this.props.children}</Activity>
 			{showingFallback && <>{this.props.fallback}</>}

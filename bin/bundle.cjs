@@ -44,7 +44,7 @@ function parseArgs(argv) {
 		if (!k || !k.startsWith("--")) continue;
 		const key = k.slice(2);
 
-		if (key === "watch" || key === "minify" || ["split", "runtime", "react", "hot"].includes(key)) {
+		if (key === "watch" || key === "minify" || ["split", "runtime", "react", "hot", "server"].includes(key)) {
 			args[key] = true;
 			continue;
 		}
@@ -62,13 +62,14 @@ async function run() {
 
 	if (!userEntry) {
 		console.error(
-			"Usage: lilact-bundler --watch --hot --split --minify --runtime --react --entry ./path/to/entry.js --mode production --out ./dist --name bundle"
+			"Usage: lilact-bundler --watch --hot --split --minify --runtime --react --server --entry ./path/to/entry.js --mode production --out ./dist --name bundle"
 			);
 		process.exit(1);
 	}
 
 	const name = args.name ?? "bundle";
-	const hot = args?.hot === true; // the components are replaced in the page, and keep their state
+	const server = args?.server === true; // it runs in Node, and not in a page
+	const hot = args?.hot === true && !server; // the components are replaced in the page, and keep their state
 	const mode = args.mode ?? (hot ? "development" : "production");
 	const watch = args?.watch === true;
 	const minify = args?.minify === true;
@@ -93,22 +94,26 @@ async function run() {
 		entryPoints: {[name]: userEntry},
 		bundle: true,
 		format: "esm",
-		platform: "browser",
+		platform: server? "node" : "browser",
 
 		outdir: userOutDir,
 			splitting: split,
 
 		sourcemap: true,
-		target: ["es2018"],
+		target: [server? "node18" : "es2018"],
 		supported: { "import-meta": true }, // Lilact looks for ?debug in its address
 
 		minify,
+		define: { "process.env.NODE_ENV": JSON.stringify(mode) }, // the packages look at it, and should do the same on the server and in the page
 
 		absWorkingDir: userProjectRoot,
 
 		// they choose the file of Lilact, see the exports in package.json. The debug switch is on in the development mode.
 		conditions: ["module", mode, ...(runtime? ["lilact-runtime"] : [])],
-		banner: runtime && mode==="development"? { js: "globalThis.LILACT_DEBUG === undefined && (globalThis.LILACT_DEBUG = true);" } : {},
+		banner: { js: [
+			...server? ['import { createRequire as _createRequire } from "node:module"; const require = _createRequire(import.meta.url);'] : [], // for the packages that aren't modules
+			...runtime && mode==="development"? ["globalThis.LILACT_DEBUG === undefined && (globalThis.LILACT_DEBUG = true);"] : [],
+		].join("\n") },
 		resolveExtensions: [".tsx", ".ts", ".js", ".jsx", ".json"],
 
 		alias: react? { "react": "lilact/react", "react-dom": "lilact/react" } : {},
@@ -130,7 +135,8 @@ async function run() {
 
 	// The debug switch is on then, and Lilact looks for its inspector beside itself
 	const inspector = path.join(userOutDir, "lilact.inspector.min.js");
-	if (mode === "development") {
+	if (server) {} // and there is no page to inspect
+	else if (mode === "development") {
 		fs.mkdirSync(userOutDir, { recursive: true });
 		fs.copyFileSync(path.join(__dirname, "../dist/lilact.inspector.min.js"), inspector);
 	}

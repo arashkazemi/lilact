@@ -29,8 +29,10 @@
 
 /*
 	The build gives this to all the files in place of the global `document`. Where there is no page, like in Node, it has the few
-	things that are needed for importing Lilact and for making the classes of @emotion/css. Nothing can be drawn there.
+	things that are needed for importing Lilact and for making the classes of @emotion/css, whose rules are kept for lilact/server.
 */
+
+const rules = [];
 
 const page = {
 	head: { insertBefore() {} },
@@ -40,14 +42,14 @@ const page = {
 	createElement(name)
 	{
 		if(name!=="style") return this.querySelector();
-		return { setAttribute() {}, appendChild() {}, sheet: { cssRules: [], insertRule() {} } };
+		return { setAttribute() {}, appendChild() {}, sheet: { cssRules: [], insertRule: rule=>{ rules.push(rule); } } };
 	},
 	querySelector()
 	{
-		throw new Error("Lilact can only draw in a page, and there is no document here.");
+		throw new Error("Lilact can only draw in a page, and there is no document here. To draw on a server, use renderToString of lilact/server.");
 	},
 };
 
 const { document = page } = globalThis;
 
-export { document };
+export { document, rules };

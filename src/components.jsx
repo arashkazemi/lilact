@@ -47,7 +47,8 @@
  */
 
 import Lilact from './lilact.jsx';
-import { ElementCore, OwnCore, ROOT_ENTITY, inTreeOrder, markPath, renderCores, rootOf, throwAll } from './core.jsx';
+import { ElementCore, OwnCore, ROOT_ENTITY, drawFrom, inTreeOrder, markPath, renderCores, renderDetached, rootOf, throwAll } from './core.jsx';
+import { rules } from './document.js';
 
 import { CORE, COMPONENT, MEMOIZED } from "./symbols.jsx"
 import { isSameProps, isThenable, shallowEqual } from "./misc.jsx"
@@ -660,6 +661,8 @@ export function createRoot(element, options)
 }
 
 
+export { hydrateRoot } from './hydrate.jsx';
+
 // Draws an element in the memory, and returns its HTML. As on a server, its effects are not run. It can be called while something else
 // is being drawn, so what is waiting is put aside.
 function drawAsText(children)
@@ -672,7 +675,7 @@ function drawAsText(children)
 
 	const core = new RootComponent(document.createElement("div"), { children })[CORE];
 	try {
-		throwAll(renderCores([core]));
+		throwAll(drawFrom(null, ()=>renderCores([core])));
 		return core.element.innerHTML;
 	}
 	finally {
@@ -868,7 +871,7 @@ export function memo(component, isEqual)
 
 
 /** @ignore What is added by lilact/react: the components that are symbols, a function for the elements that are made by others, and its createElement. */
-export const foreign = { types: {}, adopt: undefined, createElement: undefined, rootOf: element => rootOf(element), drawAsText };
+export const foreign = { types: {}, adopt: undefined, createElement: undefined, rootOf: element => rootOf(element), drawAsText, drawFrom, renderDetached, markPath, rules };
 
 /** @ignore For the classes of lilact/react. See react.js. */
 export const createCore = (component, props)=>new OwnCore(component, props);

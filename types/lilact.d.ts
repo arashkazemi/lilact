@@ -79,6 +79,11 @@ export interface RootOptions {
 	onUncaughtError?: (error: any, info: { componentStack: string }) => void;
 }
 export function createRoot(element: globalThis.Element | DocumentFragment | string, options?: RootOptions): Root;
+/** Takes over what `lilact/server` has drawn. */
+export function hydrateRoot(element: globalThis.Element | Document | string, children: Node, options?: RootOptions & {
+	identifierPrefix?: string;
+	onRecoverableError?: (error: any, info: { componentStack: string }) => void;
+}): Root;
 export function render(element: Node, container: globalThis.Element | string): void;
 export function flushUpdates(): void;
 

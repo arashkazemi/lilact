@@ -96,7 +96,7 @@ const { version } = JSON.parse(fs.readFileSync("package.json", "utf8"));
 // The members of the cores and the hooks have long names, and nothing outside sees them, so they are shorter in the minified files. The
 // other ones stay: what is in Lilact itself, in the trees that the parser gives, in lilact/react, and the ones that AUV uses.
 const read = name => fs.readFileSync(`src/${name}`, "utf8");
-const seen = ["jsx.js", "typescript.js", "typecheck.js", "expscan.js", "types.jsx", "react.js", "inspector.js"].map(read).join("\n");
+const seen = ["jsx.js", "typescript.js", "typecheck.js", "expscan.js", "types.jsx", "react.js", "inspector.js", "server.js"].map(read).join("\n");
 const sources = fs.readdirSync("src").map(read).join("\n");
 const inner = [...new Set(sources.match(/(?<=\.)[a-z]+(?:_[a-z]+)+\b/g))].filter(x => !new RegExp(`\\b${x}\\b`).test(seen)
   && !new RegExp(`\\bLilact\\.${x}\\b|["'\`]${x}["'\`]|export \\w+ ${x}\\b`).test(sources)
@@ -195,6 +195,9 @@ await build("dist/lilact.runtime.min.js", { isRuntime: true });
 
 // For the libraries that import react. It imports lilact.
 await build("dist/lilact.react.min.js", { entry: "react.js" });
+
+// What draws the components on a server. It imports lilact.
+await build("dist/lilact.server.min.js", { entry: "server.js" });
 
 // The panel that shows the components of a page. It is only loaded when it is opened.
 await build("dist/lilact.inspector.min.js", { entry: "inspector.js" });

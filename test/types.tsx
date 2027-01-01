@@ -1,7 +1,7 @@
 // Uses the API in TypeScript, to check types/lilact.d.ts by tsc: node test/types.mjs
 import Lilact, {
 	Component, CSSTransition, PureComponent, StrictMode, ErrorBoundary, HashRouter, Link, NavLink, Outlet, Provider, Route, Routes, Spinner, SplitPane, Suspense, Transition, checkTypes, createContext,
-	Activity, Profiler, act, createRef, createRoot, flushSync, use, useEffectEvent, useFormStatus, useOptimistic, useSyncExternalStore, forwardRef, lazy, memo, pauseUpdates, render, useActionState, useCallback, useContext, useEffect, useImperativeHandle, useLocalStorage,
+	Activity, Profiler, act, createRef, createRoot, hydrateRoot, flushSync, use, useEffectEvent, useFormStatus, useOptimistic, useSyncExternalStore, forwardRef, lazy, memo, pauseUpdates, render, useActionState, useCallback, useContext, useEffect, useImperativeHandle, useLocalStorage,
 	emotion, type EmotionObject, useMemo, useNavigate, useParams, useReducer, useRef, useMatch, useSearchParams, Navigate, useSelector, useState, useTransition, type FC, type Node, type Ref,
 } from "lilact";
 import { createStore } from "redux";
@@ -99,6 +99,9 @@ export const parts = <><Item name="a"/><Width/><Loaded request={Promise.resolve(
 
 const Page = lazy(async () => ({ default: Panel }));
 
+hydrateRoot(document, <p/>, { identifierPrefix: "a", onRecoverableError: (error, { componentStack }) => console.log(error, componentStack.length) }).render(<b/>);
+// @ts-expect-error for tsc only
+hydrateRoot("#app");
 createRoot("#app").render(
 	<Provider store={store}><Theme.Provider value="light"><HashRouter>
 		<Link to="/a">a</Link><NavLink to="/b" end className={({ isActive }) => isActive ? "on" : ""}>b</NavLink>

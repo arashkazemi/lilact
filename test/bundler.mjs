@@ -68,7 +68,7 @@ const exportsOf = file => [...read(`../../dist/${file}`).match(/export\s*\{([^}]
 check("dist: lilact.runtime.min.js exports the same names", exportsOf("lilact.runtime.min.js") === exportsOf("lilact.min.js"));
 
 // What a page has to load, in bytes. If one of them is above its limit, look for the reason first, and only then raise the limit.
-for (const [file, limit] of Object.entries({ "lilact.min.js": 72000, "lilact.runtime.min.js": 46500, "lilact.react.min.js": 6600, "lilact.inspector.min.js": 9200 })) {
+for (const [file, limit] of Object.entries({ "lilact.min.js": 74500, "lilact.runtime.min.js": 48800, "lilact.react.min.js": 6600, "lilact.server.min.js": 5200, "lilact.inspector.min.js": 9200 })) {
 	const size = zlib.gzipSync(read(`../../dist/${file}`), { level: 9 }).length;
 	check(`dist: ${file} is not larger than ${limit / 1000} KB with gzip`, size <= limit, `it has ${size} bytes`);
 }
@@ -92,7 +92,7 @@ fs.writeFileSync(path.join(out, "node.mjs"), `import Lilact, { emotion } from ".
 	let message; try { Lilact.render(Lilact.createElement("p"), "#app"); } catch (e) { message = e.message; }
 	console.log(JSON.stringify([typeof document, emotion.css({ color: "red" }) === emotion.css("color:red;"), Lilact.transpileJSX("<p/>").includes("createComponent"), message]));`);
 const inNode = spawnSync(process.execPath, [path.join(out, "node.mjs")], { cwd: project, encoding: "utf8" });
-check("dist: it can be imported in Node", inNode.stdout.trim() === `["undefined",true,true,"Lilact can only draw in a page, and there is no document here."]`, inNode.stderr.slice(-300));
+check("dist: it can be imported in Node", inNode.stdout.trim() === `["undefined",true,true,"Lilact can only draw in a page, and there is no document here. To draw on a server, use renderToString of lilact/server."]`, inNode.stderr.slice(-300));
 
 const { version } = JSON.parse(fs.readFileSync(path.join(project, "package.json"), "utf8"));
 check("dist: the version is the one of package.json", ["lilact.js", "lilact.min.js", "lilact.runtime.min.js"].every(x => read(`../../dist/${x}`).includes(`VERSION:${x === "lilact.js" ? " " : ""}"${version}"`)));
