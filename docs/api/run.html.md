@@ -144,7 +144,7 @@ A promise that resolves after all scripts finish.
 function
 
 ```ts
-openInspector(): Promise<void>
+openInspector(options?: object): Promise<object>
 ```
 
 Opens the inspector: a panel that shows the components of the page, their props, states and hooks, and why they were drawn. If
@@ -152,3 +152,11 @@ Opens the inspector: a panel that shows the components of the page, their props,
 
 It is the file `lilact.inspector.min.js`, that is loaded from beside the script of Lilact. With a bundler that doesn't put it there,
 import `lilact/inspector` once.
+
+**Parameters**
+
+- `options?: object` - What a development environment can add to it, like `onOpenSource`. See `lilact/inspector`.
+
+**Returns**
+
+The panel, with `selected`, `select`, `pick` and `close`.

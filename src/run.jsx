@@ -696,10 +696,11 @@ async function loadInspector() {
  * It is the file `lilact.inspector.min.js`, that is loaded from beside the script of Lilact. With a bundler that doesn't put it there,
  * import `lilact/inspector` once.
  *
- * @returns {Promise<void>}
+ * @param {object} [options] - What a development environment can add to it, like `onOpenSource`. See `lilact/inspector`.
+ * @returns {Promise<object>} The panel, with `selected`, `select`, `pick` and `close`.
  */
-export async function openInspector() {
-	(await loadInspector()).open();
+export async function openInspector(options) {
+	return (await loadInspector()).open(options);
 }
 
 /** @ignore */

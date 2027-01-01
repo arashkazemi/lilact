@@ -30,6 +30,7 @@ for (const mode of ["development", "production"]) for (const option of ["", "--r
 	sizes[name] = code.length;
 	if (mode === "development") check(`bundler: the inspector is beside ${name}`, fs.existsSync(path.join(out, "lilact.inspector.min.js")));
 	check(`bundler: the debug switch in ${name}`, switchesOn(code) === (mode === "development"));
+	check(`bundler: where the elements are written in ${name}`, /LOCATION\]: ?\[".tmp\/bundler\/main.jsx", ?0, ?40\]/.test(code) === (mode === "development"));
 	check(`bundler: ?debug in ${name}`, code.includes("import.meta.url"));
 	check(`bundler: the transpiler in ${name}`, /\beval\(/.test(code) === !option);
 }
@@ -68,7 +69,7 @@ const exportsOf = file => [...read(`../../dist/${file}`).match(/export\s*\{([^}]
 check("dist: lilact.runtime.min.js exports the same names", exportsOf("lilact.runtime.min.js") === exportsOf("lilact.min.js"));
 
 // What a page has to load, in bytes. If one of them is above its limit, look for the reason first, and only then raise the limit.
-for (const [file, limit] of Object.entries({ "lilact.min.js": 74500, "lilact.runtime.min.js": 48800, "lilact.react.min.js": 6600, "lilact.server.min.js": 5200, "lilact.inspector.min.js": 9200 })) {
+for (const [file, limit] of Object.entries({ "lilact.min.js": 74500, "lilact.runtime.min.js": 48800, "lilact.react.min.js": 6600, "lilact.server.min.js": 5200, "lilact.inspector.min.js": 9900 })) {
 	const size = zlib.gzipSync(read(`../../dist/${file}`), { level: 9 }).length;
 	check(`dist: ${file} is not larger than ${limit / 1000} KB with gzip`, size <= limit, `it has ${size} bytes`);
 }

@@ -4744,7 +4744,7 @@ function transpileJSX(jsx, {
       }
       if (addLocationProp) {
         const [row, col] = getRowCol(eols, begin);
-        props.push(code(`[Lilact.LOCATION]:[${JSON.stringify(path)}, ${row},${row ? col + 1 : col}]`));
+        props.push(code(`[Lilact.LOCATION]:[${JSON.stringify(typeof addLocationProp === "string" ? addLocationProp : path)}, ${row},${col}]`));
       }
       return [
         code(` ${factory}( ${tag}, { `),
@@ -6871,8 +6871,8 @@ async function loadInspector() {
   }
   return globalThis.LILACT_INSPECTOR;
 }
-async function openInspector() {
-  (await loadInspector()).open();
+async function openInspector(options) {
+  return (await loadInspector()).open(options);
 }
 async function toggleInspector() {
   (await loadInspector()).toggle();
@@ -11025,7 +11025,7 @@ var clamp = function(v, min, max, size, splitterSize) {
 
 // .tmp/src/lilact.jsx
 var Lilact2 = {
-  VERSION: "1.7.0",
+  VERSION: "1.7.1",
   // it is replaced by the one of package.json, see build.mjs
   // Configuration
   // Shows the errors that are not caught in a dialog, and checks the PropTypes and the types of TypeScript. It can be changed at any time. It is on

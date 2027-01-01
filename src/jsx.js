@@ -1144,7 +1144,7 @@ export function transpileJSX( jsx, {
 			// it is the last one, as the props that are spread may have the location of another element
 			if(addLocationProp) {
 				const [row, col] = getRowCol(eols, begin);
-				props.push(code(`[Lilact.LOCATION]:[${JSON.stringify(path)}, ${row},${row? col+1 : col}]`));
+				props.push(code(`[Lilact.LOCATION]:[${JSON.stringify(typeof(addLocationProp)==="string"? addLocationProp : path)}, ${row},${col}]`));
 			}
 
 			return [

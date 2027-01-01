@@ -1,5 +1,11 @@
 # Changes
 
+## 1.7.1
+
+- **[The inspector in your tools](README.md#in-a-development-environment):** a development environment can add its own buttons to it, like one that opens the code of a component, put it into its own page, and choose a component by a script. `openInspector` takes the options and gives the panel.
+- `lilact-bundler --mode development` also tells the inspector where the elements are written, as `--hot` did.
+- The column of an element that is told with an error was one too far, except in the first line of a file.
+
 ## 1.7.0
 
 **[Rendering on a server](README.md#rendering-on-a-server).** `lilact/server` draws the components as HTML, and `hydrateRoot` takes it over in the browser:

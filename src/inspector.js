@@ -8,8 +8,11 @@
 
 	It is a separate file that is only loaded when it is opened. It isn't drawn by Lilact, so looking at a page doesn't change what is
 	drawn in it, or when. It knows the components from Lilact.inspection, see core.jsx.
+
+	A development environment can put it into its own page, and add its own actions. See openInspector.
 */
 
+const LOCATION = Symbol.for("LILACT:LOCATION");
 const KEY = `lilact-inspector:${globalThis.location?.pathname}`; // it stays open when the page is loaded again. A frame has its own one
 const ROW = 22;
 const SIDES = ["bottom", "right", "left"];
@@ -21,6 +24,7 @@ const STYLE = `
 	.right { inset: 0 0 0 auto; width: min(var(--size), 95vw); border-left: 1px solid var(--line); } .left { inset: 0 auto 0 0; width: min(var(--size), 95vw); border-right: 1px solid var(--line); }
 	.bottom { inset: auto 0 0 0; height: min(var(--size), 90vh); border-top: 1px solid var(--line); flex-direction: row; flex-wrap: wrap; }
 	.grip { position: absolute; z-index: 1; touch-action: none; } .right .grip { inset: 0 auto 0 -4px; width: 8px; cursor: ew-resize; } .left .grip { inset: 0 -4px 0 auto; width: 8px; cursor: ew-resize; } .bottom .grip { inset: -4px 0 auto 0; height: 8px; cursor: ns-resize; }
+	.panel.inside { position: relative; z-index: 0; inset: auto; width: 100%; height: 100%; border: 0; box-shadow: none; }
 	.bar { display: flex; gap: 4px; padding: 6px; border-bottom: 1px solid var(--line); align-items: center; width: 100%; }
 	button, input { font: inherit; color: inherit; } input[type=search], .value input:not([type=checkbox]) { background: none; border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; min-width: 0; } input[type=search] { flex: 1; }
 	button { background: none; border: 1px solid transparent; border-radius: 4px; padding: 2px 7px; cursor: pointer; } button:hover { background: var(--mark); } button[aria-pressed=true] { background: var(--mark); color: var(--accent); border-color: var(--accent); }
@@ -32,7 +36,7 @@ const STYLE = `
 	.row .name { color: var(--accent); } .row.element .name { color: var(--soft); } .row .key, .row .tag, .soft { color: var(--soft); } .row .count { margin-left: auto; color: var(--soft); font-variant-numeric: tabular-nums; }
 	.row .toggle { width: 12px; text-align: center; color: var(--soft); } @media (prefers-reduced-motion: no-preference) { .row.drawn .count { animation: drawn 1s; } } @keyframes drawn { from { background: var(--accent); color: var(--back); } }
 	h2 { font-size: 14px; margin: 0; color: var(--accent); } h3 { font-size: 12.5px; margin: 14px 0 3px; } p { margin: 3px 0; } ul { margin: 2px 0; padding-left: 16px; }
-	.path button { padding: 0 2px; color: var(--soft); } .actions { margin: 6px 0; display: flex; gap: 4px; } .actions button { border-color: var(--line); }
+	.path button { padding: 0 2px; color: var(--soft); } .actions { margin: 6px 0; display: flex; flex-wrap: wrap; gap: 4px; } .actions button { border-color: var(--line); }
 	.entry { padding-left: 12px; } .entry > .toggle { margin-left: -12px; padding: 0; width: 12px; border: 0; color: var(--soft); } .label { color: var(--soft); } .value { color: var(--value); } .value input:not([type=checkbox]) { width: 60%; }
 	.empty { padding: 12px; color: var(--soft); }
 	.box { position: fixed; z-index: 2147483645; pointer-events: none; background: #9a6ee022; border: 1px solid #9a6ee0; } .box span { position: absolute; left: -1px; top: 100%; background: #6a3fb0; color: #fff; font: 11px/1.5 system-ui, sans-serif; padding: 0 5px; white-space: nowrap; } .box.low span { top: auto; bottom: 100%; }
@@ -95,6 +99,20 @@ function nameOf(entity)
 	return entity?.displayName || entity?.name || "Anonymous";
 }
 
+// The elements that are given to a component, by where they are written
+function placesIn(value, places = new Set, depth = 0)
+{
+	if(Array.isArray(value)) for(const x of value) placesIn(x, places, depth);
+	else if(isObject(value) && "entity" in value && isObject(value.props)) {
+		const location = value.props[LOCATION];
+		if(location) places.add(String(location));
+		if(depth<20) for(const x of Object.values(value.props)) placesIn(x, places, depth+1);
+	}
+	return places;
+}
+
+const placeOf = location=>location && { fileName: location[0], lineNumber: location[1], columnNumber: location[2] };
+
 // The names that the hooks are given to in the code. They are only known up to the first hook that the component has from elsewhere.
 const KINDS = { useEffect: "Effect", useLayoutEffect: "Layout effect", useInsertionEffect: "Insertion effect", useImperativeHandle: "Imperative handle" };
 const names_of = new WeakMap;
@@ -123,9 +141,12 @@ class Inspector
 	rows = [];
 	settings = { side: "bottom", size: 320, elements: false };
 
-	constructor(lilact)
+	constructor(lilact, options, older, next)
 	{
 		this.lilact = lilact;
+		this.options = options;
+		const settingsOf = x=>Object.fromEntries(Object.keys(this.settings).filter(y=>x?.[y]!==undefined).map(y=>[y, x[y]]));
+		Object.assign(this.settings, settingsOf(options), older?.settings, older && settingsOf(next));
 		this.timers = globalThis.NATIVE_TIMERS ?? globalThis; // the page can pause the others, see pauseTimers
 		try { Object.assign(this.settings, JSON.parse(sessionStorage[KEY])); } catch { /* it is the first time, or it isn't allowed */ }
 
@@ -140,22 +161,39 @@ class Inspector
 		this.values = h("div");
 		this.details = h("div", { class: "about" }, this.summary, this.values);
 		this.panel = h("div", { class: "panel", role: "complementary", "aria-label": "Lilact inspector" },
-			h("div", { class: "grip", onpointerdown: event=>this.resize(event) }),
+			!options.container && h("div", { class: "grip", onpointerdown: event=>this.resize(event) }),
 			h("div", { class: "bar" }, this.picker, this.search, this.elements,
-				button("◧", "Move to another side", ()=>{ this.settings.side = SIDES[(SIDES.indexOf(this.settings.side)+1) % 3]; this.keep(); this.draw(); }),
+				!options.container && button("◧", "Move to another side", ()=>{ this.settings.side = SIDES[(SIDES.indexOf(this.settings.side)+1) % 3]; this.keep(); this.draw(); }),
 				button("✕", "Close", closeInspector)),
 			this.tree, this.details);
 		this.box = h("div", { class: "box", hidden: true }, h("span"));
 
 		// the keys that are pressed here aren't for the page
 		this.host = h("lilact-inspector", { onkeydown: event=>{ if(!isShortcut(event)) event.stopPropagation(); }, onkeyup: event=>event.stopPropagation(), onkeypress: event=>event.stopPropagation() });
-		this.host.attachShadow({ mode: "open" }).append(h("style", {}, STYLE), this.panel, this.box);
-		document.documentElement.append(this.host);
+		this.host.attachShadow({ mode: "open" }).append(h("style", {}, STYLE), this.panel);
+		this.marks = this.host; // what is shown over the page. The panel can be in another place, also in another window
+		if(options.container) {
+			this.host.style.cssText = "display:block;height:100%";
+			this.marks = h("lilact-inspector", { "aria-hidden": "true" });
+			this.marks.attachShadow({ mode: "open" }).append(h("style", {}, STYLE));
+			document.documentElement.append(this.marks);
+		}
+		this.marks.shadowRoot.append(this.box);
+		(options.container ?? document.documentElement).append(this.host);
 
-		this.look(lilact.inspection.roots);
+		if(older) { this.about = older.about; this.selected = older.selected; }
+		else this.look(lilact.inspection.roots);
 		lilact.inspection.watcher = (core, render)=>{ if(core) this.keepRender(core, render); this.drawSoon(); };
 		this.keep();
 		this.draw();
+
+		const self = this; // what the one who has opened it can do
+		this.handle = {
+			get selected() { return self.selected && self.describe(self.selected); },
+			select: target=>this.select(target? target[lilact.CORE] ?? this.coreOf(target) : undefined),
+			pick: ()=>{ if(!this.cover) this.pick(); },
+			close: closeInspector
+		};
 	}
 
 	close()
@@ -164,11 +202,13 @@ class Inspector
 		this.lilact.inspection.watcher = undefined;
 		this.timers.clearTimeout(this.timeout);
 		this.host.remove();
+		this.marks.remove();
 		try { delete sessionStorage[KEY]; } catch { /* as above */ }
 	}
 
 	keep()
 	{
+		if(this.options.container) return; // whoever has made the place opens it again
 		try { sessionStorage[KEY] = JSON.stringify(this.settings); } catch { /* as above */ }
 	}
 
@@ -251,9 +291,9 @@ class Inspector
 
 	draw()
 	{
-		const { side, size, elements } = this.settings, { colorScheme } = getComputedStyle(document.documentElement);
+		const { side, size, elements } = this.settings, { container } = this.options, { colorScheme } = getComputedStyle(container ?? document.documentElement);
 		this.host.style.colorScheme = colorScheme==="normal"? "light dark" : colorScheme; // the one of the page, if it has chosen
-		this.panel.className = `panel ${side}`;
+		this.panel.className = `panel ${side}${container? " inside" : ""}`;
 		this.panel.style.setProperty("--size", `${size}px`);
 		this.elements.setAttribute("aria-pressed", elements);
 
@@ -333,15 +373,33 @@ class Inspector
 
 	select(core)
 	{
-		if(core!==this.selected) this.opened.clear();
+		const is_another = core!==this.selected;
+		if(is_another) this.opened.clear();
 		this.selected = core;
+		if(is_another) this.options.onSelect?.(core && this.describe(core));
 
-		for(let x = core.parent; x; x = x.parent) this.closed.delete(x);
+		for(let x = core?.parent; x; x = x.parent) this.closed.delete(x);
 		this.draw();
 
 		const top = this.rows.findIndex(x=>x.core===core)*ROW;
 		if(top>=0 && (top<this.tree.scrollTop || top+ROW>this.tree.scrollTop+this.tree.clientHeight)) this.tree.scrollTop = top-this.tree.clientHeight/2;
 		this.drawRows();
+	}
+
+
+	// What a development environment receives about a component
+	describe(core)
+	{
+		const { entity, props, location } = core, given = placesIn(Object.values(props ?? {}));
+		// The first element that the component makes itself, and that wasn't given to it, is in its own code
+		const find = cores=>{
+			for(const x of cores ?? []) {
+				const found = x.location? !given.has(String(x.location)) && x.location : typeof(x.entity)==="string" && find(x.outlet);
+				if(found) return found;
+			}
+		};
+		const is_component = typeof(entity)!=="string" && own(entity)!==this.lilact.Fragment;
+		return { name: nameOf(entity), component: own(entity), props, elements: this.elementsOf(core), source: placeOf(is_component? find(core.outlet) : undefined), usedAt: placeOf(location) };
 	}
 
 
@@ -375,9 +433,15 @@ class Inspector
 	// The innermost component at a place of the page
 	componentAt({ clientX, clientY })
 	{
-		const { COMPONENT, CORE } = this.lilact;
-		let node = document.elementsFromPoint(clientX, clientY).find(x=>x!==this.host);
+		let node = document.elementsFromPoint(clientX, clientY).find(x=>x!==this.marks && x!==this.host);
 		for(let inner; node?.shadowRoot && (inner = node.shadowRoot.elementFromPoint(clientX, clientY)) && inner!==node; ) node = inner;
+		return this.coreOf(node);
+	}
+
+	// The component that a node of the page belongs to
+	coreOf(node)
+	{
+		const { COMPONENT, CORE } = this.lilact;
 		while(node && !node[COMPONENT]) node = node.parentNode ?? node.host;
 
 		let core = node?.[COMPONENT][CORE];
@@ -395,16 +459,19 @@ class Inspector
 			if(core) this.select(core);
 		} });
 		this.stop_picking = event=>{ if(event.key==="Escape") { event.stopPropagation(); this.stopPicking(); } };
-		addEventListener("keydown", this.stop_picking, true);
-		this.host.shadowRoot.append(this.cover);
+		for(const x of this.windows()) x.addEventListener("keydown", this.stop_picking, true);
+		this.marks.shadowRoot.append(this.cover);
 	}
+
+	// The one of the page, and the one that the panel is in
+	windows() { return new Set([globalThis, this.host.ownerDocument.defaultView ?? globalThis]); }
 
 	stopPicking()
 	{
 		if(!this.cover) return;
 		this.cover.remove();
 		this.cover = undefined;
-		removeEventListener("keydown", this.stop_picking, true);
+		for(const x of this.windows()) x.removeEventListener("keydown", this.stop_picking, true);
 		this.picker.setAttribute("aria-pressed", "false");
 		this.highlight();
 	}
@@ -421,6 +488,8 @@ class Inspector
 		if(!core) return summary.replaceChildren(h("p", { class: "soft" }, "Choose a component in the list, or in the page with ⌖."));
 
 		const about = this.about.get(core), { component, location } = core, is_gone = core.is_unmounted;
+		const { onOpenSource, actions = [] } = this.options, { source, usedAt } = onOpenSource? this.describe(core) : {};
+		const action = (title, run)=>h("button", { onclick: ()=>run(this.describe(core)) }, title);
 		const path = [];
 		for(let x = core.parent; x; x = x.parent) if(typeof(x.entity)!=="string" && own(x.entity)!==this.lilact.Fragment) path.unshift(x);
 
@@ -445,7 +514,11 @@ class Inspector
 			location && h("p", { class: "soft" }, `${location[0]}:${location[1]+1}`),
 			is_gone? h("p", {}, "It isn't in the page anymore.") : h("div", { class: "actions" },
 				h("button", { onclick: ()=>{ this.elementsOf(core).find(x=>x.scrollIntoView)?.scrollIntoView({ block: "center", behavior: "smooth" }); this.highlight(core); this.timers.setTimeout(()=>this.highlight(), 1500); } }, "Show in the page"),
-				h("button", { onclick: ()=>console.log(`<${nameOf(core.entity)}>`, { props: core.props, state: core.hooks? core.hooks.map(x=>x.value ?? x.current) : core.state, component: core.element ?? component, elements: this.elementsOf(core), code: own(core.entity) }) }, "Log it")),
+				h("button", { onclick: ()=>console.log(`<${nameOf(core.entity)}>`, { props: core.props, state: core.hooks? core.hooks.map(x=>x.value ?? x.current) : core.state, component: core.element ?? component, elements: this.elementsOf(core), code: own(core.entity) }) }, "Log it"),
+				source && action("Open its code", x=>onOpenSource(source, x)),
+				usedAt && action("Open where it is used", x=>onOpenSource(usedAt, x)),
+				...actions.map(x=>action(x.title, x.onClick))),
+			onOpenSource && !source && !usedAt && h("p", { class: "soft" }, "Where its code is isn't known. It can be of a package, or in a bundle for the production. In lilact-bundler, --hot and --mode development tell it."),
 			...about?.count? [h("h3", {}, `Drawn ${about.count===1? "once" : `${about.count} times`}`), h("p", { class: "soft" }, `${about.time.toFixed(1)} ms the last time, ${about.total.toFixed(1)} ms together, with what is in it`), h("ul", {}, about.why.map(x=>h("li", {}, x)))] : typeof(core.entity)==="string"? [] : [h("p", { class: "soft" }, "It wasn't drawn since the inspector was opened.")],
 		].filter(Boolean));
 
@@ -491,20 +564,45 @@ let inspector;
 
 const isShortcut = ({ code, ctrlKey, shiftKey, altKey, metaKey })=>code==="KeyL" && ctrlKey && shiftKey && !altKey && !metaKey;
 
-/** Opens the panel. If it is already open, nothing is changed. */
-export function openInspector()
+let given = {}; // the options of the one who has opened it, also if it is opened by the keys later
+
+/**
+ * Opens the panel. If it is already open, it only takes the options, if there are some.
+ *
+ * A development environment can also put its options in `globalThis.LILACT_INSPECTOR_OPTIONS` before the page is loaded. Then they are
+ * used whenever the panel is opened, also by the keys, or by itself after the page is loaded again.
+ *
+ * @param {object} [options]
+ * @param {(place: { fileName: string, lineNumber: number, columnNumber: number }, component: object) => void} [options.onOpenSource] - Adds
+ * the buttons that open the code of a component, and where it is used. The lines and columns are counted from zero.
+ * @param {Array<{ title: string, onClick: (component: object) => void }>} [options.actions] - More buttons for the chosen component.
+ * @param {(component: object | undefined) => void} [options.onSelect] - Called when another component is chosen.
+ * @param {() => void} [options.onClose] - Called when it is closed.
+ * @param {HTMLElement} [options.container] - The panel fills this element, instead of standing at a side of the page.
+ * @param {"bottom" | "right" | "left"} [options.side] - Where it stands at first.
+ * @param {number} [options.size] - Its height or width at first.
+ * @param {boolean} [options.elements] - Whether the HTML elements are shown too at first.
+ * @returns {{ selected: object | undefined, select: (target: any) => void, pick: () => void, close: () => void }}
+ */
+export function openInspector(options)
 {
-	if(inspector) return;
-	const lilact = globalThis.Lilact;
+	if(inspector && !options) return inspector.handle;
+	const lilact = globalThis.Lilact, older = inspector;
 	if(!lilact?.inspection) throw new Error("There is no Lilact in this page, or it is older than 1.6.");
-	inspector = new Inspector(lilact);
+
+	older?.close();
+	given = { ...given, ...options };
+	inspector = new Inspector(lilact, { ...globalThis.LILACT_INSPECTOR_OPTIONS, ...given }, older, options);
+	return inspector.handle;
 }
 
 /** Closes the panel. The page goes on as if it had never been there. */
 export function closeInspector()
 {
-	inspector?.close();
+	const older = inspector;
 	inspector = undefined;
+	older?.close();
+	older?.options.onClose?.();
 }
 
 // Lilact finds it here, if it is already loaded

@@ -35,6 +35,7 @@ function checkFiles(files) {
 
 function createLilactJsxPlugin({ mode, factory }) {
   const DEBUG = mode !== "production";
+  const root = build => build.initialOptions.absWorkingDir ?? process.cwd();
 
   return {
     name: "lilact-transpile-jsx",
@@ -46,7 +47,7 @@ function createLilactJsxPlugin({ mode, factory }) {
         namespace === "file" && !/[\\/]node_modules[\\/]/.test(importer) ? { path: "@emotion/css", namespace: "lilact-emotion" } : undefined);
       build.onLoad({ filter: /.*/, namespace: "lilact-emotion" }, () => ({
         contents: `import { emotion } from "lilact"; export const { ${EMOTION} } = emotion;`,
-        resolveDir: build.initialOptions.absWorkingDir ?? process.cwd(),
+        resolveDir: root(build),
       }));
 
       build.onStart(() => files.clear());
@@ -59,6 +60,8 @@ function createLilactJsxPlugin({ mode, factory }) {
           path: args.path,
           appendSourcemap: DEBUG,
           logErrors: true,
+          // where each element is written, for the inspector. As with --hot, the path is the one in the project.
+          addLocationProp: DEBUG && build.initialOptions.platform !== "node" && path.relative(root(build), args.path).split(path.sep).join("/"),
           ...factory && { factory },
           meta
         });

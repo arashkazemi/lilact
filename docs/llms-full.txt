@@ -279,13 +279,43 @@ It shows what is in a running page. While the debug switch is on, press <kbd>Ctr
 
 It counts from when it is opened, and stays open when the page is loaded again. Nothing of it is in the page before that, and it isn't drawn by `Lilact`, so it doesn't change how the page behaves.
 
-It is the file `lilact.inspector.min.js`, 9 KB when it is gzipped, beside the other ones in `dist`. `lilact-bundler` puts it beside the bundle in the development mode and with `--hot`. With another bundler, add this to the code that is only for the development:
+It is the file `lilact.inspector.min.js`, 10 KB when it is gzipped, beside the other ones in `dist`. `lilact-bundler` puts it beside the bundle in the development mode and with `--hot`. With another bundler, add this to the code that is only for the development:
 
 ```js
 import "lilact/inspector";
 ```
 
 To try it, press *inspect* beside the preview of any of the [examples](https://arashkazemi.github.io/lilact/static). `Lilact.openInspector()` opens it without the keys, also if the debug switch is off. A bundle that is made small has short names for the components, so the one of the development mode tells more.
+
+##### In a development environment
+
+An editor, or another tool that shows the page, can add its own parts to the panel. This one opens the code of a component:
+
+```js
+const panel = await Lilact.openInspector({
+	onOpenSource: ({ fileName, lineNumber, columnNumber }, component) => myEditor.open(fileName, lineNumber + 1),
+	actions: [{ title: "Copy the props", onClick: ({ props }) => navigator.clipboard.writeText(JSON.stringify(props)) }],
+});
+
+panel.select(document.querySelector("h1")); // the component that it belongs to
+panel.selected.name;                        // "Header"
+```
+
+| Option | |
+| --- | --- |
+| `onOpenSource(place, component)` | Adds two buttons: *Open its code* gives the place of the JSX that the component returns, and *Open where it is used* the one that it is written in. |
+| `actions` | More buttons for the chosen component, as a list of `{ title, onClick(component) }`. |
+| `onSelect(component)`, `onClose()` | Called when another component is chosen, and when the panel is closed. |
+| `container` | The panel fills this element, instead of standing at a side of the page. It can also be in the page around a frame, if both are of the same site. |
+| `side`, `size`, `elements` | Where it stands at first, how large it is, and whether the HTML elements are shown too. |
+
+- The panel has `selected`, `select(target)` for an element or an instance, `pick()` to choose one in the page, and `close()`.
+- A component is given as `{ name, component, props, elements, source, usedAt }`. The two places are `{ fileName, lineNumber, columnNumber }`, counted from zero as in the [errors](#errors), or `undefined` if they aren't known.
+- `fileName` is a path in the project, if the page is made by `lilact-bundler` with `--hot` or `--mode development`, and otherwise the address of the file. A bundle for the production doesn't tell where its code is from.
+- To have the options also when the panel is opened by the keys, or by itself after the page is loaded again, put them into `globalThis.LILACT_INSPECTOR_OPTIONS` before the page is loaded.
+- The colors can be changed by the styles of the page: `lilact-inspector { --accent: teal; --back: white }`. The others are `--text`, `--soft`, `--line`, `--mark` and `--value`.
+
+[lilact-doc](#documentation-of-your-package) uses this for the button that opens the code beside the app.
 
 The files that were used before `1.1`, `lilact.production.min.js` and `lilact.development.min.js`, are the same script with the switch off and on. They still work.
 
@@ -744,16 +774,16 @@ The libraries can also be used in a page that has no build step. Tell the browse
 <script type="importmap">
 {
   "imports": {
-    "lilact": "https://unpkg.com/lilact@1.7.0/dist/lilact.min.js",
-    "react": "https://unpkg.com/lilact@1.7.0/dist/lilact.react.min.js",
-    "react-dom": "https://unpkg.com/lilact@1.7.0/dist/lilact.react.min.js",
-    "react-dom/client": "https://unpkg.com/lilact@1.7.0/dist/lilact.react.min.js",
-    "react/jsx-runtime": "https://unpkg.com/lilact@1.7.0/dist/lilact.react.min.js",
+    "lilact": "https://unpkg.com/lilact@1.7.1/dist/lilact.min.js",
+    "react": "https://unpkg.com/lilact@1.7.1/dist/lilact.react.min.js",
+    "react-dom": "https://unpkg.com/lilact@1.7.1/dist/lilact.react.min.js",
+    "react-dom/client": "https://unpkg.com/lilact@1.7.1/dist/lilact.react.min.js",
+    "react/jsx-runtime": "https://unpkg.com/lilact@1.7.1/dist/lilact.react.min.js",
     "@radix-ui/react-dialog": "https://esm.sh/@radix-ui/react-dialog?external=react,react-dom"
   }
 }
 </script>
-<script type="module" src="https://unpkg.com/lilact@1.7.0/dist/lilact.min.js"></script>
+<script type="module" src="https://unpkg.com/lilact@1.7.1/dist/lilact.min.js"></script>
 
 <div id="app"></div>
 <script type="text/tsx">
@@ -3649,7 +3679,7 @@ A promise that resolves after all scripts finish.
 function
 
 ```ts
-openInspector(): Promise<void>
+openInspector(options?: object): Promise<object>
 ```
 
 Opens the inspector: a panel that shows the components of the page, their props, states and hooks, and why they were drawn. If
@@ -3657,6 +3687,14 @@ Opens the inspector: a panel that shows the components of the page, their props,
 
 It is the file `lilact.inspector.min.js`, that is loaded from beside the script of Lilact. With a bundler that doesn't put it there,
 import `lilact/inspector` once.
+
+**Parameters**
+
+- `options?: object` - What a development environment can add to it, like `onOpenSource`. See `lilact/inspector`.
+
+**Returns**
+
+The panel, with `selected`, `select`, `pick` and `close`.
 
 ---
 

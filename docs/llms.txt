@@ -24,4 +24,4 @@
 
 ## Optional
 
-- [Changes](https://arashkazemi.github.io/lilact/changes.html.md): Rendering on a server. lilact/server draws the components as HTML, and hydrateRoot takes it over in the browser.
+- [Changes](https://arashkazemi.github.io/lilact/changes.html.md): The inspector in your tools: a development environment can add its own buttons to it, like one that opens the code of a component, put it into its own page, and choose a component by a script. …

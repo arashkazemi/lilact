@@ -1,7 +1,7 @@
 // Uses the API in TypeScript, to check types/lilact.d.ts by tsc: node test/types.mjs
 import Lilact, {
 	Component, CSSTransition, PureComponent, StrictMode, ErrorBoundary, HashRouter, Link, NavLink, Outlet, Provider, Route, Routes, Spinner, SplitPane, Suspense, Transition, checkTypes, createContext,
-	Activity, Profiler, act, createRef, createRoot, hydrateRoot, flushSync, use, useEffectEvent, useFormStatus, useOptimistic, useSyncExternalStore, forwardRef, lazy, memo, pauseUpdates, render, useActionState, useCallback, useContext, useEffect, useImperativeHandle, useLocalStorage,
+	Activity, Profiler, act, createRef, createRoot, hydrateRoot, flushSync, use, openInspector, useEffectEvent, useFormStatus, useOptimistic, useSyncExternalStore, forwardRef, lazy, memo, pauseUpdates, render, useActionState, useCallback, useContext, useEffect, useImperativeHandle, useLocalStorage,
 	emotion, type EmotionObject, useMemo, useNavigate, useParams, useReducer, useRef, useMatch, useSearchParams, Navigate, useSelector, useState, useTransition, type FC, type Node, type Ref,
 } from "lilact";
 import { createStore } from "redux";
@@ -145,3 +145,8 @@ const List = ({ items }: { items: string[] }) => {
 };
 export const element = <List items={["a"]}/>;
 act(() => 5).then(x => x.toFixed());
+
+openInspector().then(x => x.close());
+openInspector({ onOpenSource: ({ fileName, lineNumber }, { name, props }) => `${fileName.trim()}${lineNumber.toFixed()}${name.trim()}${Object.keys(props)}`, actions: [{ title: "a", onClick: x => x.usedAt?.columnNumber.toFixed() }], side: "left" }).then(x => x.select(x.selected?.elements[0]));
+// @ts-expect-error for tsc only: these types are in another file
+openInspector({ side: "top" });

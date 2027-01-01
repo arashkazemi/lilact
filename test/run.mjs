@@ -156,8 +156,49 @@ async function inspect()
 		await page.getByText("Petal shop").click({ force: true, position: { x: 5, y: 5 }, timeout: 3000 }).catch(() => page.mouse.click(60, 50));
 		await check(() => panel.locator("h2").innerText(), /^Header$/, "the one that is chosen in the page");
 
+		// what a development environment adds
+		await page.evaluate(async () => {
+			window.told = [];
+			const tell = (...x) => told.push(x.map(x => typeof x === "string" ? x : x.name ?? `${x.fileName.split("/").at(-1)}:${document.querySelector("script[type='text/jsx']").textContent.split("\n")[x.lineNumber].slice(x.columnNumber).match(/^<[\w.]+/)}`).join(" "));
+			window.opened = await Lilact.openInspector({ onOpenSource: tell, actions: [{ title: "Count it", onClick: x => tell("action", x) }], onSelect: x => tell("select", x), onClose: () => tell("closed") });
+		});
+		await page.addStyleTag({ content: "lilact-inspector { --accent: rgb(1, 2, 3) }" });
+		await check(() => panel.locator(".row .name").first().evaluate(x => getComputedStyle(x).color), /^rgb\(1, 2, 3\)$/, "a color from the page");
+		const told = () => page.evaluate(() => told.join("; ")), press = name => panel.getByRole("button", { name, exact: true }).click();
+		await choose("Item");
+		for (const x of ["Open its code", "Open where it is used", "Count it"]) await press(x);
+		await check(told, /^select Item; Inline\S*:<li Item; Inline\S*:<Item Item; action Item$/, "what a development environment receives");
+		await page.evaluate(() => { told.length = 0; });
+		await choose("Price");
+		await press("Open its code");
+		await choose("Context.Provider"); // it only has what was given to it
+		if (await panel.getByRole("button", { name: "Open its code" }).count()) problems.push("The code of another component is offered");
+		await check(told, /^select Price; Inline\S*:<b Price; select Context.Provider$/, "the code of an inner one");
+		await check(() => page.evaluate(() => { opened.select(document.querySelector("h1")); return `${opened.selected.name} ${opened.selected.elements[0].localName} ${opened.selected.props.title}`; }), /^Header h1 Petal shop$/, "what is chosen by a script");
+
+		// in a place of its own, also of another window
+		await page.evaluate(() => { const frame = document.body.appendChild(Object.assign(document.createElement("iframe"), { style: "width: 500px; height: 300px", title: "tools" })); frame.contentDocument.body.style = "margin: 0; height: 100vh"; told.length = 0; return Lilact.openInspector({ container: frame.contentDocument.body, side: "right" }); });
+		const inner = page.frameLocator("iframe[title=tools]").locator("lilact-inspector");
+		await check(() => inner.locator("h2").innerText(), /^Header$/, "the same one is chosen in another place");
+		await check(() => inner.locator(".panel").evaluate(x => `${x.offsetWidth} ${x.offsetHeight}`), /^500 300$/, "it fills its place");
+		if (await panel.locator(".panel").count()) problems.push("It is also at its older place");
+		await inner.getByRole("button", { name: "Choose a component" }).click();
+		const place = await page.locator("#app h1").boundingBox();
+		await page.mouse.move(place.x + 5, place.y + 5);
+		await check(() => panel.locator(".box").innerText(), /^Header/, "what is shown over the page");
+		await page.keyboard.press("Escape");
+		await inner.locator(".row", { hasText: "Clock" }).click();
+		await inner.getByRole("button", { name: "Close" }).click();
+		await check(told, /^select Clock; closed$/, "it tells that it is closed");
+		if (await panel.count()) problems.push("Something stays over the page");
+		await page.evaluate(() => { document.querySelector("iframe").remove(); return Lilact.openInspector({ container: undefined, side: "bottom" }); });
+		await check(rows, /Shop/, "it is in the page again");
+
+		await page.addInitScript(() => { globalThis.LILACT_INSPECTOR_OPTIONS = { actions: [{ title: "From before", onClick() {} }] }; });
 		await page.reload();
 		await check(rows, /Shop/, "it is still open after the page is loaded again");
+		await choose("Header");
+		await check(() => panel.getByRole("button", { name: "From before" }).innerText(), /From before/, "the options that were there before the page");
 		await page.keyboard.press("Control+Shift+L");
 		if (await panel.count() || await page.evaluate(() => Boolean(Lilact.inspection.watcher))) problems.push("Something of it remains after it is closed");
 	}
