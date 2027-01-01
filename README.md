@@ -52,7 +52,7 @@ npm run dev
 
 It opens your app beside its code and its documentation, in the browser. What you change is there at once, and the app [keeps its state](#hot-reload).
 
-- **Small.** All of it is around `191kb` minified and `70kb` gzipped. A [bundled project](#without-the-transpiler) can leave out the transpiler and the type checker, and is around `120kb` and `45kb`.
+- **Small.** All of it is around `194kb` minified and `71kb` gzipped. A [bundled project](#without-the-transpiler) can leave out the transpiler and the type checker, and is around `122kb` and `46kb`.
 - **The API that you know.** Its hooks and components work as in React 19, and it is [compared with it](#differences-from-react) in the tests, step by step. Many of the [libraries of React](#libraries-of-react) work too.
 - **More than React.** A router, Redux, styles by `@emotion/css`, transitions, error boundaries and clear [error messages](#errors) are already in it.
 - **Close to the speed of React**, see [Speed](#speed).
@@ -260,6 +260,24 @@ While you are changing the code, turn on the debug switch by adding `?debug` to 
 Then the errors that are not caught are shown in a dialog, with their source and component stack, the `PropTypes` are checked, the types of TypeScript [are checked](#what-is-checked), and `useDebugValue` logs its values. The switch can also be changed at any time by `Lilact.debug = true`. If it is off, the errors are only logged by the browser.
 
 `npx lilact-bundler --mode development` turns it on in the bundle, and so do the other bundlers that support the `development` condition of the packages, like the development server of Vite. In `--mode production` it is off.
+
+#### The inspector
+
+It shows what is in a running page. While the debug switch is on, press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>L</kbd> to open and close it:
+
+- **The components**, in a tree, and how many times each one was drawn. You can find one by its name, or choose it in the page with *⌖*. *< >* shows the HTML elements too.
+- **Why it was drawn** the last time, like “The state “count” was changed from 1 to 2” or “The prop “onAdd” is a new function”, and how long it took. If nothing that it receives was changed, it tells that `memo` would prevent it.
+- **Its props, states, hooks and contexts**. The hooks have the names of your code. The states that are a text, a number or a switch can be changed there, and the page follows.
+
+It counts from when it is opened, and stays open when the page is loaded again. Nothing of it is in the page before that, and it isn't drawn by `Lilact`, so it doesn't change how the page behaves.
+
+It is the file `lilact.inspector.min.js`, 9 KB when it is gzipped, beside the other ones in `dist`. `lilact-bundler` puts it beside the bundle in the development mode and with `--hot`. With another bundler, add this to the code that is only for the development:
+
+```js
+import "lilact/inspector";
+```
+
+To try it, press *inspect* beside the preview of any of the [examples](https://arashkazemi.github.io/lilact/static). `Lilact.openInspector()` opens it without the keys, also if the debug switch is off. A bundle that is made small has short names for the components, so the one of the development mode tells more.
 
 The files that were used before `1.1`, `lilact.production.min.js` and `lilact.development.min.js`, are the same script with the switch off and on. They still work.
 
@@ -613,16 +631,16 @@ The libraries can also be used in a page that has no build step. Tell the browse
 <script type="importmap">
 {
   "imports": {
-    "lilact": "https://unpkg.com/lilact@1.5.1/dist/lilact.min.js",
-    "react": "https://unpkg.com/lilact@1.5.1/dist/lilact.react.min.js",
-    "react-dom": "https://unpkg.com/lilact@1.5.1/dist/lilact.react.min.js",
-    "react-dom/client": "https://unpkg.com/lilact@1.5.1/dist/lilact.react.min.js",
-    "react/jsx-runtime": "https://unpkg.com/lilact@1.5.1/dist/lilact.react.min.js",
+    "lilact": "https://unpkg.com/lilact@1.6.0/dist/lilact.min.js",
+    "react": "https://unpkg.com/lilact@1.6.0/dist/lilact.react.min.js",
+    "react-dom": "https://unpkg.com/lilact@1.6.0/dist/lilact.react.min.js",
+    "react-dom/client": "https://unpkg.com/lilact@1.6.0/dist/lilact.react.min.js",
+    "react/jsx-runtime": "https://unpkg.com/lilact@1.6.0/dist/lilact.react.min.js",
     "@radix-ui/react-dialog": "https://esm.sh/@radix-ui/react-dialog?external=react,react-dom"
   }
 }
 </script>
-<script type="module" src="https://unpkg.com/lilact@1.5.1/dist/lilact.min.js"></script>
+<script type="module" src="https://unpkg.com/lilact@1.6.0/dist/lilact.min.js"></script>
 
 <div id="app"></div>
 <script type="text/tsx">
@@ -725,20 +743,20 @@ It is a separate package that is only used by this command, so nothing of it get
 
 `npm run benchmark` does the same things with React 19 and with `Lilact`, in Chromium. These are the medians in milliseconds, with the layout of the page, on a server with a 2.3 GHz processor. A usual computer is faster, but the ratios are similar.
 
-| | React 19.3 | Lilact 1.5.0 |
+| | React 19.3 | Lilact 1.6.0 |
 | --- | --- | --- |
-| Create 1,000 rows | 29 | 28 |
-| Replace all of them | 34 | 33 |
-| Add 1,000 rows | 30 | 32 |
-| Change every 10th row | 7.8 | 7.6 |
+| Create 1,000 rows | 23 | 22 |
+| Replace all of them | 28 | 27 |
+| Add 1,000 rows | 26 | 26 |
+| Change every 10th row | 7.2 | 7.2 |
 | Select a row | 0.5 | 0.5 |
-| Swap two rows | 28 | 3.3 |
-| Reverse the rows | 27 | 26 |
+| Swap two rows | 22 | 3.2 |
+| Reverse the rows | 23 | 21 |
 | Remove a row | 2.4 | 2.6 |
-| Remove all of them | 9.6 | 8.3 |
-| Draw a tree of 1,800 components with hooks | 15 | 16 |
-| Update all of them | 11 | 13 |
-| Memory of 10,000 rows, in MB | 16 | 21 |
+| Remove all of them | 8.5 | 8.0 |
+| Draw a tree of 1,800 components with hooks | 11 | 13 |
+| Update all of them | 8.8 | 9.7 |
+| Memory of 10,000 rows, in MB | 16 | 18 |
 
 They can change by 10% from one run to another. So the lists are about as fast as in React, and faster when they are reordered. The large trees of components take up to a quarter longer. Use `memo` for the items of long lists, as in React.
 
@@ -767,7 +785,7 @@ npm install
 npm run build:dist    # makes the files of dist
 npm test              # builds it, and runs the tests in Chromium
 npm run build         # makes them, the examples and the docs
-npm run benchmark     # compares the speed with React
+npm run benchmark     # compares the speed with React. With "-- --check" it fails if Lilact is much slower
 npm run test:libraries # compares the libraries. It installs them first, and they need 6 GB.
 ```
 
@@ -792,12 +810,15 @@ The first run of the tests needs `npx playwright install chromium`. They have th
 
 `node test/run.mjs --only context --browser firefox` runs only the ones that have `context` in their name, in Firefox. `.github/workflows/test.yml` runs all of them on GitHub for every push, in Chromium, Firefox and WebKit, and `libraries.yml` runs the larger comparison every week.
 
+To publish a version, change it in `package.json`, run `npm run build`, push it, and then push its tag, like `v1.6.0`. `.github/workflows/release.yml` tests it again and puts it on npm, and nothing is published if a test fails. What has to be set once on npm is written there.
+
 The source is in `src`:
 
 - `jsx.js`, `expscan.js`, `entities.js` and `vlq.js` are the transpiler. They don't need a browser.
 - `typescript.js` parses TypeScript and removes the types, and `typecheck.js` checks them. They don't need a browser either. `types.jsx` checks the modules of the page.
 - `run.jsx` loads and runs the modules, `evaluate.js` calls `eval`, and `errors.jsx` finds the source of the errors.
 - `runtime.js` takes the place of `jsx.js`, `types.jsx` and `evaluate.js` in `lilact.runtime.min.js`.
+- `inspector.js` is the panel of the inspector. It is a file of its own, and only uses `Lilact.inspection`.
 - `react.js` is `lilact/react`. The renderer treats its elements in the way of React where `is_react` is set.
 - `core.jsx` renders the components and changes the document, and `cache.jsx` matches them with the ones of the previous render, and replaces them in a hot reload.
 - `effects.jsx` runs the effects in their order, and stops the ones that are hidden.

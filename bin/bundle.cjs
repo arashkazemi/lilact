@@ -128,6 +128,14 @@ async function run() {
 		],
 	};
 
+	// The debug switch is on then, and Lilact looks for its inspector beside itself
+	const inspector = path.join(userOutDir, "lilact.inspector.min.js");
+	if (mode === "development") {
+		fs.mkdirSync(userOutDir, { recursive: true });
+		fs.copyFileSync(path.join(__dirname, "../dist/lilact.inspector.min.js"), inspector);
+	}
+	else if (path.resolve(userOutDir) !== path.join(__dirname, "../dist")) fs.rmSync(inspector, { force: true }); // it isn't for the visitors
+
 	// The usual build tells the mistakes and has the styles. Its script is replaced by the hot one, if everything is right.
 	const hotPlugin = {
 		name: "lilact-hot-bundle",

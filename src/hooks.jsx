@@ -48,7 +48,7 @@
 
 import Lilact from './lilact.jsx';
 import { isEmpty, isThenable, shallowEqual } from "./misc.jsx"
-import { onRollBack, catchLateError, markPath } from "./core.jsx"
+import { NO_HOOKS, SavedValue, current_core, onRollBack, catchLateError, markPath } from "./core.jsx"
 
 import { ScheduledEffect, scheduleEffects } from "./effects.jsx"
 import { CORE } from "./symbols.jsx"
@@ -60,7 +60,7 @@ export const HOOKS_CHANGED = new Error("The hooks are changed.");
 // The component that is being rendered. Some libraries expect an error if there is none, to know where they are called.
 function currentCore()
 {
-	const core = Lilact.current_component[0];
+	const core = current_core;
 	if(!core) throw new Error("A hook can only be called while a function component is rendered, not in its events and effects.");
 	return core;
 }
@@ -82,8 +82,14 @@ export function useHook(kind)
 	if(core.must_match_hooks && (is_new || core.hook_kinds[index]!==kind)) throw HOOKS_CHANGED;
 
 	if(is_new) {
-		core.hooks.push({});
-		core.hook_kinds.push(kind);
+		if(core.hooks===NO_HOOKS) {
+			core.hooks = [{}];
+			core.hook_kinds = [kind];
+		}
+		else {
+			core.hooks.push({});
+			core.hook_kinds.push(kind);
+		}
 	}
 	return core.hooks[index];
 }
@@ -91,7 +97,7 @@ export function useHook(kind)
 // If a component changes its own state while it is rendering, it is rendered again at once. See renderWithHooks in core.jsx.
 function requestRender(core)
 {
-	if(Lilact.current_component?.[0]===core) core.must_repeat = true;
+	if(current_core===core) core.must_repeat = true;
 	else {
 		core.component.scheduleUpdate(); // it may refuse
 		core.has_new_state = true;
@@ -99,7 +105,14 @@ function requestRender(core)
 }
 
 // Whether a hook can keep what it has. After the code is replaced, it can't.
-const isKept = (deps, hk)=>deps && hk.deps && !Lilact.current_component[0].is_refreshing && shallowEqual(deps, hk.deps);
+const isKept = (deps, hk)=>deps && hk.deps && !current_core.is_refreshing && shallowEqual(deps, hk.deps);
+
+// The value that the component is drawn with. See hasNewState in core.jsx.
+function keepRendered(hk)
+{
+	onRollBack(new SavedValue(hk, 'rendered', hk.rendered));
+	hk.rendered = hk.value;
+}
 
 /**
  * Adds a state to a function component. The component is rendered again when it is set.
@@ -117,7 +130,7 @@ export function useState(initialValue)
 {
 	const hk = useHook("useState");
 
-	if( isEmpty(hk) ) {
+	if(!hk.set_func) {
 		if(typeof(initialValue)==='function') hk.value = initialValue();
 		else hk.value = initialValue;
 
@@ -127,15 +140,11 @@ export function useState(initialValue)
 
 			hk.value = value;
 			requestRender(core);
-		}.bind(undefined, Lilact.current_component[0], hk);
+		}.bind(undefined, current_core, hk);
 
 	}
 
-	if(!Object.is(hk.rendered, hk.value)) {
-		const { rendered } = hk;
-		onRollBack(()=>{ hk.rendered = rendered; });
-		hk.rendered = hk.value;
-	}
+	if(!Object.is(hk.rendered, hk.value)) keepRendered(hk);
 
 	return [hk.value, hk.set_func];
 }
@@ -162,11 +171,7 @@ export function useCallback(callback, deps)
 
 	const hk = useHook("useCallback");
 
-	if( !isEmpty(hk) ) {
-		if(isKept(deps, hk)) {
-			return hk.callback;
-		}
-	}
+	if(isKept(deps, hk)) return hk.callback;
 
 	if(hk?.cleanup) {
 		hk.cleanup();
@@ -246,7 +251,8 @@ export function readContext(context, consumer)
 
 	if(provider) {
 		(provider.consumers ??= new Map).set(consumer, provider.props.value);
-		(consumer.providers ??= new Set).add(provider);
+		if(!consumer.providers) consumer.providers = [provider];
+		else if(!consumer.providers.includes(provider)) consumer.providers.push(provider);
 	}
 	return valueOf(context, provider);
 }
@@ -320,7 +326,7 @@ export function use(resource)
 export function useSyncExternalStore(subscribe, getSnapshot)
 {
 	const latest = useRef();
-	const { component } = Lilact.current_component[0];
+	const { component } = current_core;
 	const value = getSnapshot();
 
 	// it is not set while rendering, as the render may fail
@@ -397,7 +403,7 @@ export function useTransition()
 					core.component.forceUpdate();
 				}
 			}
-		}).bind(undefined, Lilact.current_component[0], hk);
+		}).bind(undefined, current_core, hk);
 
 	}
 
@@ -420,7 +426,7 @@ export function useLocalStorage(key, initialValue)
 	if(Array.isArray(key)) key = key.join(":");
 
 	const hk = useHook("useLocalStorage");
-	const core = Lilact.current_component[0];
+	const core = current_core;
 
 	if( hk.key!==key ) {
 		let value;
@@ -485,21 +491,19 @@ function scheduleEffect(name, effects, effect, deps, ref)
 	checkDeps(name, deps);
 
 	const hk = useHook(name);
-	const core = Lilact.current_component[0];
+	const core = current_core;
 
-	if( !isEmpty(hk) ) {
-		if(isKept(deps, hk) && hk.ref===ref) return;
-	}
+	if(isKept(deps, hk) && hk.ref===ref) return;
 
 	const scheduled = new ScheduledEffect(core, hk, effects, effect);
 	hk.deps = deps;
 	if(ref!==undefined) hk.ref = ref;
 
-	onRollBack(()=>scheduled.cancel());
+	onRollBack(scheduled);
 
 	// They are added after the children are rendered, so the effects of the children run first. See apply in core.jsx.
-	core.scheduled_effects ??= [];
-	core.scheduled_effects.push(scheduled);
+	if(core.scheduled_effects) core.scheduled_effects.push(scheduled);
+	else core.scheduled_effects = [scheduled];
 
 	scheduleEffects();
 }
@@ -678,7 +682,7 @@ export function useReducer(reducer, initialArg, init)
 
 			hk.queue = [...queue ?? [], item];
 			requestRender(core);
-		}.bind(undefined, Lilact.current_component[0], hk);
+		}.bind(undefined, current_core, hk);
 	}
 
 	const { queue } = hk;
@@ -851,7 +855,7 @@ const NO_FORM_STATUS = { pending: false, data: null, method: null, action: null 
  */
 export function useFormStatus()
 {
-	const reader = Lilact.current_component[0];
+	const reader = current_core;
 	let form = reader.parent;
 	while(form && form.entity!=='form') form = form.parent;
 

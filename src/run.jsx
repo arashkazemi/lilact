@@ -202,9 +202,11 @@ function isPackage(name) {
 const packages = new Set();
 const package_errors = new Map();
 
+const importFile = name => import(/* webpackIgnore: true */ /* @vite-ignore */ name);
+
 async function loadPackage(name) {
 	try {
-		const module = await import(/* webpackIgnore: true */ /* @vite-ignore */ name);
+		const module = await importFile(name);
 		Lilact.importObjectPaths[name] ??= module;
 		packages.add(name);
 	} catch (error) {
@@ -676,4 +678,36 @@ export async function runScripts() {
 	} finally {
 		forgetSources(known);
 	}
+}
+
+async function loadInspector() {
+	if (globalThis.LILACT_INSPECTOR) return globalThis.LILACT_INSPECTOR;
+
+	const address = import.meta.url.replace(/[?#].*$/, "").replace(/[^/]*$/, "lilact.inspector.min.js");
+	try { await importFile(address); }
+	catch { throw new Error(`The inspector of Lilact isn't at ${address}. Add import "lilact/inspector" to the code of the page instead.`); }
+	return globalThis.LILACT_INSPECTOR;
+}
+
+/**
+ * Opens the inspector: a panel that shows the components of the page, their props, states and hooks, and why they were drawn. If
+ * `Lilact.debug` is on, <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>L</kbd> opens and closes it too.
+ *
+ * It is the file `lilact.inspector.min.js`, that is loaded from beside the script of Lilact. With a bundler that doesn't put it there,
+ * import `lilact/inspector` once.
+ *
+ * @returns {Promise<void>}
+ */
+export async function openInspector() {
+	(await loadInspector()).open();
+}
+
+/** @ignore */
+export async function toggleInspector() {
+	(await loadInspector()).toggle();
+}
+
+/** @ignore It stays open when the page is loaded again. */
+export function reopenInspector() {
+	try { if (sessionStorage[`lilact-inspector:${location.pathname}`]) openInspector().catch(() => {}); } catch { /* the page isn't allowed to keep anything */ }
 }

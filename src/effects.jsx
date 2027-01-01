@@ -74,6 +74,8 @@ export class ScheduledEffect
 		this.effects.add(this);
 	}
 
+	undo() { this.cancel(); }
+
 	cancel()
 	{
 		this.hk.deps = this.previous_deps;

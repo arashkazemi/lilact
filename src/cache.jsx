@@ -114,8 +114,6 @@ function replaceComponentEntity(componentCore, nextEntity) {
 
 	if (isClass(newEntity)) {
 		Object.setPrototypeOf(component, newEntity.prototype);
-	} else {
-		component.render = newEntity.bind(component);
 	}
 
 	componentCore.entity = newEntity;
@@ -183,7 +181,8 @@ class CorePicker
 	owner;
 	cores;           // the ones of the previous render, in their order
 	count;           // how many of them are picked in the same order, from the first one
-	picked;          // all the ones of this render. it is only made when they are not the same as before.
+	picked = [];     // all the ones of this render, if they are not the same as before. It is used again, so it doesn't have to grow every time.
+	picked_count;
 	round;
 	position;        // the one that is expected next, when the order isn't changed
 	places;          // where the ones with the same key are. it is only made when the order is changed.
@@ -194,8 +193,8 @@ class CorePicker
 		this.owner = owner;
 		this.cores = cores;
 		this.round = ++round_num;
-		this.count = this.position = 0;
-		this.picked = this.places = this.has_twins = undefined;
+		this.count = this.position = this.picked_count = 0;
+		this.places = this.has_twins = undefined;
 		return this;
 	}
 
@@ -233,10 +232,7 @@ class CorePicker
 
 		// the ones that are matched by their order may be before it
 		if (cores.length && (!is_expected || is_reloading || this.has_twins)) {
-			const place = this.placesOf(key, is_keyed, list).find(i => {
-				const core = cores[i];
-				return core.round!==round && (is_ordered || core.item_index===index && core.item_list===list);
-			});
+			const place = this.placeOf(key, is_keyed, list, is_ordered? undefined : index);
 			core = cores[place];
 			if (core) this.position = place;
 		}
@@ -263,20 +259,38 @@ class CorePicker
 
 	add(core)
 	{
-		if (this.picked) this.picked.push(core);
-		else if (core===this.cores[this.count]) this.count++;
-		else this.picked = this.count? [...this.cores.slice(0, this.count), core] : [core];
+		const { cores, count, picked } = this;
+
+		if (!this.picked_count) {
+			if (core===cores[count]) return void this.count++;
+			for (let i = 0; i < count; i++) picked[i] = cores[i];
+			this.picked_count = count;
+		}
+		picked[this.picked_count++] = core;
 	}
 
 	/** The cores of this render, in their order. It is the same list if nothing is changed. */
 	end()
 	{
-		const { cores, count, picked } = this;
-		this.owner = this.cores = this.picked = this.places = undefined;
+		const { cores, count, picked, picked_count } = this;
+		this.owner = this.cores = this.places = undefined;
 		free_pickers.push(this); // there is one for every component that is rendered, so they are used again
 
-		if (picked) return picked.length>1? picked.slice() : picked; // an array that grows keeps some empty space
-		return count===cores.length? cores : cores.slice(0, count);
+		if (!picked_count) return count===cores.length? cores : cores.slice(0, count);
+
+		const list = picked.slice(0, picked_count);
+		if (picked_count>100) this.picked = [];
+		else for (let i = 0; i < picked_count; i++) picked[i] = undefined; // it shouldn't keep them
+		return list;
+	}
+
+	// The index is only given if the place in the list matters
+	placeOf(key, is_keyed, list, index)
+	{
+		return this.placesOf(key, is_keyed, list).find(i => {
+			const core = this.cores[i];
+			return core.round!==this.round && (index===undefined || core.item_index===index && core.item_list===list);
+		});
 	}
 
 	placesOf(key, is_keyed, list)

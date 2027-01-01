@@ -1,0 +1,32 @@
+# Puts a version on npm, but only after all the tests have passed. It begins when the tag of the version is pushed:
+#
+#   git tag v1.6.0
+#   git push origin v1.6.0
+#
+# No password or token is kept anywhere. Instead, npm trusts this file. This has to be set once, on npmjs.com, in the settings of the
+# package, as its "Trusted Publisher": GitHub Actions, the user arashkazemi, the repository lilact, and the workflow release.yml. Tick "npm publish"
+# in its allowed actions. npm forgets it if nothing is published in the next two days.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # tells npm where this comes from
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME" # it is the version of package.json
+      - run: npm install
+      - run: npm run build:dist
+      - run: npm publish

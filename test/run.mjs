@@ -119,6 +119,75 @@ async function openPageWithCDN()
 	return { name: "loading: a library of React from a CDN", error: problems.join("; ") };
 }
 
+// The panel that shows the components, in test/files/inspector.html
+async function inspect()
+{
+	const page = await browser.newPage(), problems = [], panel = page.locator("lilact-inspector");
+	const check = async (find, wanted, name) => { const end = Date.now() + 5000; let found; do { try { found = await find(); } catch (error) { found = error.message; } if (wanted.test(found)) return; await page.waitForTimeout(50); } while (Date.now() < end); problems.push(`${name}: it is "${found}"`); };
+	const rows = () => panel.locator(".row").allInnerTexts().then(x => x.map(y => y.replace(/\s+/g, " ").trim()).join("; ")), details = () => panel.locator(".about").innerText();
+	const choose = (name, i = 0) => panel.locator(".row", { hasText: name }).nth(i).click();
+	page.on("pageerror", error => problems.push(error.message));
+
+	try {
+		await page.goto(`http://127.0.0.1:${server.address().port}/test/files/inspector.html`);
+		await page.getByText("Petal shop").waitFor();
+		if (await page.evaluate(() => Boolean(Lilact.inspection.watcher || globalThis.LILACT_INSPECTOR))) problems.push("It is loaded before it is opened");
+		await page.keyboard.press("Control+Shift+L");
+		await check(rows, /^▾ Root; ▾ Shop; ▾ Context\.Provider; Header; ▾ Item key="Tulip" memo; Price; ▾ Item key="Lilac" memo; Price; .*Clock$/, "the tree");
+
+		await page.getByRole("button", { name: "Add 0" }).nth(1).click();
+		await choose("Item", 1);
+		await check(details, /Drawn once\s[^]*“count” was changed from 0 to 1\.[^]*“onAdd” is a new function[^]*count:\s*is_new:/, "the reasons");
+		await choose("Header");
+		await check(details, /What it receives is the same, so memo\(\) would prevent this/, "a render that isn't needed");
+
+		// the states can be changed, and the keys aren't for the page
+		await page.evaluate(() => { window.keys = 0; addEventListener("keydown", () => { window.keys++; }); });
+		await choose("Shop");
+		await panel.getByLabel("query").pressSequentially("la");
+		await check(() => page.locator("#app ul").innerText(), /^Lilac[^\n]*$/, "a changed state");
+		await check(details, /“query” was changed from "l" to "la"/, "the reason after that");
+		if (await page.evaluate(() => window.keys)) problems.push("The page receives the keys");
+		await choose("Clock");
+		await panel.getByLabel("seconds").fill("7");
+		await check(() => page.getByText("open for").innerText(), /7 s/, "the state of a class");
+
+		await panel.getByRole("button", { name: "Choose a component" }).click();
+		await page.getByText("Petal shop").click({ force: true, position: { x: 5, y: 5 }, timeout: 3000 }).catch(() => page.mouse.click(60, 50));
+		await check(() => panel.locator("h2").innerText(), /^Header$/, "the one that is chosen in the page");
+
+		await page.reload();
+		await check(rows, /Shop/, "it is still open after the page is loaded again");
+		await page.keyboard.press("Control+Shift+L");
+		if (await panel.count() || await page.evaluate(() => Boolean(Lilact.inspection.watcher))) problems.push("Something of it remains after it is closed");
+	}
+	catch (error) { problems.push(error.message); }
+	await page.close();
+	return { name: "the inspector", error: problems.join("\n      ") };
+}
+
+// The button for it in the examples. The page and its preview have one each.
+async function inspectExample()
+{
+	const page = await browser.newPage(), problems = [], inner = page.frameLocator("iframe[title=Preview]"), rows = inner.locator("lilact-inspector .row");
+	page.on("pageerror", error => problems.push(error.message));
+
+	try {
+		await page.goto(`http://127.0.0.1:${server.address().port}/examples/index.html`);
+		await inner.locator("#root > *").first().waitFor();
+		await page.getByRole("button", { name: "inspect", exact: true }).click();
+		await rows.nth(1).waitFor({ timeout: 5000 });
+		if (await page.locator("body ~ lilact-inspector").count()) problems.push("It is also open in the page of the examples");
+		await page.getByRole("button", { name: "restart", exact: true }).click();
+		await rows.nth(1).waitFor({ timeout: 5000 });
+		await page.getByRole("button", { name: "inspect", exact: true }).click();
+		await rows.first().waitFor({ state: "detached", timeout: 5000 });
+	}
+	catch (error) { problems.push(error.message); }
+	await page.close();
+	return { name: "the inspector in the examples", error: problems.join("; ") };
+}
+
 // A bundle that is made again only changes the components of the page
 async function replaceInPage(is_react)
 {
@@ -185,6 +254,8 @@ for (const address of [`index.html?${query}`, ...options.only ? [] : ["runtime.h
 if ("the example that loads Lilact from a CDN".includes(options.only)) results.push(await openExample());
 if ("the example that loads a library of React from a CDN".includes(options.only)) results.push(await openLibraryExample());
 if ("loading: a library of React from a CDN".includes(options.only)) results.push(await openPageWithCDN());
+if ("the inspector".includes(options.only)) results.push(await inspect());
+if ("the inspector in the examples".includes(options.only)) results.push(await inspectExample());
 for (const x of [false, true]) if ("lilact-bundler --hot: the components are replaced, and keep their state".includes(options.only)) results.push(await replaceInPage(x));
 results.push(...await compareWithReact(browser, options.only));
 if (options.browser === "chromium") results.push(...await endure(browser, { only: options.only }));

@@ -424,8 +424,8 @@ function sendHover(event)
 	const [from, to] = (type===`${kind}over`? [undefined, here] : [here, other]).map(parentsOf);
 
 	const send = (name, cores)=>{
-		for(const { element, listeners } of cores) {
-			const listener = listeners?.[`on${kind}${name}`]?.listener;
+		for(const core of cores) {
+			const { element } = core, listener = core.listenerOf(`on${kind}${name}`)?.listener;
 			if(listener && !(element.disabled && name==="enter" && kind==="mouse")) {
 				Lilact.wrapListener(x=>{
 					Object.assign(x, { type: `${kind}${name}`, target: (name==="leave"? from : to)[0].element });
@@ -459,7 +459,9 @@ function sendToParents(event, is_capture)
 	if(is_capture) parents.reverse();
 
 	for(const { element, listeners } of parents) {
-		for(const x of Object.values(listeners)) {
+		const list = [];
+		for(let x = listeners; x; x = x.next) list.unshift(x); // the last one is the first in the chain
+		for(const x of list) {
 			if(x.is_capture===is_capture && x.types.includes(event.type)) x.send(element, event);
 		}
 		if(event.cancelBubble) break;
@@ -497,11 +499,12 @@ function watchSelection(event)
 
 		let is_stopped = false;
 		const send = (name, list)=>{
-			for(const { element, listeners } of list) {
-				if(!listeners[name] || is_stopped) continue;
+			for(const core of list) {
+				const { element } = core, own = core.listenerOf(name);
+				if(!own || is_stopped) continue;
 				Lilact.wrapListener(x=>{
 					Object.assign(x, { type: "select", target: field });
-					listeners[name].listener(x);
+					own.listener(x);
 					is_stopped = x.isPropagationStopped();
 				}).call(element, event);
 			}

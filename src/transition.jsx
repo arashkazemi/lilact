@@ -51,7 +51,7 @@ import { Children, isKeyed, keyOf } from "./misc.jsx"
 import { useEffect, useMemo, useState } from "./hooks.jsx"
 
 import { CORE, CHILD_CLASS_ADDENDUM } from "./symbols.jsx"
-import { forElements } from "./core.jsx"
+import { addClasses, forElements } from "./core.jsx"
 
 /* States */
 const UNMOUNTED = "unmounted";
@@ -112,7 +112,7 @@ export function Transition({
 	// what enters is drawn first as it was before that
 	if(inProp && core.mount_state===UNMOUNTED) core.mount_state = EXITED;
 
-	if(classNames) core[CHILD_CLASS_ADDENDUM] = classesOf(core, classNames);
+	if(classNames) addClasses(core, classesOf(core, classNames));
 
 	useEffect(()=>()=>clearTimeout(core.timer), []);
 
@@ -177,7 +177,7 @@ function classesOf({ mount_state: state, is_appearing }, names)
 // They are added to the classes of the outermost elements. The components that are in between don't need to be rendered.
 function setClasses(core, classes)
 {
-	core[CHILD_CLASS_ADDENDUM] = classes;
+	addClasses(core, classes);
 	forElements(core.outlet, x=>x.updateElementClass?.(x.applied_props));
 }
 

@@ -84,6 +84,8 @@ export function flushUpdates(): void;
 
 export type UpdateTarget = Component<any, any> | globalThis.Element | RefObject<any>;
 export function pauseUpdates(target: UpdateTarget): () => void;
+/** Opens the panel that shows the components of the page. See `lilact/inspector`. */
+export function openInspector(): Promise<void>;
 export function resumeUpdates(target: UpdateTarget): void;
 export function getComponentUnderPointer(): Promise<any>;
 

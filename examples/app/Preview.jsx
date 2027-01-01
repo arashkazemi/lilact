@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from "lilact";
+import Lilact, { forwardRef, useImperativeHandle, useRef, useState } from "lilact";
 import Editor from "./Editor.jsx";
 import Rings from "./Rings.jsx";
 
@@ -84,6 +84,11 @@ export default forwardRef(function Preview({ files, pathOf, codeOf, current, err
 		run(files[0]);
 	}
 
+	function inspect() {
+		setTab("preview");
+		frame.current.contentWindow.Lilact.toggleInspector().catch(error => onError(Lilact.traceError(error)));
+	}
+
 	function transpile() {
 		if (current.endsWith(".css")) return "// a style sheet is not transpiled";
 		try {
@@ -100,6 +105,7 @@ export default forwardRef(function Preview({ files, pathOf, codeOf, current, err
 				{["preview", "transpiled"].map(x =>
 					<button key={x} role="tab" aria-selected={x === tab} onClick={() => setTab(x)}>{x === "preview" ? "Preview" : "Transpiled"}</button>)}
 			</div>
+			<button className="action" onClick={inspect} title="The components of the preview, what they have, and why they were drawn (Ctrl+Shift+L)">inspect</button>
 			<button className="action" onClick={onRestart}>restart</button>
 		</div>
 

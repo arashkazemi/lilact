@@ -36,7 +36,7 @@ import { fileURLToPath } from "node:url";
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const [dist, examples, target] = ["dist", "examples", "docs/static"].map(x => path.join(project, x));
 
-for (const name of ["lilact.min.js", "lilact.min.js.map"]) {
+for (const name of ["lilact.min.js", "lilact.min.js.map", "lilact.inspector.min.js"]) {
   fs.copyFileSync(path.join(dist, name), path.join(examples, name));
 }
 

@@ -59,6 +59,7 @@ a:hover { color: var(--text) }
 .note { margin-left: auto; padding: 0 8px; color: var(--text-faint); white-space: nowrap }
 .action { margin-left: auto; padding: 4px 8px; border: 0; background: none; color: var(--text-soft); cursor: pointer; white-space: nowrap }
 .action:hover { color: var(--text) }
+.action + .action { margin-left: 0 }
 
 /* Editor. The text is typed in a transparent textarea that is over the coloured code. */
 

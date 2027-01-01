@@ -47,7 +47,7 @@
  */
 
 import Lilact from './lilact.jsx';
-import { ComponentCore, ElementCore, ROOT_ENTITY, inTreeOrder, markPath, renderCores, rootOf, throwAll } from './core.jsx';
+import { ElementCore, OwnCore, ROOT_ENTITY, inTreeOrder, markPath, renderCores, rootOf, throwAll } from './core.jsx';
 
 import { CORE, COMPONENT, MEMOIZED } from "./symbols.jsx"
 import { isSameProps, isThenable, shallowEqual } from "./misc.jsx"
@@ -393,7 +393,7 @@ export class Component
 
 	constructor(props)
 	{
-		this[CORE] = new (new.target[CORE] ?? ComponentCore)(this, props);
+		this[CORE] = new OwnCore(this, props);
 	}
 
 	/**
@@ -507,12 +507,13 @@ export class PureComponent extends Component
 
 export class HTMLComponent extends Component
 {
-	/** @ignore */
-	static get [CORE]() { return ElementCore; }
-
-	constructor(entity, props)
+	constructor(entity, props, core = entity===ROOT_ENTITY? undefined : new ElementCore(props))
 	{
 		super(props);
+		if(core) {
+			core.own_component = this;
+			this[CORE] = core;
+		}
 		this[CORE].entity = entity;
 	}
 
@@ -544,9 +545,6 @@ export class HTMLComponent extends Component
 
 export class RootComponent extends HTMLComponent
 {
-	/** @ignore */
-	static get [CORE]() { return ComponentCore; }
-
 	displayName = "Root";
 
 	constructor(element, props)
@@ -561,6 +559,15 @@ export class RootComponent extends HTMLComponent
 	}
 }
 
+
+function entityOf(type)
+{
+	const entity = typeof(type)==='symbol'? foreign.types[type.description] : type; // from lilact/react
+	if(entity?.own_provider) return entity.own_provider; // a context
+	if(typeof(entity)==='string' || typeof(entity)==='function' || entity?.[MEMOIZED]) return entity;
+
+	throw new Error(`An element can't be of the type ${String(entity)}. Its component may not be exported, or be imported by a wrong name.`);
+}
 
 /**
  * Creates an element. This is what the JSX is transpiled to. It is also available as `createElement`.
@@ -583,14 +590,7 @@ export class RootComponent extends HTMLComponent
 export function createComponent(entity, props, ...children)
 {
 	const type = entity;
-	if(typeof(entity)==='symbol') entity = foreign.types[entity.description]; // from lilact/react
-	if(entity?.own_provider) entity = entity.own_provider; // a context
-	if (typeof(entity)!=='string' && typeof(entity)!=='function' )
-	{
-		if(!entity?.[MEMOIZED]) {
-			throw new Error(`An element can't be of the type ${String(entity)}. Its component may not be exported, or be imported by a wrong name.`);
-		}
-	}
+	if(typeof(entity)!=='string') entity = entityOf(entity);
 
 	props = { ...props }; // the given object may be frozen, or shared by several elements
 	const key = props.key ?? null;
@@ -871,7 +871,7 @@ export function memo(component, isEqual)
 export const foreign = { types: {}, adopt: undefined, createElement: undefined, rootOf: element => rootOf(element), drawAsText };
 
 /** @ignore For the classes of lilact/react. See react.js. */
-export const createCore = (component, props)=>new ComponentCore(component, props);
+export const createCore = (component, props)=>new OwnCore(component, props);
 
 /** The same as {@link createComponent}, for compatibility with React. */
 export const createElement = createComponent;

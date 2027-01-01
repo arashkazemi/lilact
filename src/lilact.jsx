@@ -64,6 +64,7 @@ import * as events from './events.jsx';
 import * as redux_wrapper from './redux.jsx';
 import * as timers from './timers.jsx';
 import * as misc from './misc.jsx';
+import { current_core, inspection } from './core.jsx';
 import * as errors from './errors.jsx';
 import * as router from './router.jsx';
 import * as accessories from './accessories.jsx';
@@ -132,6 +133,8 @@ export const Lilact =
 	checkTypes,
 	typeErrorHandler,
 
+	inspection,
+
 	// Dependencies
 	PropTypes,
 	redux,
@@ -144,6 +147,9 @@ for(const [name, value] of Object.entries({ ...misc, ...router, ...accessories, 
 }
 
 Lilact.default = Lilact;
+
+// The core of the component that is being rendered, in a list
+Object.defineProperty(Lilact, "current_component", { enumerable: true, get: ()=>current_core? [current_core] : [] });
 export default Lilact;
 
 Lilact.importObjectPaths = {
@@ -153,6 +159,13 @@ Lilact.importObjectPaths = {
 }
 
 globalThis.Lilact = Lilact;
+
+globalThis.window?.addEventListener("keydown", event => {
+	if(!Lilact.debug || event.code!=="KeyL" || !event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey) return;
+	event.preventDefault();
+	run.toggleInspector().catch(error => console.warn(error.message));
+});
+if(Lilact.debug) run.reopenInspector();
 globalThis.createComponent = Lilact.createComponent;
 globalThis.Fragment = Lilact.Fragment;
 globalThis.require = Lilact.require;
@@ -163,6 +176,7 @@ document.addEventListener("DOMContentLoaded", () => {
 	if(Lilact.debug) {
 		console.info(`Lilact (Version: ${Lilact.VERSION}) - Debug Mode`);
 		console.info(`Copyright(C) 2024-2026 Arash Kazemi <contact.arash.kazemi@gmail.com>`);
+		console.info("Ctrl+Shift+L opens the inspector: the components, what they have, and why they were drawn.");
 	}
 
 	Lilact.runScripts().catch(error => {

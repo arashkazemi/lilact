@@ -1,4 +1,5 @@
-/* Compares the speed with React, in Chromium: npm run benchmark [-- --with <another lilact.js>] [--rounds 15] */
+/* Compares the speed with React, in Chromium: npm run benchmark [-- --with <another lilact.js>] [--rounds 15] [--check]
+   With --check it fails if Lilact is much slower than React, or needs much more memory. */
 import http from "node:http";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -9,7 +10,7 @@ import playwright from "playwright";
 
 const { createLilactJsxPlugin } = createRequire(import.meta.url)("../scripts/esbuild-preprocessor-plugin.cjs");
 
-const { values: options } = parseArgs({ options: { with: { type: "string", multiple: true, default: [] }, rounds: { type: "string", default: "15" } } });
+const { values: options } = parseArgs({ options: { with: { type: "string", multiple: true, default: [] }, rounds: { type: "string", default: "15" }, check: { type: "boolean" } } });
 const folder = path.dirname(fileURLToPath(import.meta.url));
 
 const bundle = async options => (await esbuild.build({
@@ -52,5 +53,14 @@ for (let i = 0; i < 3; i++) for (const [index, name] of Object.keys(pages).entri
 }
 
 console.table(table);
+
+// The limits are compared with React in the same run, as every computer has another speed. They are far enough from the usual results for a
+// busy one, so what is above them is a real change.
+if (options.check) {
+	const wrong = Object.entries(table).filter(([step, { React, Lilact }]) => Lilact > (step.startsWith("memory") ? React * 1.3 : React * 1.6 + 1));
+	for (const [step, { React, Lilact }] of wrong) console.log(`FAIL  ${step}: ${Lilact}, and React has ${React}`);
+	console.log(wrong.length ? `\n${wrong.length} above the limits` : "\nEverything is within the limits");
+	process.exitCode = wrong.length ? 1 : 0;
+}
 await browser.close();
 server.close();

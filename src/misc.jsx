@@ -416,7 +416,7 @@ export function getComponentUnderPointer()
 			t = t.parentNode;
 		}
 
-		resolve_func( t[COMPONENT] );
+		resolve_func( t[COMPONENT]?.[CORE].component );
 
 		return false;
 	}

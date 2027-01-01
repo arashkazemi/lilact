@@ -1,5 +1,21 @@
 # Changes
 
+## 1.6.0
+
+**[The inspector](README.md#the-inspector)**: a panel that shows the components of a running page, their props, states and hooks, how often and how long they were drawn, and why. The states can be changed in it. <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>L</kbd> opens it while `Lilact.debug` is on, and `openInspector()` at any time. It is a file of its own, that is only loaded when it is opened. The [examples](https://arashkazemi.github.io/lilact/static) have a button for it.
+
+**Faster, and with less memory**
+
+- An update of a large tree of components takes about a quarter less time, without the layout of the page, and makes 40% less garbage.
+- A page needs about 12% less memory for its elements.
+- What is unmounted is forgotten at once. It stayed in the memory until the browser looked through all of it, and that made the pages that often change large parts slower.
+
+**Others**
+
+- The tests have limits for the size of the files, and for the speed compared with React.
+- A new version is put on npm by GitHub, after all the tests have passed.
+- The component of an HTML element, that `getComponentUnderPointer` gives, is only made when it is asked for. `element[Lilact.COMPONENT]` is the core of the element now. `element[Lilact.COMPONENT][Lilact.CORE]` works as before.
+
 ## 1.5.1
 
 - **`lilact-bundler --hot`** makes a bundle that can replace itself: after a change, only the components of the changed files are new, and what is in the page keeps its state. It has the same rules as [Hot Reload](README.md#in-a-bundle) without a bundler. *App* in `lilact-doc --edit --files` uses it by itself.

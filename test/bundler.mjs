@@ -2,6 +2,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -9,9 +10,9 @@ const out = path.join(project, ".tmp", "bundler");
 const read = file => fs.readFileSync(path.resolve(out, file), "utf8");
 const switchesOn = code => /LILACT_DEBUG\s*=\s*(true|!0)/.test(code);
 
-function check(name, passed)
+function check(name, passed, note)
 {
-	console.log(`${passed ? "pass" : "FAIL"}  ${name}`);
+	console.log(`${passed ? "pass" : "FAIL"}  ${name}${!passed && note ? `: ${note}` : ""}`);
 	if (!passed) process.exitCode = 1;
 }
 
@@ -27,10 +28,12 @@ for (const mode of ["development", "production"]) for (const option of ["", "--r
 
 	const code = read(`${name}.js`);
 	sizes[name] = code.length;
+	if (mode === "development") check(`bundler: the inspector is beside ${name}`, fs.existsSync(path.join(out, "lilact.inspector.min.js")));
 	check(`bundler: the debug switch in ${name}`, switchesOn(code) === (mode === "development"));
 	check(`bundler: ?debug in ${name}`, code.includes("import.meta.url"));
 	check(`bundler: the transpiler in ${name}`, /\beval\(/.test(code) === !option);
 }
+check("bundler: the inspector isn't left beside a bundle of the production mode", !fs.existsSync(path.join(out, "lilact.inspector.min.js")));
 check("bundler: --runtime makes it smaller", sizes["production--runtime"] < sizes.production * .65);
 
 // Emotion is only included once
@@ -63,6 +66,12 @@ for (const [older, name] of [["lilact.development.js", "lilact.js"], ["lilact.de
 
 const exportsOf = file => [...read(`../../dist/${file}`).match(/export\s*\{([^}]*)\};?\s*\/\/# source/)[1].matchAll(/(\w+)\s*(?:,|$)/g)].map(x => x[1]).sort().join();
 check("dist: lilact.runtime.min.js exports the same names", exportsOf("lilact.runtime.min.js") === exportsOf("lilact.min.js"));
+
+// What a page has to load, in bytes. If one of them is above its limit, look for the reason first, and only then raise the limit.
+for (const [file, limit] of Object.entries({ "lilact.min.js": 72000, "lilact.runtime.min.js": 46500, "lilact.react.min.js": 6600, "lilact.inspector.min.js": 9200 })) {
+	const size = zlib.gzipSync(read(`../../dist/${file}`), { level: 9 }).length;
+	check(`dist: ${file} is not larger than ${limit / 1000} KB with gzip`, size <= limit, `it has ${size} bytes`);
+}
 
 // The command line tools
 const transpiled = path.join(out, "transpiled");

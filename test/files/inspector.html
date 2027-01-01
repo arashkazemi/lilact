@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>Shop</title><style>body{font:16px system-ui;margin:30px;max-width:640px}li{margin:6px 0}button{font:inherit}</style><div id="app"></div>
+<script type="module" src="../../dist/lilact.min.js?debug"></script>
+<script type="text/jsx">
+import { createContext, createRoot, memo, useContext, useEffect, useMemo, useRef, useState, Component } from "lilact";
+const Theme = createContext("light");
+function Price({ amount }) { const theme = useContext(Theme); return <b className={theme}>{amount} CHF</b>; }
+const Item = memo(function Item({ item, onAdd }) { const [count, setCount] = useState(0); const [is_new, setNew] = useState(true); return <li>{item.name} <Price amount={item.price}/> <button onClick={() => { setCount(count + 1); onAdd(item); }}>Add {count}</button></li>; });
+function Header({ title }) { return <h1>{title}</h1>; }
+class Clock extends Component { state = { seconds: 0, label: "open for" }; render() { return <p>{this.state.label} {this.state.seconds} s</p>; } }
+function Shop() {
+	const [cart, setCart] = useState([]);
+	const [query, setQuery] = useState("");
+	const input = useRef(null);
+	const items = useMemo(() => [{ name: "Tulip", price: 4 }, { name: "Lilac", price: 7 }, { name: "Iris", price: 5 }], []);
+	useEffect(() => { document.title = `Shop (${cart.length})`; }, [cart]);
+	return <Theme.Provider value={cart.length > 2 ? "dark" : "light"}><Header title="Petal shop"/><input ref={input} value={query} onInput={e => setQuery(e.target.value)} placeholder="Search"/>
+		<ul>{items.filter(x => x.name.toLowerCase().includes(query)).map(x => <Item key={x.name} item={x} onAdd={y => setCart([...cart, y])}/>)}</ul><Clock/><p>{cart.length} in the cart</p></Theme.Provider>;
+}
+createRoot("#app").render(<Shop/>);
+</script>

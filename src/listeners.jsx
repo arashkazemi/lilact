@@ -96,8 +96,10 @@ export function callAfterSubmit(event, callback)
 
 export class ElementListener
 {
-	constructor(element, types, is_capture, listener)
+	constructor(element, name, types, is_capture, listener, next)
 	{
+		this.name = name;
+		this.next = next; // of the same element
 		this.types = types;
 		this.is_capture = is_capture;
 		this.replace(listener);
